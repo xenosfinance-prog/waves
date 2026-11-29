@@ -259,6 +259,26 @@ body{background:var(--bg4);color:var(--ink);font-family:var(--mono);min-height:1
       <a href="https://t.me/xenoswavefinance" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;background:transparent;color:#edf2f8;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;letter-spacing:0.5px;padding:13px 22px;border:1px solid #2e4570;transition:border-color 0.2s;" onmouseover="this.style.borderColor='#3b82f6'" onmouseout="this.style.borderColor='#2e4570'" data-i18n="hero_cta_telegram">✈ Join Free on Telegram</a>
     </div>
 
+    <!-- 2026-11-29: orologi del WTI (versione ridotta) — dati da /analysis/oil_clocks.json -->
+    <a id="xf-clocks" href="/analysis/oil-market" style="display:none;text-decoration:none;border:1px solid #2e4570;background:#1a273d;padding:10px 14px;margin:-16px 0 28px;font-family:'IBM Plex Mono',monospace;font-size:12px;color:#c8d7e6;flex-wrap:wrap;gap:6px 18px;align-items:center;"></a>
+    <script>
+    (function(){
+      fetch('/analysis/oil_clocks.json?t=' + Date.now()).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+        if (!d || !d.clocks || !d.clocks.length) return;
+        var it = (localStorage.getItem('xenos_lang') || 'en') === 'it';
+        var col = {up:'#34d399', dn:'#f87171'};
+        var h = '<span style="font-weight:700;color:#edf2f8;letter-spacing:1px;">🛢 WTI</span>';
+        d.clocks.forEach(function(c){
+          h += '<span><span style="color:#8aa2bb;">' + (it ? c.it : c.en) + '</span> <b style="color:' + (col[c.cls] || '#c8d7e6') + ';">' +
+               c.score + '</b> <span style="color:' + (col[c.cls] || '#8aa2bb') + ';">' + (it ? c.state_it : c.state) + '</span></span>';
+        });
+        h += '<span style="margin-left:auto;color:#3b82f6;">' + (it ? 'Apri il quadro del petrolio →' : 'Open the oil market read →') + '</span>';
+        var el = document.getElementById('xf-clocks');
+        el.innerHTML = h; el.style.display = 'flex';
+      }).catch(function(){});
+    })();
+    </script>
+
     <!-- 3 + 3 grid -->
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:36px;">
 

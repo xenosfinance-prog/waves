@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 import requests
 
 import page_i18n as PI
+import oil_clocks as OC   # 2026-11-29: orologi del WTI (intraday / swing / ciclo / fondamentali)
 
 L = PI.L
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -309,6 +310,19 @@ def build(G, built, now):
         "forma della curva dei futures, ultimo report EIA sulle scorte USA con la lettura del desk e posizionamento degli "
         "speculatori nel Commitments of Traders della CFTC. Ogni numero viene da dati di mercato o pubblicazioni ufficiali.") + "</p>")
 
+    # 0) 2026-11-29: orologi del WTI — quattro orizzonti, mai mediati tra loro
+    rep, fc, src = eia_report()
+    try:
+        _rd0 = eia_read(rep, fc) if rep else None
+        clocks = OC.compute(by["wti-crude-oil"][1], _load("futures-flow/latest.json"), _load("cot/latest.json"),
+                            _rd0, _load("oil-options/latest.json"))
+        b.append(OC.render(clocks, L, _esc))
+        with open(os.path.join(ROOT, "analysis", "oil_clocks.json"), "w", encoding="utf-8") as fh:
+            json.dump(dict(OC.summary(clocks, by["wti-crude-oil"][1].get("live")),
+                           built=now.strftime("%Y-%m-%dT%H:%M:%SZ")), fh, ensure_ascii=False)
+    except Exception as e:
+        print(f"  ! oil hub: clocks: {e}")
+
     # 1) quadro tecnico
     rows = []
     for slug, label in (("wti-crude-oil", "WTI"), ("brent-crude-oil", "Brent")):
@@ -408,8 +422,7 @@ def build(G, built, now):
             "Backwardation (contratti vicini sopra quelli lontani) segnala tensione immediata: chi compra paga di più per i "
             "barili subito. Contango (vicini sotto i lontani) segnala offerta abbondante e remunera lo stoccaggio.") + "</p>")
 
-    # 4) scorte EIA
-    rep, fc, src = eia_report()
+    # 4) scorte EIA (report già caricato per gli orologi)
     if rep:
         st = rep["stats"]
         we = rep.get("week_ending", "")
