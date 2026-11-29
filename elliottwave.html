@@ -1770,6 +1770,12 @@ async function adminLogin(){
     const pubBtn=document.getElementById('publishFromAnalysisBtn');
     if(pubBtn) pubBtn.style.display='inline-block';
     isAdminUnlocked=true;
+    // 2026-11-29: il login dal lucchetto attiva anche i pulsanti ✕ DEL sulle schede Elliott Wave Setups
+    localStorage.setItem('xenos_premium_code', window.XF_ADMIN_TOKEN);
+    botSignalsUnlocked = true;
+    var _g = document.getElementById('bot-signals-gate'), _f = document.getElementById('bot-signals-feed');
+    if (_g) _g.style.display = 'none';
+    if (_f) { _f.style.display = 'block'; loadBotSignals(); }
     xfUpdateLogoutBtn();
     renderPublicFeed();
   } else {
@@ -3899,8 +3905,19 @@ async function loadBotSignals() {
   }
 }
 
+async function ewEnsureAdminPw() {
+  // 2026-11-29: dopo un ricaricamento la password non è più in memoria → la chiedo (il Worker la verifica)
+  if (window._xfAdminPw) return true;
+  var pw = prompt('Admin password');
+  if (!pw) return false;
+  if (!(await xfAdminVerify(pw))) { alert('Wrong password'); return false; }
+  window._xfAdminPw = pw.trim();
+  return true;
+}
+
 async function deleteEWSignal(signalId) {
   if (!confirm('Delete this signal?')) return;
+  if (!(await ewEnsureAdminPw())) return;
   const WORKER = 'https://xenos-ai-proxy.xenosfinance.workers.dev';
   try {
     const resp = await fetch(WORKER, {
@@ -3909,12 +3926,30 @@ async function deleteEWSignal(signalId) {
       body: JSON.stringify({ type: 'delete-ew-signal', signal_id: signalId, admin_pwd: window._xfAdminPw || '' })
     });
     const data = await resp.json();
-    if (data.ok) { loadBotSignals(); }
+    if (data.ok) { loadBotSignals(); loadPublicLatest(true); }
     else { alert('Delete failed: ' + (data.error || 'unknown error')); }
   } catch(e) { alert('Error: ' + e.message); }
 }
 
 let _ewSignalStore = [];
+
+// 2026-11-29: i box ENTRY / TARGET / STOP devono mostrare i livelli del setup scritto nella scheda.
+// Prima ENTRY = prezzo di mercato al salvataggio e TARGET = T2 (OIL 20/11: ENTRY 81.66 nel box,
+// "Entry 89.53 · Risk stop 91.32 · T1 81.20" nel testo). Campi nuovi dal bot, altrimenti letti dal testo.
+function ewCardLevels(idea) {
+  var txt = String(idea.analysis || '');
+  var num = function(re) { var m = txt.match(re); return m ? parseFloat(m[1].replace(/,/g, '')) : null; };
+  var entry = idea.entry != null ? idea.entry : num(/\bEntry\s+([\d.,]+)/i);
+  var stop  = idea.stop  != null ? idea.stop  : num(/Risk stop\s+([\d.,]+)/i);
+  var t1    = idea.target1 != null ? idea.target1 : num(/\bT1\s+([\d.,]+)/);
+  var has = entry != null && !isNaN(entry);
+  return {
+    entry: has ? entry : idea.price,
+    target: (t1 != null && !isNaN(t1)) ? t1 : idea.target,
+    stop: (stop != null && !isNaN(stop)) ? stop : idea.invalidation,
+    stopLabel: (stop != null && !isNaN(stop)) ? 'STOP' : 'INVAL.'
+  };
+}
 
 function renderBotCards(ideas, listId, emptyId) {
   const list = document.getElementById(listId);
@@ -3959,15 +3994,15 @@ function renderBotCards(ideas, listId, emptyId) {
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px;">
           <div style="background:var(--bg);padding:8px;text-align:center;">
             <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:1px;margin-bottom:3px;">ENTRY</div>
-            <div style="font-family:var(--mono);font-size:11px;">${fmt(idea.price)}</div>
+            <div style="font-family:var(--mono);font-size:11px;">${fmt(ewCardLevels(idea).entry)}</div>
           </div>
           <div style="background:var(--bg);padding:8px;text-align:center;">
             <div style="font-family:var(--mono);font-size:8px;color:#22c55e;letter-spacing:1px;margin-bottom:3px;">TARGET</div>
-            <div style="font-family:var(--mono);font-size:11px;color:#22c55e;">${fmt(idea.target)}</div>
+            <div style="font-family:var(--mono);font-size:11px;color:#22c55e;">${fmt(ewCardLevels(idea).target)}</div>
           </div>
           <div style="background:var(--bg);padding:8px;text-align:center;">
-            <div style="font-family:var(--mono);font-size:8px;color:#ef4444;letter-spacing:1px;margin-bottom:3px;">INVAL.</div>
-            <div style="font-family:var(--mono);font-size:11px;color:#ef4444;">${fmt(idea.invalidation)}</div>
+            <div style="font-family:var(--mono);font-size:8px;color:#ef4444;letter-spacing:1px;margin-bottom:3px;">${ewCardLevels(idea).stopLabel}</div>
+            <div style="font-family:var(--mono);font-size:11px;color:#ef4444;">${fmt(ewCardLevels(idea).stop)}</div>
           </div>
         </div>
         <div style="background:var(--bg);padding:10px;margin-bottom:12px;border-left:2px solid var(--gold);">
@@ -3981,14 +4016,14 @@ function renderBotCards(ideas, listId, emptyId) {
 }
 
 // 2026-10-17: ultime 3 analisi (più recenti per data) visibili a tutti, senza codice
-async function loadPublicLatest() {
-  if (botSignalsUnlocked) return;
+async function loadPublicLatest(force) {
+  if (botSignalsUnlocked && force !== true) return;
   try {
     const r = await fetch(TRADING_IDEAS_URL + '?t=' + Date.now(), { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error('fetch failed');
     const ideas = await r.json();
     const latest = [...ideas].sort((a, b) => (b.timestamp || b.saved_at || '').localeCompare(a.timestamp || a.saved_at || '')).slice(0, 3);
-    if (botSignalsUnlocked) return;   // sbloccato nel frattempo: c'è già l'archivio completo
+    if (botSignalsUnlocked && force !== true) return;   // sbloccato nel frattempo: c'è già l'archivio completo
     renderBotCards(latest, 'ew-public-list', 'ew-public-empty');
   } catch (e) {
     const pubBlock = document.getElementById('ew-public-latest');
@@ -4039,9 +4074,9 @@ async function openEWSignalModal(id) {
     </div>
     ${idea.image_url ? `<div style="margin-bottom:14px;position:relative;"><img src="${idea.image_url}" style="width:100%;max-height:360px;object-fit:contain;display:block;border:1px solid var(--border);background:#000;" onerror="this.parentElement.style.display='none'">${adminMode?`<button onclick="event.stopPropagation();deleteEWChartImg('${idea.id}')" style="position:absolute;top:8px;right:8px;font-family:var(--mono);font-size:9px;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.5);color:#ef4444;padding:4px 10px;cursor:pointer;">✕ DEL CHART</button>`:''}</div>` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;">
-      <div style="background:var(--bg);padding:10px;text-align:center;border:1px solid var(--border);"><div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:1px;margin-bottom:3px;">ENTRY</div><div style="font-family:var(--mono);font-size:13px;">${fmt(idea.price)}</div></div>
-      <div style="background:var(--bg);padding:10px;text-align:center;border:1px solid var(--border);"><div style="font-family:var(--mono);font-size:8px;color:#22c55e;letter-spacing:1px;margin-bottom:3px;">TARGET</div><div style="font-family:var(--mono);font-size:13px;color:#22c55e;">${fmt(idea.target)}</div></div>
-      <div style="background:var(--bg);padding:10px;text-align:center;border:1px solid var(--border);"><div style="font-family:var(--mono);font-size:8px;color:#ef4444;letter-spacing:1px;margin-bottom:3px;">INVAL.</div><div style="font-family:var(--mono);font-size:13px;color:#ef4444;">${fmt(idea.invalidation)}</div></div>
+      <div style="background:var(--bg);padding:10px;text-align:center;border:1px solid var(--border);"><div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:1px;margin-bottom:3px;">ENTRY</div><div style="font-family:var(--mono);font-size:13px;">${fmt(ewCardLevels(idea).entry)}</div></div>
+      <div style="background:var(--bg);padding:10px;text-align:center;border:1px solid var(--border);"><div style="font-family:var(--mono);font-size:8px;color:#22c55e;letter-spacing:1px;margin-bottom:3px;">TARGET</div><div style="font-family:var(--mono);font-size:13px;color:#22c55e;">${fmt(ewCardLevels(idea).target)}</div></div>
+      <div style="background:var(--bg);padding:10px;text-align:center;border:1px solid var(--border);"><div style="font-family:var(--mono);font-size:8px;color:#ef4444;letter-spacing:1px;margin-bottom:3px;">${ewCardLevels(idea).stopLabel}</div><div style="font-family:var(--mono);font-size:13px;color:#ef4444;">${fmt(ewCardLevels(idea).stop)}</div></div>
     </div>
     <div style="background:var(--bg);padding:14px;margin-bottom:14px;border-left:2px solid var(--gold);">
       <div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;margin-bottom:6px;">Confidence: ${idea.confidence||0}%</div>
@@ -4057,6 +4092,7 @@ async function openEWSignalModal(id) {
 
 async function deleteEWChartImg(signalId) {
   if (!confirm('Delete chart image for this signal?')) return;
+  if (!(await ewEnsureAdminPw())) return;
   try {
     const resp = await fetch('https://xenos-ai-proxy.xenosfinance.workers.dev', {
       method:'POST', headers:{'Content-Type':'application/json'},
