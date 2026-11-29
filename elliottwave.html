@@ -191,6 +191,16 @@ canvas { display: block; }
 .degree-name { font-size: 11px; color: var(--gold2); letter-spacing: 1px; margin-bottom: 4px; }
 .degree-time { font-size: 10px; color: var(--muted); }
 
+/* ── EW ENGINE RULE CHECKLIST (Live Analysis) ── */
+.ews-checks{margin-top:14px;border-top:1px solid var(--border);padding-top:12px;}
+.ews-checks-title{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;}
+.ews-check{display:grid;grid-template-columns:18px 1fr;gap:8px;padding:6px 0;border-bottom:1px dashed rgba(46,69,112,.5);font-size:13px;line-height:1.5;}
+.ews-check:last-child{border-bottom:none;}
+.ews-check-ic{font-weight:700;text-align:center;}
+.ews-check-ic.ok{color:var(--green2);} .ews-check-ic.ko{color:var(--red2);} .ews-check-ic.info{color:var(--muted);}
+.ews-check-lb{font-weight:600;color:#e2e8f0;margin-right:6px;}
+.ews-check-tx{color:#b8c7da;}
+
 /* ── GLOSSARY ── */
 .gloss-search-wrap { position: relative; margin-bottom: 20px; }
 .gloss-search { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--ink); font-family: var(--mono); font-size: 13px; padding: 12px 16px 12px 40px; outline: none; transition: border-color 0.2s; }
@@ -1263,6 +1273,8 @@ canvas { display: block; }
               <div class="ews-fa-text" id="ews-full-analysis">
                 Run the AI analysis engine to generate a full Elliott Wave read for this asset and timeframe.
               </div>
+              <!-- 2026-11-29: controlli del glossario EW sul conteggio del motore -->
+              <div class="ews-checks" id="ews-checks" style="display:none"></div>
             </div>
           </div>
         </div>
@@ -4839,6 +4851,22 @@ function ewsFormatAnalysisText(text) {
 // server EW (Railway): /ew-chart (Free Analysis) e /ews-chart (Live Analysis, motore del /ews)
 var EW_SERVER_URL = 'https://waves-production-ddbf.up.railway.app';
 
+// 2026-11-29: checklist del glossario EW calcolata dal motore (regole I-II-III, Fibonacci, alternanza,
+// pattern correttivo, divergenza, canale, conteggio alternativo). Solo testo del motore, niente AI.
+function ewsRenderChecks(checks) {
+  var box = document.getElementById('ews-checks');
+  if (!box) return;
+  if (!checks || !checks.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  var esc = function(t) { return String(t || '').replace(/[&<>]/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); };
+  box.innerHTML = '<div class="ews-checks-title">Elliott Wave rule check</div>' + checks.map(function(c) {
+    var cls = c.ok === true ? 'ok' : c.ok === false ? 'ko' : 'info';
+    var ic = c.ok === true ? '✓' : c.ok === false ? '✗' : '•';
+    return '<div class="ews-check"><span class="ews-check-ic ' + cls + '">' + ic + '</span><div>' +
+      '<span class="ews-check-lb">' + esc(c.label) + '</span><span class="ews-check-tx">' + esc(c.text) + '</span></div></div>';
+  }).join('');
+  box.style.display = 'block';
+}
+
 async function ewsRunAnalysis() {
   // 2026-11-19: stesso motore e stesso grafico del /ews di Telegram (endpoint /ews-chart del
   // server EW). Onda, bias, target e invalidazione vengono SOLO dal motore; l'AI scrive solo il
@@ -4883,6 +4911,7 @@ async function ewsRunAnalysis() {
     document.getElementById('ews-summary-bar').classList.add('ews-callout');
     document.getElementById('ews-summary-bar').innerHTML = '🎯 <b>' + ewsFormatAnalysisText(countLine).replace(/^<p>|<\/p>$/g, '') + '</b>';
     document.getElementById('ews-full-analysis').innerHTML = ewsFormatAnalysisText(deskNote || countLine);
+    ewsRenderChecks(e.count ? (e.checks || []) : []);
     document.getElementById('ews-conviction').textContent = '— — — —';
     document.getElementById('ews-probability').textContent = '— / 5';
 
