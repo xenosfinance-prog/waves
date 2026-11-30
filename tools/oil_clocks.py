@@ -38,10 +38,10 @@ CLOCKS = (  # chiave, EN, IT, orizzonte EN, orizzonte IT
 )
 
 
-def _ews(tf):
-    """Conteggio Elliott del motore per il WTI (OIL) sul timeframe dato; None se non disponibile."""
+def _ews(tf, symbol="OIL"):
+    """Conteggio Elliott del motore sul timeframe dato (OIL = WTI); None se non disponibile."""
     try:
-        q = _up.urlencode({"symbol": "OIL", "tf": tf})
+        q = _up.urlencode({"symbol": symbol, "tf": tf})
         with _ur.urlopen(f"{EW_URL}/ews-chart?{q}", timeout=120) as r:
             d = json.loads(r.read().decode("utf-8"))
         return d if d.get("ok") else None
@@ -186,7 +186,10 @@ def compute(d_wti, futures_flow, cot, eia_rd, options):
 def desk_read(res):
     """Frase del desk da regole fisse: allineamento o disaccordo tra gli orizzonti."""
     names = {k: (en, it) for k, en, it, *_ in CLOCKS}
-    side = {k: (1 if r["score"] >= 55 else -1 if r["score"] <= 45 else 0) for k, r in res.items() if k in names}
+    if res.get("fund_label"):
+        names["fund"] = res["fund_label"][:2]
+    side = {k: (1 if r["score"] >= 55 else -1 if r["score"] <= 45 else 0)
+            for k, r in res.items() if k in names and isinstance(r, dict)}
     if not side:
         return None
     ups = [k for k, s in side.items() if s > 0]
@@ -197,17 +200,18 @@ def desk_read(res):
             return ("All horizons point higher: trend, structure and flows are aligned.",
                     "Tutti gli orizzonti puntano al rialzo: trend, struttura e flussi sono allineati.")
         return (f"Bullish on {j(ups, 0)}, the rest is neutral: no horizon argues for the downside.",
-                f"Rialzista su {j(ups, 1)}, il resto è neutro: nessun orizzonte spinge al ribasso.")
+                f"Al rialzo su {j(ups, 1)}, il resto è neutro: nessun orizzonte spinge al ribasso.")
     if dns and not ups:
         if len(dns) == len(side):
             return ("All horizons point lower: trend, structure and flows are aligned.",
                     "Tutti gli orizzonti puntano al ribasso: trend, struttura e flussi sono allineati.")
         return (f"Bearish on {j(dns, 0)}, the rest is neutral: no horizon argues for the upside.",
-                f"Ribassista su {j(dns, 1)}, il resto è neutro: nessun orizzonte spinge al rialzo.")
+                f"Al ribasso su {j(dns, 1)}, il resto è neutro: nessun orizzonte spinge al rialzo.")
     if ups and dns:
-        return (f"Horizons disagree: {j(ups, 0)} bullish against {j(dns, 0)} bearish. "
+        # 2026-11-30: forma senza concordanze ("fondamentali rialzista" era sbagliato)
+        return (f"Horizons disagree — bullish: {j(ups, 0)}; bearish: {j(dns, 0)}. "
                 "The read depends on the timeframe you trade.",
-                f"Orizzonti in disaccordo: {j(ups, 1)} rialzista contro {j(dns, 1)} ribassista. "
+                f"Orizzonti in disaccordo — al rialzo: {j(ups, 1)}; al ribasso: {j(dns, 1)}. "
                 "La lettura dipende dall'orizzonte su cui si opera.")
     return ("No horizon has a clear edge: a market in balance, waiting for a catalyst.",
             "Nessun orizzonte ha un vantaggio chiaro: mercato in equilibrio, in attesa di un catalizzatore.")
@@ -234,12 +238,14 @@ CSS = """<style>
 </style>"""
 
 
-def render(res, L, esc):
+def render(res, L, esc, title=("WTI — what the market is saying now", "WTI — cosa dice il mercato ora"), with_css=True):
     """HTML del blocco (classi del sito, testi bilingui con L)."""
     if not res or not any(k in res for k, *_ in CLOCKS):
         return ""
     cards = []
     for key, en, it, hz_en, hz_it in CLOCKS:
+        if key == "fund" and res.get("fund_label"):
+            en, it, hz_en, hz_it = res["fund_label"]
         r = res.get(key)
         if not r:
             continue
@@ -259,7 +265,7 @@ def render(res, L, esc):
              "factors among those available, all from market data and official releases.",
              "Ogni orizzonte è letto da solo e mai mediato con gli altri: il voto è la quota di fattori rialzisti su "
              "quelli disponibili, tutti da dati di mercato e pubblicazioni ufficiali.")
-    return (CSS + f"<h2>{L('WTI — what the market is saying now', 'WTI — cosa dice il mercato ora')}</h2>"
+    return ((CSS if with_css else "") + f"<h2>{L(title[0], title[1])}</h2>"
             f'<div class="clk">{"".join(cards)}</div>{desk_html}<p class="src">{note}</p>')
 
 
@@ -270,3 +276,156 @@ def summary(res, live=None):
                         "state_it": res[k]["state_it"], "cls": res[k]["cls"]}
                        for k, en, it, *_ in CLOCKS if k in res],
             "desk": res.get("desk")}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 2026-11-30 — orologi anche per Brent, gas naturale, oro e argento.
+# Stessa logica del WTI: Intraday = bias 1H/4H della pagina /analysis; Swing = Elliott 4H del
+# motore + Futures Flow CME; Ciclo = Elliott Daily (peso 2) + COT CFTC; quarto orologio specifico:
+#   Brent       → bilancio del greggio USA (lettura EIA del desk)
+#   Gas         → stoccaggi EIA (variazione vs media 5 anni e livello vs media 5 anni)
+#   Oro/argento → macro: dollaro (Elliott Daily DXY, inverso) e rendimento USA 10 anni (inverso);
+#                 per l'argento anche il rame (domanda industriale)
+# ══════════════════════════════════════════════════════════════════════════════
+MARKET_CFG = {
+    "brent-crude-oil": {"ews": "UKOIL", "flow": "bz", "cot": "brent", "name": ("Brent", "Brent"),
+                        "fund": ("US crude balance", "Bilancio greggio USA", "EIA week", "settimana EIA")},
+    "natural-gas": {"ews": "NGAS", "flow": "ng", "cot": "natgas", "name": ("Natural gas", "Gas naturale"),
+                    "fund": ("Storage", "Stoccaggi", "EIA week", "settimana EIA")},
+    "gold": {"ews": "GOLD", "flow": "gc", "cot": "gold", "name": ("Gold", "Oro"),
+             "fund": ("Macro", "Macro", "dollar · yields", "dollaro · rendimenti")},
+    "silver": {"ews": "SILVER", "flow": "si", "cot": "silver", "name": ("Silver", "Argento"),
+               "fund": ("Macro", "Macro", "dollar · yields · copper", "dollaro · rendimenti · rame")},
+}
+
+
+def _flow_factors(futures_flow, key):
+    p = None
+    for x in (futures_flow or {}).get("products", []):
+        if x.get("key") == key:
+            p = x
+    out = []
+    if not p:
+        return out
+    stc = p.get("structure")
+    # la curva conta solo per il greggio: per oro e argento il contango è il costo di carry (normale),
+    # per il gas la forma della curva è soprattutto stagionale (inverno vs primavera)
+    if key in ("cl", "bz") and stc in ("backwardation", "contango"):
+        out.append((1 if stc == "backwardation" else -1,
+                    f"Futures curve in {stc}", f"Curva dei futures in {stc}", 1))
+    oi, pc = p.get("oi_chg"), p.get("price_chg")
+    if oi is not None and pc is not None and pc != 0:
+        if oi > 0:
+            out.append((1 if pc > 0 else -1,
+                        f"Open interest up with price {'up' if pc > 0 else 'down'}: new {'longs' if pc > 0 else 'shorts'}",
+                        f"Open interest in aumento con prezzo {'in rialzo' if pc > 0 else 'in calo'}: nuovi {'acquisti' if pc > 0 else 'venditori'}", 1))
+        else:
+            out.append((0, "Open interest falling: position closing, no new conviction",
+                        "Open interest in calo: chiusure di posizioni, nessuna nuova convinzione", 1))
+    return out
+
+
+def _cot_factors(cot, key):
+    m = None
+    for x in (cot or {}).get("markets", []):
+        if x.get("key") == key:
+            m = x
+    out = []
+    if not m:
+        return out
+    c4 = m.get("chg4")
+    if c4 is not None:
+        out.append((1 if c4 > 0 else -1 if c4 < 0 else 0,
+                    f"Managed money {'adding' if c4 > 0 else 'cutting'} net longs over 4 weeks ({c4:+,.0f})",
+                    f"Managed money {'aumenta' if c4 > 0 else 'riduce'} i long netti in 4 settimane ({c4:+,.0f})", 1))
+    ci = m.get("cot_index")
+    if ci is not None:
+        if ci <= 20:
+            out.append((1, f"COT index {ci:.0f}: speculators near most short in 3 years (contrarian support)",
+                        f"COT index {ci:.0f}: speculatori vicini al massimo short in 3 anni (supporto contrarian)", 1))
+        elif ci >= 80:
+            out.append((-1, f"COT index {ci:.0f}: crowded long (contrarian risk)",
+                        f"COT index {ci:.0f}: long affollati (rischio contrarian)", 1))
+        else:
+            out.append((0, f"COT index {ci:.0f}: positioning not extreme", f"COT index {ci:.0f}: posizionamento non estremo", 1))
+    return out
+
+
+def _bias_factor(d, en, it, sign=1):
+    """Direzione del bias tecnico di un altro mercato come fattore (sign=-1 se inverso)."""
+    b = (d or {}).get("bias") or {}
+    dr = b.get("direction")
+    if dr not in ("bullish", "bearish", "neutral"):
+        return None
+    v = {"bullish": 1, "bearish": -1, "neutral": 0}[dr] * sign
+    w_en = {"bullish": "rising", "bearish": "falling", "neutral": "flat"}[dr]
+    w_it = {"bullish": "in rialzo", "bearish": "in calo", "neutral": "laterale"}[dr]
+    return (v, f"{en} {w_en}", f"{it} {w_it}", 1)
+
+
+def compute_market(slug, d, futures_flow, cot, eia_rd=None, eia_rep=None, macro=None):
+    """Orologi per uno dei mercati di MARKET_CFG. macro = {"tnx": d_^TNX, "copper": d_copper}."""
+    cfg = MARKET_CFG[slug]
+    out = {}
+    b = (d or {}).get("bias") or {}
+    if b.get("score") is not None:
+        sc = int(b["score"])
+        out["intraday"] = [(sc, f"Technical bias 1H/4H: score {sc:+d}/7 ({b.get('direction', '')})",
+                            f"Bias tecnico 1H/4H: punteggio {sc:+d}/7", 7)]
+    out["swing"] = [_ew_factor(_ews("H4", cfg["ews"]), "4H", "4H")] + _flow_factors(futures_flow, cfg["flow"])
+    cy = []
+    efd = _ew_factor(_ews("D1", cfg["ews"]), "Daily", "Daily")
+    if efd:
+        cy.append((efd[0] * 2, efd[1], efd[2], 2))
+    out["cycle"] = cy + _cot_factors(cot, cfg["cot"])
+    fu = []
+    if slug == "brent-crude-oil":
+        if eia_rd and eia_rd.get("score") is not None:
+            s_ = int(eia_rd["score"])
+            fu.append((max(-2, min(2, s_)), f"EIA US crude balance, desk read: {eia_rd['bias'][1]} (score {s_:+d})",
+                       f"Bilancio del greggio USA (EIA), lettura del desk: {eia_rd['bias'][1]} (punteggio {s_:+d})", 2))
+    elif slug == "natural-gas":
+        ng = ((eia_rep or {}).get("stats") or {}).get("natgas") or {}
+        if ng.get("change") is not None and ng.get("change_5y_avg") is not None:
+            dg = ng["change"] - ng["change_5y_avg"]
+            fu.append((1 if dg <= -10 else -1 if dg >= 10 else 0,
+                       f"EIA storage {ng['change']:+.0f} Bcf vs 5-year average {ng['change_5y_avg']:+.0f} Bcf "
+                       f"(week to {ng.get('period', '')})",
+                       f"Stoccaggi EIA {ng['change']:+.0f} Bcf contro media 5 anni {ng['change_5y_avg']:+.0f} Bcf "
+                       f"(settimana al {ng.get('period', '')})", 1))
+        if ng.get("vs_5y_pct") is not None:
+            pc = float(ng["vs_5y_pct"])
+            fu.append((1 if pc <= -3 else -1 if pc >= 3 else 0,
+                       f"Storage level {pc:+.1f}% vs 5-year average",
+                       f"Livello degli stoccaggi {pc:+.1f}% rispetto alla media 5 anni", 1))
+    else:   # oro, argento
+        fdx = _ew_factor(_ews("D1", "DXY"), "Daily", "Daily")
+        if fdx:
+            fu.append((-fdx[0], fdx[1].replace("Elliott Daily", "US dollar (Elliott Daily)") + " — inverse for metals",
+                       fdx[2].replace("Elliott Daily", "Dollaro USA (Elliott Daily)") + " — inverso per i metalli", 1))
+        ftn = _bias_factor((macro or {}).get("tnx"), "US 10-year yield", "Rendimento USA 10 anni", sign=-1)
+        if ftn:
+            fu.append((ftn[0], ftn[1] + " (inverse for metals)", ftn[2] + " (inverso per i metalli)", 1))
+        if slug == "silver":
+            fcu = _bias_factor((macro or {}).get("copper"), "Copper (industrial demand)", "Rame (domanda industriale)")
+            if fcu:
+                fu.append(fcu)
+    out["fund"] = fu
+
+    res = {"fund_label": cfg["fund"]}
+    for key, *_ in CLOCKS:
+        if key not in out:
+            continue
+        v, fs = _score(out[key])
+        if v is None:
+            continue
+        en, it, cls = _state(v)
+        res[key] = {"score": v, "state": en, "state_it": it, "cls": cls,
+                    "factors": [{"pts": f[0], "en": f[1], "it": f[2]} for f in fs], "src": []}
+    res["desk"] = desk_read(res)
+    return res
+
+
+def render_market(slug, res, L, esc, with_css=True):
+    n_en, n_it = MARKET_CFG[slug]["name"]
+    return render(res, L, esc, (f"{n_en} — what the market is saying now", f"{n_it} — cosa dice il mercato ora"), with_css)
