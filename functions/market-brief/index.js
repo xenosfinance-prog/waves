@@ -145,7 +145,7 @@ export async function onRequestGet(context) {
       // 2026-10-27: brief in italiano quando la lingua del sito è IT (traduzione gratuita nel browser)
       .on('body', new AppendHtml('<script src="/xf-translate.js?v=1" defer></script><script src="/mb-it.js?v=1" defer></script>'))
       .on('.ai-title', new ToH1(`Overnight Market Moves — US, Europe & Asia · ${date}`))
-      .on('body', new AppendHtml(archiveLinks(dates, null)))
+      .on('body', new AppendHtml(archiveLinks(dates, dates[0] || null)))   // il giorno corrente è questa pagina
       .transform(res);
     return out;
   } catch (_) {
