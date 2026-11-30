@@ -436,6 +436,8 @@ def build_instrument_page(inst, d, ai, now, all_rows):
                 "Prezzo e livelli qui sotto potrebbero non riflettere il mercato attuale.") + '</div>')
     if slug in ("wti-crude-oil", "brent-crude-oil"):
         b.append(spread_html())
+    if MARKET_CLOCKS.get(slug):          # 2026-11-30: orologi (gas naturale, oro, argento)
+        b.append(MARKET_CLOCKS[slug])
     if ai and ai.get("headline"):
         b.append(f'<div class="headline">{L(esc(ai["headline"]), esc(ai_it["headline"]) if ai_it.get("headline") else "")}</div>')
     b.append(f'<div class="px" id="lv-px">{esc(short)} <b>{f(d["live"])}</b>'
@@ -779,6 +781,37 @@ def update_sitemap(urls, day):
     open(SITEMAP, "w", encoding="utf-8").write(s)
 
 
+MARKET_CLOCKS = {}   # slug → HTML degli orologi (2026-11-30)
+
+
+def build_market_clocks(built):
+    """Orologi per gas naturale, oro e argento (Brent: nella pagina del petrolio). Mai bloccante."""
+    try:
+        import page_i18n as PI
+        import oil_clocks as OC
+        import gen_oil_hub as OH
+        by = {inst[0]: d for inst, d, ai in built}
+        ff, cot = OH._load("futures-flow/latest.json"), OH._load("cot/latest.json")
+        rep = OH.eia_report()[0]
+        try:
+            tnx = E._ta_compute("^TNX", 3, interval="1h", period="60d", htf_rule="4h", ew_tf="H4 (4-Hour)")
+        except Exception as e:
+            print(f"  ! clocks: US 10Y: {e}")
+            tnx = None
+        for slug in ("natural-gas", "gold", "silver"):
+            if slug not in by:
+                continue
+            try:
+                res = OC.compute_market(slug, by[slug], ff, cot, eia_rep=rep,
+                                        macro={"tnx": tnx, "copper": by.get("copper")})
+                MARKET_CLOCKS[slug] = OC.render_market(slug, res, PI.L, esc)
+                print(f"  ✓ clocks {slug}: " + ", ".join(f"{k} {res[k]['score']}" for k in ("intraday", "swing", "cycle", "fund") if k in res))
+            except Exception as e:
+                print(f"  ! clocks {slug}: {e}")
+    except Exception as e:
+        print(f"  ! clocks: {e}")
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     now = datetime.now(timezone.utc)
@@ -819,6 +852,7 @@ def main():
     except Exception as e:
         print(f"  ! traduzione IT commento AI: {e}")
     RELATED.update(related_articles())
+    build_market_clocks(built)
     for inst, d, ai in built:
         path = os.path.join(OUT_DIR, f"{inst[0]}.html")
         with open(path, "w", encoding="utf-8") as fh:

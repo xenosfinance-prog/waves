@@ -18,6 +18,7 @@ figures, every number is checked against them; otherwise a rule-based summary is
 Run by .github/workflows/cot-report.yml (Saturday, Monday fallback).
 """
 
+import time
 import json
 import os
 import sys
@@ -425,11 +426,18 @@ def main():
     res = []
     for m in MARKETS:
         print(f"→ {m[3]} ({m[1]})")
-        try:
-            rows = fetch(m[1], m[2])
-            res.append(analyse(m, rows, px))
-        except Exception as e:
-            print(f"  ! skipped: {e}")
+        # 2026-11-30: un secondo tentativo — il 28/11 l'oro è saltato per un timeout del server CFTC
+        for attempt in (1, 2):
+            try:
+                rows = fetch(m[1], m[2])
+                res.append(analyse(m, rows, px))
+                break
+            except Exception as e:
+                if attempt == 2:
+                    print(f"  ! skipped: {e}")
+                else:
+                    print(f"  … retry after: {e}")
+                    time.sleep(10)
     if len(res) < 5:
         print("Too few markets — aborting without changes.")
         return 1

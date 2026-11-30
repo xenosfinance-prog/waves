@@ -322,6 +322,14 @@ def build(G, built, now):
                            built=now.strftime("%Y-%m-%dT%H:%M:%SZ")), fh, ensure_ascii=False)
     except Exception as e:
         print(f"  ! oil hub: clocks: {e}")
+    # 2026-11-30: orologi del Brent, sotto quelli del WTI
+    try:
+        if "brent-crude-oil" in by:
+            _rb = OC.compute_market("brent-crude-oil", by["brent-crude-oil"][1], _load("futures-flow/latest.json"),
+                                    _load("cot/latest.json"), eia_rd=_rd0)
+            b.append(OC.render_market("brent-crude-oil", _rb, L, _esc, with_css=False))
+    except Exception as e:
+        print(f"  ! oil hub: Brent clocks: {e}")
 
     # 1) quadro tecnico
     rows = []
