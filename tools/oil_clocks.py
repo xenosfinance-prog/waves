@@ -363,6 +363,32 @@ def _bias_factor(d, en, it, sign=1):
     return (v, f"{en} {w_en}", f"{it} {w_it}", 1)
 
 
+def _tnx_factor():
+    """Rendimento USA 10 anni (^TNX, giornaliero): in salita = −1 per i metalli, in calo = +1.
+    Salita = chiusura sopra la media 20 giorni e +0.05 punti in 20 giorni (calo: il contrario)."""
+    try:
+        import yfinance as yf
+        df = yf.download("^TNX", interval="1d", period="6mo", progress=False, auto_adjust=True)
+        c = df["Close"]
+        if hasattr(c, "columns"):
+            c = c.iloc[:, 0]
+        c = c.dropna()
+        if len(c) < 25:
+            return None
+        last, sma, ch = float(c.iloc[-1]), float(c.tail(20).mean()), float(c.iloc[-1] - c.iloc[-21])
+        if last > sma and ch >= 0.05:
+            v, en, it = -1, "rising", "in salita"
+        elif last < sma and ch <= -0.05:
+            v, en, it = 1, "falling", "in calo"
+        else:
+            v, en, it = 0, "flat", "laterale"
+        return (v, f"US 10-year yield {en} ({last:.2f}%, {ch:+.2f} pt in 20 days) — inverse for metals",
+                f"Rendimento USA 10 anni {it} ({last:.2f}%, {ch:+.2f} punti in 20 giorni) — inverso per i metalli", 1)
+    except Exception as e:  # noqa: BLE001
+        print(f"  ! clocks: US 10Y: {e}")
+        return None
+
+
 def compute_market(slug, d, futures_flow, cot, eia_rd=None, eia_rep=None, macro=None):
     """Orologi per uno dei mercati di MARKET_CFG. macro = {"tnx": d_^TNX, "copper": d_copper}."""
     cfg = MARKET_CFG[slug]
@@ -403,9 +429,9 @@ def compute_market(slug, d, futures_flow, cot, eia_rd=None, eia_rep=None, macro=
         if fdx:
             fu.append((-fdx[0], fdx[1].replace("Elliott Daily", "US dollar (Elliott Daily)") + " — inverse for metals",
                        fdx[2].replace("Elliott Daily", "Dollaro USA (Elliott Daily)") + " — inverso per i metalli", 1))
-        ftn = _bias_factor((macro or {}).get("tnx"), "US 10-year yield", "Rendimento USA 10 anni", sign=-1)
+        ftn = (macro or {}).get("tnx_factor")
         if ftn:
-            fu.append((ftn[0], ftn[1] + " (inverse for metals)", ftn[2] + " (inverso per i metalli)", 1))
+            fu.append(ftn)
         if slug == "silver":
             fcu = _bias_factor((macro or {}).get("copper"), "Copper (industrial demand)", "Rame (domanda industriale)")
             if fcu:

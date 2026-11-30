@@ -793,17 +793,13 @@ def build_market_clocks(built):
         by = {inst[0]: d for inst, d, ai in built}
         ff, cot = OH._load("futures-flow/latest.json"), OH._load("cot/latest.json")
         rep = OH.eia_report()[0]
-        try:
-            tnx = E._ta_compute("^TNX", 3, interval="1h", period="60d", htf_rule="4h", ew_tf="H4 (4-Hour)")
-        except Exception as e:
-            print(f"  ! clocks: US 10Y: {e}")
-            tnx = None
+        tnx_f = OC._tnx_factor()     # 2026-11-30: giornaliero da yfinance (/analysis-data non accetta ^TNX)
         for slug in ("natural-gas", "gold", "silver"):
             if slug not in by:
                 continue
             try:
                 res = OC.compute_market(slug, by[slug], ff, cot, eia_rep=rep,
-                                        macro={"tnx": tnx, "copper": by.get("copper")})
+                                        macro={"tnx_factor": tnx_f, "copper": by.get("copper")})
                 MARKET_CLOCKS[slug] = OC.render_market(slug, res, PI.L, esc)
                 print(f"  ✓ clocks {slug}: " + ", ".join(f"{k} {res[k]['score']}" for k in ("intraday", "swing", "cycle", "fund") if k in res))
             except Exception as e:
