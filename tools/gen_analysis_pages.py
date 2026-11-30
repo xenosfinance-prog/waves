@@ -521,7 +521,15 @@ def build_instrument_page(inst, d, ai, now, all_rows):
         rows += f'<tr><td>{L("Elliott Wave (4H)", "Onda di Elliott (4H)")}</td><td>{L(esc(ew["desc"]), esc(PI.ew_desc_it(ew["desc"])))}</td></tr>'
         if ew.get("invalidation") is not None:
             rows += f'<tr><td>{L("Elliott invalidation (4H)", "Invalidazione Elliott (4H)")}</td><td>{f(ew["invalidation"])}</td></tr>'
-        tps = [f(t) for t in (ew.get("tp1"), ew.get("tp2")) if t is not None]
+        # 2026-11-29 checkup: un target già superato dal prezzo viene segnato "raggiunto"
+        # (prima la pagina mostrava come obiettivo un livello già oltrepassato, es. Gold 3641.90 col prezzo a 3674.7)
+        _live, _inv = d.get("live"), ew.get("invalidation")
+
+        def _tp_txt(t):
+            hit = (_live is not None and _inv is not None
+                   and ((t > _inv and _live >= t) or (t < _inv and _live <= t)))
+            return f(t) + (" " + L("(reached)", "(raggiunto)") if hit else "")
+        tps = [_tp_txt(t) for t in (ew.get("tp1"), ew.get("tp2")) if t is not None]
         if tps:
             rows += f'<tr><td>{L("Elliott targets (4H)", "Target Elliott (4H)")}</td><td>{" · ".join(tps)}</td></tr>'
     pdv = d.get("prev_day") or {}
