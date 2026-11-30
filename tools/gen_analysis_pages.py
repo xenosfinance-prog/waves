@@ -328,6 +328,10 @@ def page_shell(title, desc, canonical, body, jsonld, keywords, active="/analysis
     disc = PI.L(DISC_EN, PI.DISC_IT)
     js = '<script src="/xf-page-i18n.js?v=1" defer></script>\n'
     js += '<script src="/tg-banner.js?v=1" defer></script>\n'  # 2026-10-27: banner canale Telegram
+    # 2026-11-30: immagine di anteprima (Telegram/social) — dedicata per le pagine del petrolio
+    og_img = f"{SITE}/og-image.png"
+    if any(canonical.rstrip("/").endswith(x) for x in ("/oil-market", "/wti-crude-oil", "/brent-crude-oil", "/oil-options")):
+        og_img = f"{SITE}/assets/og/oil-market.png"
     meta_it = ""
     if it_title:
         meta_it = f'<meta name="xf-title-it" content="{esc(it_title)}">\n'
@@ -345,7 +349,11 @@ def page_shell(title, desc, canonical, body, jsonld, keywords, active="/analysis
 <meta property="og:description" content="{esc(desc)}">
 <meta property="og:url" content="{canonical}">
 <meta property="og:site_name" content="XenosFinance">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="{og_img}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{og_img}">
 <meta name="twitter:title" content="{esc(title)}">
 <meta name="twitter:description" content="{esc(desc)}">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
