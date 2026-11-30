@@ -11,18 +11,21 @@ import {
 
 export async function onRequestGet(context) {
   const iso = String(context.params.date || '');
-  if (!DATE_RE.test(iso)) return context.next();
+  // 2026-11-30: solo le date in archivio; le altre sono 404 veri (senza questo controllo il fallback
+  // del sito restituiva la home con il titolo del brief → contenuto duplicato / soft 404)
+  const dates = await archiveDates(context);
+  const notFound = () => new Response('Brief not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  if (!DATE_RE.test(iso) || !dates.includes(iso)) return notFound();
   let src;
   try {
-    src = await context.env.ASSETS.fetch(new URL(`/market-brief-archive/${iso}.html`, context.request.url));
-  } catch (_) { return context.next(); }
-  if (!src.ok || !(src.headers.get('content-type') || '').includes('text/html')) return context.next();
+    src = await context.env.ASSETS.fetch(new URL(`/market-brief-archive/${iso}`, context.request.url));
+  } catch (_) { return notFound(); }
+  if (!src.ok || !(src.headers.get('content-type') || '').includes('text/html')) return notFound();
 
   const label = dateLabel(iso);
   const title = briefTitle(label);
   const url = `${SITE}/market-brief/${iso}`;
   const desc = `What moved markets overnight on ${label}: US, Europe and Asia — stocks, bonds, forex, gold, oil and crypto, with the macro drivers and key levels from the XenosFinance pre-market brief.`;
-  const dates = await archiveDates(context);
   const i = dates.indexOf(iso);
   const newer = i > 0 ? dates[i - 1] : null;
   const older = i >= 0 && i < dates.length - 1 ? dates[i + 1] : null;
