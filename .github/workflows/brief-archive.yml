@@ -1,0 +1,36 @@
+# XenosFinance — archivio giornaliero del Market Brief (2026-11-30)
+# Ad ogni aggiornamento di market-brief.html salva la versione del giorno in
+# market-brief-archive/<data>.html (pagina /market-brief/<data>).
+name: Market brief archive
+
+on:
+  push:
+    branches: [main]
+    paths: [market-brief.html]
+  schedule:
+    - cron: "50 23 * * *"   # riserva: ultima versione del giorno
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: brief-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Archive today's brief
+        run: python3 tools/archive_brief.py
+      - name: Commit
+        run: |
+          git config user.name "xenos-brief-archive"
+          git config user.email "actions@users.noreply.github.com"
+          git add market-brief-archive
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
+          git commit -m "Brief archive $(date -u +%Y-%m-%d)"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done

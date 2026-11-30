@@ -5,7 +5,7 @@
 //   - etichette fisse (categorie, sentiment, intestazioni) da dizionario;
 //   - testo AI e titoli/sommari delle notizie con /xf-translate.js (gratuito, con
 //     cache), in poche richieste a blocchi. Se la traduzione fallisce resta l'inglese.
-// Caricato dalla Function functions/market-brief.js insieme a xf-translate.js.
+// Caricato dalla Function functions/market-brief/index.js insieme a xf-translate.js.
 // ══════════════════════════════════════════════════════════════════════════
 (function () {
   function isIT() {
