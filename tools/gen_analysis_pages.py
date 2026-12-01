@@ -373,7 +373,7 @@ tr.poor td{color:var(--muted);}
 
 
 NAV = [("/", "Home"), ("/market-brief", "Market Brief"), ("/intelligence/", "Intelligence"), ("/dashboard", "Dashboard"),
-       ("/analysis/", "Daily Analysis"), ("/cot/", "COT Positioning"), ("/futures-flow/", "Futures Flow"), ("/oil-options/", "Oil Options"), ("/gold-macro/", "Gold Macro"),
+       ("/analysis/", "Daily Analysis"), ("/cot/", "COT Positioning"), ("/futures-flow/", "Futures Flow"), ("/oil-options/", "Oil Options"), ("/gold-macro/", "Gold Macro"), ("/gamma/", "Gamma Monitor"),
        ("/xenoswaves_charts", "Charts"), ("/workstation", "Workstation"), ("/XenosBlog", "Blog"), ("/trading-ideas", "Trading Ideas"),
        ("/live-setups", "Live Setups"), ("/calendar", "Calendar"), ("/elliottwave", "Elliott Wave"),
        ("/daily-education", "Education"), ("/premium", "Premium")]   # 2026-10-28: + Charts, Ideas, Setups, Education   # 2026-10-26: stessi servizi del menu principale del sito
@@ -398,6 +398,8 @@ def page_shell(title, desc, canonical, body, jsonld, keywords, active="/analysis
         og_img = f"{SITE}/assets/og/oil-market.png"
     if canonical.rstrip("/").endswith("/gold-macro"):   # 2026-12-01: card dedicata Gold Macro
         og_img = f"{SITE}/assets/og/gold-macro.png"
+    if canonical.rstrip("/").endswith("/gamma"):        # 2026-12-01: card dedicata Gamma Monitor
+        og_img = f"{SITE}/assets/og/gamma.png"
     meta_it = ""
     if it_title:
         meta_it = f'<meta name="xf-title-it" content="{esc(it_title)}">\n'

@@ -1,0 +1,629 @@
+#!/usr/bin/env python3
+"""
+gen_gamma.py — XenosFinance Gamma Monitor (2026-12-01)
+
+Gamma dei dealer (GEX) su S&P 500 e Nasdaq 100, da catene di opzioni reali:
+  S&P 500     = opzioni SPX + SPY (SPY riportato in punti indice)
+  Nasdaq 100  = opzioni NDX + QQQ (QQQ riportato in punti indice; su NDX Yahoo ha poche quotazioni valide)
+
+Metodo (tutto calcolato qui, nessun numero esterno o inventato):
+  1. Forward per scadenza dalla parità put-call (strike dove |C−P| è minimo), come nel metodo VIX del CBOE.
+  2. Volatilità implicita propria da Black-76 sul prezzo medio bid/ask, usando l'opzione OTM di ogni strike
+     (la IV di Yahoo è spesso inutilizzabile); strike senza quotazione = interpolazione tra strike quotati.
+  3. Gamma per contratto, dollar gamma per movimento dell'1%: Γ · OI · 100 · S² · 1%.
+     Convenzione standard: dealer lunghi le call (+) e corti le put (−).
+  4. Profilo: GEX totale ricalcolato a prezzi ipotetici (−8%…+8%, volatilità per strike invariata);
+     Zero Gamma = dove il profilo cambia segno, il più vicino al prezzo.
+  5. Call wall / put wall = strike (raggruppati) con il gamma call / put più grande entro ±10%.
+Qualità: si usano solo i contratti con IV da quotazioni reali; la pagina mostra la copertura dell'open interest.
+Se la copertura scende sotto il 60%, quel mercato non viene aggiornato (resta l'ultimo dato buono).
+
+Output: gamma/index.html (/gamma/), gamma/latest.json (bot), gamma/history.json (storico), sitemap.
+Eseguito da .github/workflows/gamma.yml (giorni feriali, sessione USA).
+"""
+
+import json
+import math
+import os
+import sys
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, ROOT)
+import gen_analysis_pages as G  # noqa: E402
+import page_i18n as PI  # noqa: E402
+
+SITE = "https://xenosfinance.com"
+OUT_DIR = os.path.join(ROOT, "gamma")
+NY = ZoneInfo("America/New_York")
+L = PI.L
+MIN_T = 0.5 / 24 / 365          # 30 minuti: pavimento per le 0DTE (gamma non esplode)
+GRID = np.round(np.arange(-0.08, 0.0801, 0.001), 4)
+MIN_COVERAGE = 0.60
+NEAR_DAYS = 35            # scadenze usate per call/put wall e grafico per strike
+# 2026-12-01: in pagina solo l'S&P 500 (allineato con fonti indipendenti). Il Nasdaq 100 viene calcolato
+# ma salvato a parte (gamma/shadow_ndx.json) per il confronto, finché non torna con le altre fonti.
+PUBLIC = ("spx",)
+
+MARKETS = {
+    "spx": {"name": ("S&P 500", "S&P 500"), "index": "^SPX", "etf": "SPY", "bucket": 25, "dec": 0,
+            "roots_am": ("SPX",), "short": "SPX"},
+    "ndx": {"name": ("Nasdaq 100", "Nasdaq 100"), "index": "^NDX", "etf": "QQQ", "bucket": 100, "dec": 0,
+            "roots_am": ("NDX",), "short": "NDX"},
+}
+
+
+# ───────────────────────────── matematica ─────────────────────────────
+
+def _ncdf(x):
+    return 0.5 * (1.0 + np.vectorize(math.erf)(x / math.sqrt(2.0)))
+
+
+def _npdf(x):
+    return np.exp(-0.5 * x * x) / math.sqrt(2 * math.pi)
+
+
+def b76(F, K, T, r, sig, is_call):
+    s = sig * np.sqrt(T)
+    d1 = (np.log(F / K) + 0.5 * s * s) / s
+    d2 = d1 - s
+    df = np.exp(-r * T)
+    c = df * (F * _ncdf(d1) - K * _ncdf(d2))
+    p = df * (K * _ncdf(-d2) - F * _ncdf(-d1))
+    return np.where(is_call, c, p)
+
+
+def implied_vol(price, F, K, T, r, is_call):
+    """IV Black-76 per bisezione vettoriale; NaN se il prezzo non è sopra il valore intrinseco scontato."""
+    df = np.exp(-r * T)
+    intr = np.where(is_call, np.maximum(F - K, 0), np.maximum(K - F, 0)) * df
+    ok = price > intr + 1e-6
+    lo, hi = np.full(price.shape, 0.005), np.full(price.shape, 5.0)
+    for _ in range(70):
+        mid = 0.5 * (lo + hi)
+        v = b76(F, K, T, r, mid, is_call)
+        up = v > price
+        hi = np.where(up, mid, hi)
+        lo = np.where(up, lo, mid)
+    iv = 0.5 * (lo + hi)
+    bad = (~ok) | (iv < 0.0055) | (iv > 4.95)
+    return np.where(bad, np.nan, iv)
+
+
+def dollar_gamma(S, F, K, T, r, sig, oi):
+    """Dollar gamma per 1% del sottostante: Γ_S · OI · 100 · S² · 0.01, con Γ_S da Black-76 sul forward."""
+    s = sig * np.sqrt(T)
+    d1 = (np.log(F / K) + 0.5 * s * s) / s
+    gam = np.exp(-r * T) * _npdf(d1) * F / (S * S * s)
+    return gam * oi * 100.0 * S * S * 0.01
+
+
+# ───────────────────────────── dati ─────────────────────────────
+
+def _expiry_dt(sym, exp, am_roots):
+    """Scadenza: 09:30 NY per le opzioni AM (SPX/NDX mensili), altrimenti 16:00 NY."""
+    root = "".join(ch for ch in sym if ch.isalpha())[:-1] if sym else ""
+    hh, mm = (9, 30) if root in am_roots else (16, 0)
+    d = datetime.strptime(exp, "%Y-%m-%d")
+    return datetime(d.year, d.month, d.day, hh, mm, tzinfo=NY)
+
+
+def load_chain(ticker, am_roots, now, r):
+    """Catena completa da Yahoo → righe con IV propria. Ritorna (S, righe, statistiche)."""
+    import yfinance as yf
+    tk = yf.Ticker(ticker)
+    exps = tk.options
+    rows, S = [], None
+    stats = {"contracts": 0, "oi": 0, "oi_used": 0, "expiries": 0, "quote_time": None}
+    for exp in exps:
+        try:
+            ch = tk.option_chain(exp)
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! {ticker} {exp}: {e}")
+            continue
+        und = getattr(ch, "underlying", None) or {}
+        if S is None and und.get("regularMarketPrice"):
+            S = float(und["regularMarketPrice"])
+            if und.get("regularMarketTime"):
+                stats["quote_time"] = int(und["regularMarketTime"])
+        recs = []
+        for df_, is_call in ((ch.calls, True), (ch.puts, False)):
+            for x in df_.itertuples(index=False):
+                oi = float(x.openInterest) if x.openInterest == x.openInterest else 0.0
+                bid = float(x.bid) if x.bid == x.bid else 0.0
+                ask = float(x.ask) if x.ask == x.ask else 0.0
+                recs.append((x.contractSymbol, float(x.strike), is_call, oi, bid, ask,
+                             float(x.impliedVolatility) if x.impliedVolatility == x.impliedVolatility else float("nan")))
+        if not recs:
+            continue
+        stats["contracts"] += len(recs)
+        stats["oi"] += sum(rr[3] for rr in recs)
+        T = (_expiry_dt(recs[0][0], exp, am_roots) - now).total_seconds() / (365 * 86400)
+        if T <= 0:
+            continue
+        T = max(T, MIN_T)
+        stats["expiries"] += 1
+        rows.append((exp, T, recs))
+    if S is None:
+        raise ValueError(f"{ticker}: no underlying price")
+    out = []
+    for exp, T, recs in rows:
+        by_k = {}
+        for sym, K, is_call, oi, bid, ask, yiv in recs:
+            mid = 0.5 * (bid + ask) if bid > 0 and ask >= bid and (ask - bid) <= max(0.5 * (bid + ask), 0.05) else None
+            by_k.setdefault(K, {})["c" if is_call else "p"] = (oi, mid, yiv)
+        # forward dalla parità put-call
+        par = [(abs(v["c"][1] - v["p"][1]), K, v["c"][1] - v["p"][1]) for K, v in by_k.items()
+               if "c" in v and "p" in v and v["c"][1] is not None and v["p"][1] is not None]
+        F = min(par)[1] + math.exp(r * T) * min(par)[2] if par else S * math.exp(r * T)
+        if not (0.8 * S < F < 1.25 * S):
+            F = S * math.exp(r * T)
+        Ks = np.array(sorted(by_k))
+        # IV per strike dall'opzione OTM (riserva: ITM), poi interpolazione sugli strike quotati
+        px, isc = [], []
+        for K in Ks:
+            v = by_k[K]
+            first, second = ("c", "p") if K >= F else ("p", "c")
+            m = v.get(first, (0, None, 0))[1]
+            side = first
+            if m is None:
+                m, side = v.get(second, (0, None, 0))[1], second
+            px.append(np.nan if m is None else m)
+            isc.append(side == "c")
+        px, isc = np.array(px, float), np.array(isc, bool)
+        iv = np.full(len(Ks), np.nan)
+        okp = ~np.isnan(px)
+        if okp.any():
+            iv[okp] = implied_vol(px[okp], F, Ks[okp], T, r, isc[okp])
+        # 2026-12-01: IV anomale (es. 130% su un ITM profondo con spread largo) → scartate e interpolate
+        if (~np.isnan(iv)).sum() >= 5:
+            med = float(np.nanmedian(iv))
+            iv[(iv > 3 * med) | (iv < med / 3)] = np.nan
+        good = ~np.isnan(iv)
+        src = np.where(good, "q", "")
+        if good.sum() >= 2:
+            lo_k, hi_k = Ks[good].min(), Ks[good].max()
+            inside = (~good) & (Ks > lo_k) & (Ks < hi_k)
+            iv[inside] = np.interp(Ks[inside], Ks[good], iv[good])
+            src = np.where(inside, "i", src)
+        for j, K in enumerate(Ks):
+            if np.isnan(iv[j]):
+                continue
+            for side in ("c", "p"):
+                if side in by_k[K] and by_k[K][side][0] > 0:
+                    out.append((exp, T, F, float(K), side == "c", by_k[K][side][0], float(iv[j])))
+    stats["oi_used"] = sum(x[5] for x in out)
+    return S, out, stats
+
+
+# ───────────────────────────── calcolo ─────────────────────────────
+
+def analyse(key, cfg, now, r):
+    legs = []
+    S_idx = None
+    for tick in (cfg["index"], cfg["etf"]):
+        try:
+            S, rows, st = load_chain(tick, cfg["roots_am"], now, r)
+            print(f"  {tick}: S {S:.2f}, {st['contracts']} contracts, {st['expiries']} expiries, "
+                  f"OI {st['oi']:,.0f}, used {st['oi_used']:,.0f}")
+            legs.append((tick, S, rows, st))
+            if tick == cfg["index"]:
+                S_idx = S
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! {tick}: {e}")
+    if S_idx is None or not legs:
+        raise ValueError("index price unavailable")
+    oi_tot = sum(st["oi"] for *_, st in legs)
+    oi_used = sum(st["oi_used"] for *_, st in legs)
+    cov = oi_used / oi_tot if oi_tot else 0
+    if cov < MIN_COVERAGE:
+        raise ValueError(f"coverage {cov:.0%} below {MIN_COVERAGE:.0%}")
+    # tutto in punti indice: per gli ETF strike e forward scalati con il rapporto dei prezzi
+    T_, F_, K_, C_, OI_, IV_, S_, X_ = [], [], [], [], [], [], [], []
+    for tick, S, rows, st in legs:
+        k = S_idx / S
+        for exp, T, F, K, is_c, oi, iv in rows:
+            T_.append(T); F_.append(F * k); K_.append(K * k); C_.append(is_c)
+            OI_.append(oi); IV_.append(iv); S_.append(S); X_.append(k)
+    T_, F_, K_, C_, OI_, IV_, S_, X_ = (np.array(a) for a in (T_, F_, K_, C_, OI_, IV_, S_, X_))
+    # dollar gamma con lo spot di ogni sottostante (in $ è indipendente dalla scala)
+    sign = np.where(C_, 1.0, -1.0)
+    g_now = dollar_gamma(S_, F_ / X_, K_ / X_, T_, r, IV_, OI_) * sign
+    total = float(g_now.sum())
+    # profilo
+    prof = []
+    for x in GRID:
+        g = dollar_gamma(S_ * (1 + x), F_ / X_ * (1 + x), K_ / X_, T_, r, IV_, OI_) * sign
+        prof.append(float(g.sum()))
+    prof = np.array(prof)
+    zero = None
+    cross = [i for i in range(len(GRID) - 1) if prof[i] == 0 or (prof[i] < 0) != (prof[i + 1] < 0)]
+    if cross:
+        i = min(cross, key=lambda j: abs(GRID[j]))
+        x0 = GRID[i] - prof[i] * (GRID[i + 1] - GRID[i]) / (prof[i + 1] - prof[i])
+        zero = S_idx * (1 + x0)
+    # per strike (raggruppati)
+    bw = cfg["bucket"]
+    bk = np.round(K_ / bw) * bw
+    # 2026-12-01: walls e grafico per strike solo sulle scadenze entro NEAR_DAYS (il gamma che i dealer coprono
+    # adesso): con tutte le scadenze vinceva lo strike 8000 di SPX (+9%) per l'OI di marzo 2027 e dei LEAPS
+    near = (np.abs(bk / S_idx - 1) <= 0.10) & (T_ <= NEAR_DAYS / 365)
+    by = {}
+    for b, g, c in zip(bk[near], g_now[near], C_[near]):
+        e = by.setdefault(float(b), [0.0, 0.0])
+        e[0 if c else 1] += g
+    strikes = sorted(by)
+    call_wall = max(strikes, key=lambda s: by[s][0]) if strikes else None
+    put_wall = min(strikes, key=lambda s: by[s][1]) if strikes else None
+    magnet = max(strikes, key=lambda s: abs(by[s][0] + by[s][1])) if strikes else None
+    # 0DTE: quota del gamma lordo sulle scadenze di oggi
+    gross = np.abs(g_now)
+    zdte = float(gross[T_ <= 1.0 / 365].sum() / gross.sum()) if gross.sum() else 0
+    # movimento giornaliero implicito: IV ATM della scadenza più vicina a 30 giorni (come VIX/VXN), divisa per √252.
+    # 2026-12-01: con la prima scadenza ≥ 1 giorno, prima dell'apertura gli spread larghi gonfiavano la IV (NDX 34%)
+    em = None
+    if len(T_):
+        t0 = T_[np.argmin(np.abs(T_ - 30 / 365))]
+        sel = (T_ == t0) & (np.abs(K_ / S_idx - 1) <= 0.02)
+        if sel.any():
+            atm_iv = float(np.median(IV_[sel]))
+            em = {"iv": atm_iv, "pts": S_idx * atm_iv / math.sqrt(252), "days": round(float(t0) * 365)}
+    profile = [{"x": float(x), "px": S_idx * (1 + float(x)), "gex": float(v)} for x, v in zip(GRID, prof)]
+    return {"key": key, "spot": S_idx, "zero": zero, "total": total, "call_wall": call_wall, "put_wall": put_wall,
+            "magnet": magnet, "zdte": zdte, "em": em, "coverage": cov,
+            "contracts": int(sum(st["contracts"] for *_, st in legs)),
+            "oi": oi_tot, "legs": [{"ticker": t, "spot": S, "contracts": st["contracts"], "expiries": st["expiries"],
+                                    "oi": st["oi"], "oi_used": st["oi_used"]} for t, S, _, st in legs],
+            "quote_time": max((st["quote_time"] or 0) for *_, st in legs) or None,
+            "strikes": [{"k": s, "call": by[s][0], "put": by[s][1]} for s in strikes], "profile": profile}
+
+
+def regime(m):
+    if m["zero"] is None:
+        return ("pos" if m["total"] > 0 else "neg")
+    d = (m["spot"] / m["zero"] - 1)
+    if abs(d) < 0.003:
+        return "flip"
+    return "pos" if d > 0 else "neg"
+
+
+REG = {"pos": ("Positive gamma", "Gamma positivo", "up"),
+       "neg": ("Negative gamma", "Gamma negativo", "dn"),
+       "flip": ("At the zero gamma", "Sulla Zero Gamma", "")}
+
+
+def bn(v):
+    return f"{v / 1e9:+.2f}B"
+
+
+def desk(m, name):
+    f = lambda v: f"{v:,.0f}"  # noqa: E731
+    rg = regime(m)
+    en, it = [], []
+    if m["zero"] is not None:
+        d = (m["spot"] / m["zero"] - 1) * 100
+        if abs(d) < 0.05:
+            en.append(f"{name[0]} at {f(m['spot'])}, right on the zero gamma ({f(m['zero'])}).")
+            it.append(f"{name[1]} a {f(m['spot'])}, proprio sulla Zero Gamma ({f(m['zero'])}).")
+        else:
+            en.append(f"{name[0]} at {f(m['spot'])}, {abs(d):.1f}% {'above' if d > 0 else 'below'} the zero gamma "
+                      f"({f(m['zero'])}).")
+            it.append(f"{name[1]} a {f(m['spot'])}, {abs(d):.1f}% {'sopra' if d > 0 else 'sotto'} la Zero Gamma "
+                      f"({f(m['zero'])}).")
+    if rg == "pos":
+        en.append("Positive gamma: dealer hedging works against the move (they sell rallies and buy dips), so swings "
+                  "tend to be damped and price gravitates toward the large strikes.")
+        it.append("Gamma positivo: le coperture dei dealer vanno contro il movimento (vendono i rialzi e comprano i "
+                  "ribassi), quindi le oscillazioni tendono a smorzarsi e il prezzo gravita verso gli strike più carichi.")
+    elif rg == "neg":
+        en.append("Negative gamma: dealers hedge in the direction of the move, so moves can extend and intraday "
+                  "ranges widen — in both directions.")
+        it.append("Gamma negativo: i dealer si coprono nella direzione del movimento, quindi i movimenti possono "
+                  "allungarsi e i range intraday allargarsi — in entrambe le direzioni.")
+    else:
+        en.append("Price is sitting on the zero gamma: a transition zone where the volatility regime can switch.")
+        it.append("Il prezzo è sulla Zero Gamma: zona di transizione dove il regime di volatilità può cambiare.")
+    if m["call_wall"] and m["put_wall"]:
+        en.append(f"Call wall {f(m['call_wall'])}, put wall {f(m['put_wall'])}: the strikes with the most gamma above "
+                  "and below, often resistance and support.")
+        it.append(f"Call wall {f(m['call_wall'])}, put wall {f(m['put_wall'])}: gli strike con più gamma sopra e "
+                  "sotto, spesso resistenza e supporto.")
+    if m["em"]:
+        en.append(f"Options imply a daily move of about ±{f(m['em']['pts'])} points (30-day ATM IV {m['em']['iv'] * 100:.1f}%).")
+        it.append(f"Le opzioni implicano un movimento giornaliero di circa ±{f(m['em']['pts'])} punti "
+                  f"(IV ATM a 30 giorni {m['em']['iv'] * 100:.1f}%).")
+    if m["zdte"] >= 0.25:
+        en.append(f"0DTE options carry {m['zdte'] * 100:.0f}% of the gross gamma: levels can shift during the session.")
+        it.append(f"Le opzioni 0DTE pesano il {m['zdte'] * 100:.0f}% del gamma lordo: i livelli possono spostarsi "
+                  "durante la sessione.")
+    return " ".join(en), " ".join(it)
+
+
+# ───────────────────────────── grafici ─────────────────────────────
+
+def svg_strikes(m, w=900, h=260):
+    st = [s for s in m["strikes"] if abs(s["k"] / m["spot"] - 1) <= 0.06]
+    if not st:
+        return ""
+    ks = [s["k"] for s in st]
+    vmax = max(max(abs(s["call"]), abs(s["put"])) for s in st) or 1
+    x0, x1 = min(ks), max(ks)
+    sx = lambda k: 40 + (k - x0) / ((x1 - x0) or 1) * (w - 80)  # noqa: E731
+    mid = h / 2
+    bw = max(2.0, (w - 80) / len(st) * 0.7)
+    out = [f'<line x1="30" y1="{mid}" x2="{w - 30}" y2="{mid}" stroke="#355281"/>']
+    for s in st:
+        x = sx(s["k"])
+        hc = abs(s["call"]) / vmax * (mid - 22)
+        hp = abs(s["put"]) / vmax * (mid - 22)
+        out.append(f'<rect x="{x - bw / 2:.1f}" y="{mid - hc:.1f}" width="{bw:.1f}" height="{hc:.1f}" fill="#34d399" opacity=".75"/>')
+        out.append(f'<rect x="{x - bw / 2:.1f}" y="{mid:.1f}" width="{bw:.1f}" height="{hp:.1f}" fill="#f87171" opacity=".75"/>')
+
+    def vline(v, col, lab, y):
+        if v is None or not (x0 <= v <= x1):
+            return
+        x = sx(v)
+        out.append(f'<line x1="{x:.1f}" y1="14" x2="{x:.1f}" y2="{h - 14}" stroke="{col}" stroke-width="1.4" '
+                   f'stroke-dasharray="4 3"/>')
+        out.append(f'<text x="{x + 4:.1f}" y="{y}" font-family="IBM Plex Mono,monospace" font-size="11" fill="{col}">'
+                   f'{lab} {v:,.0f}</text>')
+    vline(m["spot"], "#edf2f8", "Spot", 14)
+    vline(m["zero"], "#facc15", "Zero γ", h - 6)
+    for i, k in enumerate(ks):
+        if i % max(1, len(ks) // 8) == 0:
+            out.append(f'<text x="{sx(k):.1f}" y="{h - 20}" text-anchor="middle" font-family="IBM Plex Mono,monospace" '
+                       f'font-size="9" fill="#8aa2bb">{k:,.0f}</text>')
+    return (f'<svg viewBox="0 0 {w} {h}" width="100%" height="{h}" role="img" aria-label="Gamma by strike">'
+            + "".join(out) + "</svg>")
+
+
+def svg_profile(m, w=900, h=220):
+    pr = m["profile"]
+    xs, ys = [p["px"] for p in pr], [p["gex"] for p in pr]
+    lo, hi = min(ys), max(ys)
+    lo, hi = min(lo, 0), max(hi, 0)
+    sp = (hi - lo) or 1
+    sx = lambda v: 40 + (v - xs[0]) / (xs[-1] - xs[0]) * (w - 80)  # noqa: E731
+    sy = lambda v: 14 + (hi - v) / sp * (h - 40)  # noqa: E731
+    pts = " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in zip(xs, ys))
+    out = [f'<line x1="40" y1="{sy(0):.1f}" x2="{w - 40}" y2="{sy(0):.1f}" stroke="#355281"/>',
+           f'<polyline points="{pts}" fill="none" stroke="#3b82f6" stroke-width="2"/>']
+    for v, col, lab, yy in ((m["spot"], "#edf2f8", "Spot", 12), (m["zero"], "#facc15", "Zero γ", h - 8)):
+        if v is not None and xs[0] <= v <= xs[-1]:
+            out.append(f'<line x1="{sx(v):.1f}" y1="10" x2="{sx(v):.1f}" y2="{h - 20}" stroke="{col}" stroke-width="1.3" '
+                       f'stroke-dasharray="4 3"/><text x="{sx(v) + 4:.1f}" y="{yy}" font-family="IBM Plex Mono,monospace" '
+                       f'font-size="11" fill="{col}">{lab} {v:,.0f}</text>')
+    for p in (xs[0], xs[len(xs) // 4], xs[len(xs) // 2], xs[3 * len(xs) // 4], xs[-1]):
+        out.append(f'<text x="{sx(p):.1f}" y="{h - 22}" text-anchor="middle" font-family="IBM Plex Mono,monospace" '
+                   f'font-size="9" fill="#8aa2bb">{p:,.0f}</text>')
+    # etichette della scala a destra (a sinistra si sovrapponevano ai prezzi dell'asse)
+    out.append(f'<text x="44" y="{sy(hi) + 10:.1f}" font-family="IBM Plex Mono,monospace" '
+               f'font-size="9" fill="#8aa2bb">{bn(hi)}</text><text x="{w - 44}" y="{sy(lo) - 16:.1f}" text-anchor="end" '
+               f'font-family="IBM Plex Mono,monospace" font-size="9" fill="#8aa2bb">{bn(lo)}</text>')
+    return (f'<svg viewBox="0 0 {w} {h}" width="100%" height="{h}" role="img" aria-label="Gamma profile">'
+            + "".join(out) + "</svg>")
+
+
+def svg_history(hist, w=900, h=150):
+    if len(hist) < 3:
+        return ""
+    xs = list(range(len(hist)))
+    sp_ = [x["spot"] for x in hist]
+    zr = [x["zero"] for x in hist if x.get("zero")]
+    allv = sp_ + zr
+    lo, hi = min(allv), max(allv)
+    rg = (hi - lo) or 1
+    sx = lambda i: 40 + i / (len(hist) - 1) * (w - 80)  # noqa: E731
+    sy = lambda v: 10 + (hi - v) / rg * (h - 34)  # noqa: E731
+    p1 = " ".join(f"{sx(i):.1f},{sy(v):.1f}" for i, v in zip(xs, sp_))
+    p2 = " ".join(f"{sx(i):.1f},{sy(x['zero']):.1f}" for i, x in zip(xs, hist) if x.get("zero"))
+    return (f'<svg viewBox="0 0 {w} {h}" width="100%" height="{h}" role="img" aria-label="Spot vs zero gamma history">'
+            f'<polyline points="{p1}" fill="none" stroke="#edf2f8" stroke-width="1.6"/>'
+            f'<polyline points="{p2}" fill="none" stroke="#facc15" stroke-width="1.6" stroke-dasharray="5 3"/>'
+            f'<text x="40" y="{h - 4}" font-family="IBM Plex Mono,monospace" font-size="9" fill="#8aa2bb">{hist[0]["date"]}</text>'
+            f'<text x="{w - 40}" y="{h - 4}" text-anchor="end" font-family="IBM Plex Mono,monospace" font-size="9" '
+            f'fill="#8aa2bb">{hist[-1]["date"]}</text></svg>')
+
+
+# ───────────────────────────── pagina ─────────────────────────────
+
+def panel(key, m, hist):
+    esc = G.esc
+    cfg = MARKETS[key]
+    nm = cfg["name"]
+    mono = 'style="font-family:var(--mono);font-size:10px;color:var(--muted)"'
+    f = lambda v: "—" if v is None else f"{v:,.0f}"  # noqa: E731
+    rg = regime(m)
+    r_en, r_it, cls = REG[rg]
+    b = [f'<div class="gpanel" id="g-{key}"{"" if key == "spx" else " hidden"}>']
+    qt = ""
+    if m.get("quote_time"):
+        t = datetime.fromtimestamp(m["quote_time"], tz=timezone.utc).astimezone(NY)
+        qt = L(f"quotes {t:%d %b %H:%M} New York", f"quotazioni {t.day} {PI.MONTHS_IT[t.month - 1][:3]} {t:%H:%M} New York")
+    b.append(f'<div class="px">{L(nm[0], nm[1])} ({cfg["short"]}) <b>{f(m["spot"])}</b> <span {mono}>{qt}</span></div>')
+    b.append(f'<div class="bias {"bullish" if cls == "up" else "bearish" if cls == "dn" else "neutral"}">'
+             f'<span>{L("Regime", "Regime")}</span><b>{L(r_en, r_it)}</b>'
+             f'<span>{L("net gamma", "gamma netto")} {bn(m["total"])} {L("per 1% move", "per movimento dell’1%")}</span></div>')
+    rows = [
+        (L("Zero gamma (volatility flip)", "Zero Gamma (cambio di regime)"), f(m["zero"]) if m["zero"] else
+         L("beyond ±8%", "oltre ±8%"),
+         "" if not m["zero"] else (L("at spot", "sullo spot") if abs(m["zero"] / m["spot"] - 1) < 0.0005 else
+                                   f'{(m["zero"] / m["spot"] - 1) * 100:+.1f}% ' + L("from spot", "dallo spot"))),
+        (L("Call wall (resistance)", "Call wall (resistenza)"), f(m["call_wall"]),
+         f'{(m["call_wall"] / m["spot"] - 1) * 100:+.1f}%' if m["call_wall"] else ""),
+        (L("Put wall (support)", "Put wall (supporto)"), f(m["put_wall"]),
+         f'{(m["put_wall"] / m["spot"] - 1) * 100:+.1f}%' if m["put_wall"] else ""),
+        (L("Largest gamma strike", "Strike con più gamma"), f(m["magnet"]), ""),
+    ]
+    if m["em"]:
+        rows.append((L("Implied daily move", "Movimento giornaliero implicito"), f'±{f(m["em"]["pts"])}',
+                     L(f'30-day ATM IV {m["em"]["iv"] * 100:.1f}%', f'IV ATM a 30 giorni {m["em"]["iv"] * 100:.1f}%')))
+    rows.append((L("0DTE share of gross gamma", "Quota 0DTE del gamma lordo"), f'{m["zdte"] * 100:.0f}%', ""))
+    t = f"<table><tr><th>{L('Level', 'Livello')}</th><th>{L('Value', 'Valore')}</th><th></th></tr>"
+    for a, v, n in rows:
+        t += f'<tr><td>{a}</td><td><b>{v}</b></td><td class="m">{n}</td></tr>'
+    b.append(t + "</table>")
+    b.append("<h2>Desk read</h2>")
+    b.append(f"<p>{L(esc(m['desk'][0]), esc(m['desk'][1]))}</p>")
+    b.append(f"<h2>{L('Gamma by strike', 'Gamma per strike')}</h2>")
+    b.append(svg_strikes(m))
+    b.append(f'<p {mono}>' + L(
+        f"Green = call gamma (dealers long), red = put gamma (dealers short), grouped every {cfg['bucket']} points, "
+        f"±6% from spot, expiries within {NEAR_DAYS} days (the gamma dealers are hedging now; the walls come from "
+        "here). Dollar gamma per 1% move.",
+        f"Verde = gamma delle call (dealer lunghi), rosso = gamma delle put (dealer corti), raggruppati ogni "
+        f"{cfg['bucket']} punti, ±6% dallo spot, scadenze entro {NEAR_DAYS} giorni (il gamma che i dealer coprono "
+        "adesso; da qui vengono le wall). Dollar gamma per movimento dell’1%.") + "</p>")
+    b.append(f"<h2>{L('Gamma profile', 'Profilo del gamma')}</h2>")
+    b.append(svg_profile(m))
+    b.append(f'<p {mono}>' + L(
+        "Total dealer gamma if the index moved to each price (−8% to +8%), today's open interest and volatility "
+        "per strike. Where the line crosses zero is the zero gamma.",
+        "Gamma totale dei dealer se l'indice si spostasse a ogni prezzo (da −8% a +8%), con l'open interest di oggi "
+        "e la volatilità di ogni strike. Dove la linea attraversa lo zero c'è la Zero Gamma.") + "</p>")
+    hs = svg_history(hist)
+    if hs:
+        b.append(f"<h2>{L('Spot vs zero gamma — history', 'Spot vs Zero Gamma — storico')}</h2>{hs}")
+        b.append(f'<p {mono}>' + L("White = index, yellow dashed = zero gamma (one point per day).",
+                                   "Bianco = indice, giallo tratteggiato = Zero Gamma (un punto al giorno).") + "</p>")
+    lg = " · ".join(f'{x["ticker"].replace("^", "")} {x["contracts"]:,} ' + L("contracts", "contratti")
+                    for x in m["legs"])
+    b.append(f'<p {mono}>' + L(f"Data: {lg}; open interest covered {m['coverage'] * 100:.0f}%.",
+                               f"Dati: {lg}; open interest coperto {m['coverage'] * 100:.0f}%.") + "</p>")
+    b.append("</div>")
+    return "\n".join(b)
+
+
+def build_page(res, hist, now):
+    title = "S&P 500 Gamma Exposure (GEX) — Zero Gamma, Call & Put Walls | XenosFinance"
+    title_it = "Gamma Exposure (GEX) dell'S&P 500 — Zero Gamma, call e put wall | XenosFinance"
+    desc = ("Dealer gamma exposure for the S&P 500 (SPX + SPY) from real option chains: zero gamma level, "
+            "positive or negative gamma regime, call wall, put wall, gamma by strike and profile.")
+    tabs = "".join(
+        f'<button class="gtab{" on" if k == "spx" else ""}" data-k="{k}">{L(MARKETS[k]["name"][0], MARKETS[k]["name"][1])}</button>'
+        for k in MARKETS if k in res)
+    b = [f'<div class="crumb"><a href="/">Home</a> › <a href="/dashboard">Dashboard</a> › Gamma Monitor</div>',
+         f'<h1>{L("Gamma Monitor — S&amp;P 500", "Gamma Monitor — S&amp;P 500")}</h1>',
+         "<p>" + L(
+             "How option dealers are positioned and what that means for volatility. Above the zero gamma, dealer "
+             "hedging dampens moves; below it, hedging amplifies them. Gamma tells you <b>how</b> the market is likely "
+             "to move, not <b>where</b>: positive gamma is not bullish and negative gamma is not bearish.",
+             "Come sono posizionati i dealer di opzioni e cosa significa per la volatilità. Sopra la Zero Gamma le "
+             "coperture dei dealer smorzano i movimenti; sotto li amplificano. Il gamma dice <b>come</b> è probabile "
+             "che si muova il mercato, non <b>dove</b>: gamma positivo non vuol dire rialzista e gamma negativo non "
+             "vuol dire ribassista.") + "</p>",
+         (f'<div class="gtabs" role="tablist">{tabs}</div>' if len(res) > 1 else "")]
+    for k in MARKETS:
+        if k in res:
+            b.append(panel(k, res[k], hist.get(k, [])))
+    b.append(f'<div class="box"><p><b>{L("How it is calculated", "Come è calcolato")}</b></p><p>' + L(
+        "Full option chains of the index and its ETF (SPX + SPY; SPY strikes converted to index points). "
+        "For every expiry the forward comes from put-call parity; implied volatility is computed by us from the "
+        "bid/ask mid of the out-of-the-money option at each strike (Black-76), so stale or broken vendor IVs are not "
+        "used. Gamma × open interest × 100 gives each contract's dollar gamma per 1% move. Zero gamma and the "
+        f"profile use every expiry; call and put walls use expiries within {NEAR_DAYS} days. Standard convention: "
+        "dealers are long calls and short puts — true on average for index options, not on every strike, so treat "
+        "the zero gamma as a zone, not a precise line. Open interest is updated by the exchanges once a day; prices "
+        "are delayed about 15 minutes. Index levels are cash; ES futures trade at a basis.",
+        "Catene complete delle opzioni sull'indice e sul suo ETF (SPX + SPY; strike di SPY convertiti "
+        "in punti indice). Per ogni scadenza il forward si ricava dalla parità put-call; la volatilità implicita la "
+        "calcoliamo noi dal prezzo medio bid/ask dell'opzione OTM di ogni strike (Black-76), così non usiamo IV del "
+        "fornitore vecchie o errate. Gamma × open interest × 100 dà il dollar gamma di ogni contratto per un "
+        "movimento dell'1%. Zero Gamma e profilo usano tutte le scadenze; call e put wall le scadenze entro "
+        f"{NEAR_DAYS} giorni. Convenzione standard: dealer lunghi le call e corti le put — vero in media sulle opzioni "
+        "su indici, non su ogni strike, quindi la Zero Gamma va letta come una zona, non come una linea precisa. "
+        "L'open interest viene aggiornato dalle borse una volta al giorno; i prezzi hanno circa 15 minuti di ritardo. "
+        "I livelli sono dell'indice cash; i futures ES quotano con una base.") + "</p>"
+        f'<div class="cta"><a href="/analysis/sp500">{L("S&amp;P 500 analysis", "Analisi S&amp;P 500")}</a>'
+        f'<a href="/cot/">{L("COT positioning", "Posizionamento COT")}</a>'
+        f'<a href="/elliottwave">{L("Elliott Wave", "Onde di Elliott")}</a></div></div>')
+    css = ("<style>.gtabs{display:flex;gap:8px;margin:18px 0 10px}.gtab{font-family:var(--mono);font-size:12px;"
+           "letter-spacing:1px;padding:9px 18px;background:var(--bg2);color:var(--ink2);border:1px solid var(--border2);"
+           "cursor:pointer}.gtab.on{border-color:var(--gold);color:var(--ink);background:var(--bg3)}"
+           ".gpanel svg{background:var(--bg2);border:1px solid var(--border);margin:4px 0}</style>")
+    js = ("<script>(function(){var t=document.querySelectorAll('.gtab');function s(k){t.forEach(function(b){"
+          "b.classList.toggle('on',b.dataset.k===k)});document.querySelectorAll('.gpanel').forEach(function(p){"
+          "p.hidden=p.id!=='g-'+k});try{localStorage.setItem('xf_gamma',k)}catch(e){}}t.forEach(function(b){"
+          "b.addEventListener('click',function(){s(b.dataset.k)})});var h=(location.hash||'').replace('#','');"
+          "var k=h||(function(){try{return localStorage.getItem('xf_gamma')}catch(e){return null}})();"
+          "if(k&&document.getElementById('g-'+k))s(k)})();</script>")
+    jsonld = [{"@context": "https://schema.org", "@type": "Article", "headline": title, "description": desc,
+               "dateModified": now.isoformat(), "author": {"@type": "Person", "name": "Manolis Evlogimenos"},
+               "publisher": {"@type": "Organization", "name": "XenosFinance"}, "mainEntityOfPage": f"{SITE}/gamma/"}]
+    html = G.page_shell(title, desc, f"{SITE}/gamma/", css + "\n".join(b) + js, jsonld,
+                        "gamma exposure, GEX, zero gamma, gamma flip, call wall, put wall, SPX gamma, SPY gamma, "
+                        "dealer positioning, S&P 500 options", active="/dashboard", it_title=title_it)
+    return html
+
+
+# ───────────────────────────── main ─────────────────────────────
+
+def _rate():
+    try:
+        d = json.load(open(os.path.join(ROOT, "gold-macro", "latest.json"), encoding="utf-8"))
+        if d.get("effr"):
+            return float(d["effr"]) / 100
+    except Exception:  # noqa: BLE001
+        pass
+    return 0.04
+
+
+def main():
+    now = datetime.now(timezone.utc)
+    r = _rate()
+    print(f"rate {r:.4f}")
+    os.makedirs(OUT_DIR, exist_ok=True)
+    lp, hp = os.path.join(OUT_DIR, "latest.json"), os.path.join(OUT_DIR, "history.json")
+    prev = {}
+    try:
+        prev = json.load(open(lp, encoding="utf-8")).get("markets", {})
+    except Exception:  # noqa: BLE001
+        pass
+    hist = {}
+    try:
+        hist = json.load(open(hp, encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        pass
+    res = {}
+    for k, cfg in MARKETS.items():
+        print(f"→ {cfg['name'][0]}")
+        try:
+            m = analyse(k, cfg, now, r)
+            m["desk"] = desk(m, cfg["name"])
+            m["regime"] = regime(m)
+            m["generated"] = now.isoformat()
+            res[k] = m
+            print(f"  spot {m['spot']:.2f} zero {m['zero']} total {bn(m['total'])} CW {m['call_wall']} "
+                  f"PW {m['put_wall']} cov {m['coverage']:.0%}")
+            day = now.astimezone(NY).strftime("%Y-%m-%d")
+            h = [x for x in hist.get(k, []) if x["date"] != day]
+            h.append({"date": day, "spot": round(m["spot"], 2), "zero": round(m["zero"], 2) if m["zero"] else None,
+                      "gex": round(m["total"] / 1e9, 3), "cw": m["call_wall"], "pw": m["put_wall"]})
+            hist[k] = h[-90:]
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! {k}: {e} — keeping the last good data")
+            if k in prev:
+                res[k] = prev[k]
+    for k in [k for k in res if k not in PUBLIC]:
+        sh = res.pop(k)
+        json.dump({"generated": now.isoformat(), "market": k, "data": sh},
+                  open(os.path.join(OUT_DIR, f"shadow_{k}.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    if not res:
+        print("No market computed — page left unchanged.")
+        return 1
+    open(os.path.join(OUT_DIR, "index.html"), "w", encoding="utf-8").write(build_page(res, hist, now))
+    slim = {k: {kk: vv for kk, vv in v.items()} for k, v in res.items()}
+    json.dump({"generated": now.isoformat(), "rate": r, "url": f"{SITE}/gamma/", "markets": slim},
+              open(lp, "w", encoding="utf-8"), ensure_ascii=False)
+    json.dump(hist, open(hp, "w", encoding="utf-8"), ensure_ascii=False)
+    G.update_sitemap([f"{SITE}/gamma/"], now.strftime("%Y-%m-%d"))
+    print("Done:", ", ".join(f"{k} {bn(v['total'])}" for k, v in res.items()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

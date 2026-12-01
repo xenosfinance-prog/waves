@@ -1,0 +1,46 @@
+# XenosFinance — Gamma Monitor (/gamma): gamma dei dealer su S&P 500 (SPX+SPY) e Nasdaq 100 (NDX+QQQ).
+# Catene di opzioni Yahoo (gratis), IV e gamma calcolati in tools/gen_gamma.py. Nessuna AI, nessun secret.
+# Giorni feriali durante la sessione USA (UTC): 14:50 · 17:20 · 19:50.
+name: Gamma monitor
+
+on:
+  schedule:
+    - cron: "50 14 * * 1-5"
+    - cron: "20 17 * * 1-5"
+    - cron: "50 19 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gamma-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt requests
+      - name: Generate gamma page
+        run: python tools/gen_gamma.py
+      - name: Commit and push
+        run: |
+          BR="${GITHUB_REF_NAME}"
+          git config user.name  "xenos-analysis-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add gamma sitemap.xml
+          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
+          git commit -m "Gamma monitor $(date -u '+%Y-%m-%d %H:%M') UTC"
+          for i in 1 2 3; do
+            git pull --rebase origin "$BR" && git push origin "HEAD:$BR" && exit 0
+            sleep 10
+          done
+          exit 1
