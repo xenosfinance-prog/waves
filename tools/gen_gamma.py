@@ -397,9 +397,10 @@ def svg_profile(m, w=900, h=220):
     for p in (xs[0], xs[len(xs) // 4], xs[len(xs) // 2], xs[3 * len(xs) // 4], xs[-1]):
         out.append(f'<text x="{sx(p):.1f}" y="{h - 22}" text-anchor="middle" font-family="IBM Plex Mono,monospace" '
                    f'font-size="9" fill="#8aa2bb">{p:,.0f}</text>')
-    out.append(f'<text x="44" y="{sy(hi) + 10:.1f}" font-family="IBM Plex Mono,monospace" font-size="9" fill="#8aa2bb">'
-               f'{bn(hi)}</text><text x="44" y="{sy(lo) - 3:.1f}" font-family="IBM Plex Mono,monospace" font-size="9" '
-               f'fill="#8aa2bb">{bn(lo)}</text>')
+    # etichette della scala a destra (a sinistra si sovrapponevano ai prezzi dell'asse)
+    out.append(f'<text x="44" y="{sy(hi) + 10:.1f}" font-family="IBM Plex Mono,monospace" '
+               f'font-size="9" fill="#8aa2bb">{bn(hi)}</text><text x="{w - 44}" y="{sy(lo) - 16:.1f}" text-anchor="end" '
+               f'font-family="IBM Plex Mono,monospace" font-size="9" fill="#8aa2bb">{bn(lo)}</text>')
     return (f'<svg viewBox="0 0 {w} {h}" width="100%" height="{h}" role="img" aria-label="Gamma profile">'
             + "".join(out) + "</svg>")
 
@@ -519,7 +520,8 @@ def build_page(res, hist, now):
         "Full option chains of the index and its ETF (SPX + SPY, NDX + QQQ; ETF strikes converted to index points). "
         "For every expiry the forward comes from put-call parity; implied volatility is computed by us from the "
         "bid/ask mid of the out-of-the-money option at each strike (Black-76), so stale or broken vendor IVs are not "
-        "used. Gamma × open interest × 100 gives each contract's dollar gamma per 1% move. Standard convention: "
+        "used. Gamma × open interest × 100 gives each contract's dollar gamma per 1% move. Zero gamma and the "
+        f"profile use every expiry; call and put walls use expiries within {NEAR_DAYS} days. Standard convention: "
         "dealers are long calls and short puts — true on average for index options, not on every strike, so treat "
         "the zero gamma as a zone, not a precise line. Open interest is updated by the exchanges once a day; prices "
         "are delayed about 15 minutes. Index levels are cash; ES and NQ futures trade at a basis.",
