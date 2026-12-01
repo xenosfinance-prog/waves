@@ -7,7 +7,8 @@ Elliott del motore sopra. Nessun numero inventato, nessuna AI: il "Desk read" è
 da regole fisse sui valori calcolati qui.
 
 Fonti (tutte gratuite):
-  FRED (St. Louis Fed)  DGS2, DGS10, DFII10 (10Y TIPS = rendimento reale), T10YIE, DFF (Fed funds effettivo)
+  Tesoro USA            curve giornaliere nominale (2Y, 10Y) e reale (10Y TIPS); breakeven = differenza
+  New York Fed          Fed funds effettivo (EFFR)   — FRED solo come riserva
   Yahoo                 oro GC=F, dollaro DX-Y.NYB, futures Fed Funds CBOT (ZQ) per le probabilità FOMC
   SPDR                  tonnellate d'oro detenute da GLD (flussi ETF)
   CFTC                  cot/latest.json (già generato da tools/gen_cot.py)
@@ -94,6 +95,65 @@ def fred(series_id, days=420):
     return []
 
 
+TSY_URL = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
+           "{y}/all?type={t}&field_tdr_date_value={y}&page&_format=csv")
+
+
+def treasury(curve, cols):
+    """Curva ufficiale del Tesoro USA (anno corrente + precedente) → {colonna: [(data, valore)]}.
+    curve = daily_treasury_yield_curve (nominale) o daily_treasury_real_yield_curve (TIPS)."""
+    out = {c: {} for c in cols}
+    y0 = date.today().year
+    for y in (y0 - 1, y0):
+        try:
+            r = requests.get(TSY_URL.format(y=y, t=curve), timeout=60, headers=UA)
+            r.raise_for_status()
+            rows = list(csv.reader(r.text.splitlines()))
+            hdr = [h.strip().lower() for h in rows[0]]
+            for row in rows[1:]:
+                try:
+                    d = datetime.strptime(row[0].strip(), "%m/%d/%Y").strftime("%Y-%m-%d")
+                except ValueError:
+                    continue
+                for c in cols:
+                    if c in hdr:
+                        v = row[hdr.index(c)].strip()
+                        if v:
+                            out[c][d] = float(v)
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! Treasury {curve} {y}: {e}")
+    return {c: sorted(v.items()) for c, v in out.items()}
+
+
+def nyfed_effr():
+    """Fed funds effettivo ufficiale (New York Fed) → [(data, %)]."""
+    try:
+        r = requests.get("https://markets.newyorkfed.org/api/rates/unsecured/effr/last/300.json", timeout=40, headers=UA)
+        r.raise_for_status()
+        return sorted((x["effectiveDate"], float(x["percentRate"])) for x in r.json().get("refRates", [])
+                      if x.get("percentRate") is not None)
+    except Exception as e:  # noqa: BLE001
+        print(f"  ! NY Fed EFFR: {e}")
+        return []
+
+
+def rates():
+    """Tassi USA: Tesoro USA + New York Fed (fonti primarie); FRED solo come riserva."""
+    nom = treasury("daily_treasury_yield_curve", ["2 yr", "10 yr"])
+    rl = treasury("daily_treasury_real_yield_curve", ["10 yr"])
+    dgs2, dgs10, real = nom["2 yr"], nom["10 yr"], rl["10 yr"]
+    effr = nyfed_effr()
+    src = "Treasury"
+    if not (dgs2 and dgs10 and real):
+        src = "FRED"
+        dgs2, dgs10, real = dgs2 or fred("DGS2"), dgs10 or fred("DGS10"), real or fred("DFII10")
+    if not effr:
+        effr = fred("DFF")
+    d10 = dict(dgs10)
+    be = [(d, round(d10[d] - v, 2)) for d, v in real if d in d10]   # breakeven = nominale − reale
+    return dgs2, dgs10, real, be, effr, src
+
+
 def yf_close(ticker, period="2y"):
     try:
         import yfinance as yf
@@ -112,7 +172,7 @@ def gld_tonnes():
     try:
         r = requests.get(url, timeout=60, headers=UA)
         r.raise_for_status()
-        rows = list(csv.reader(io.StringIO(r.text)))
+        rows = list(csv.reader(r.text.splitlines()))
         hdr_i, col = None, None
         for i, row in enumerate(rows[:20]):
             for j, c in enumerate(row):
@@ -572,10 +632,16 @@ def build_page(r, now):
             t += (f'<tr><td>{L(en, itn)}</td><td>{x["last"]:.2f}%</td><td class="{cls}">{ch}</td>'
                   f'<td class="m">{L(_d_en(x["date"]), _d_it(x["date"]))}</td></tr>')
         b.append(t + "</table>")
-        b.append(f'<p {mono}>' + L("Source: FRED, Federal Reserve Bank of St. Louis. TIPS and breakeven series are "
-                                   "published with a one-day lag.",
-                                   "Fonte: FRED, Federal Reserve Bank di St. Louis. Le serie TIPS e breakeven escono "
-                                   "con un giorno di ritardo.") + "</p>")
+        if r.get("rates_src") == "Treasury":
+            b.append(f'<p {mono}>' + L(
+                "Sources: U.S. Department of the Treasury daily par yield and real yield curves (end of day); effective "
+                "Fed funds from the Federal Reserve Bank of New York. Breakeven = 10-year nominal minus 10-year real.",
+                "Fonti: curve giornaliere dei rendimenti nominali e reali del Dipartimento del Tesoro USA (fine giornata); "
+                "Fed funds effettivo dalla Federal Reserve Bank di New York. Breakeven = 10 anni nominale meno 10 anni "
+                "reale.") + "</p>")
+        else:
+            b.append(f'<p {mono}>' + L("Source: FRED, Federal Reserve Bank of St. Louis.",
+                                       "Fonte: FRED, Federal Reserve Bank di St. Louis.") + "</p>")
     # ── Fed tracker
     b.append(f"<h2>{L('Fed tracker', 'Fed tracker')}</h2>")
     if r["fed"]:
@@ -708,8 +774,9 @@ def _rate(s):
 def main():
     now = datetime.now(timezone.utc)
     today = now.date()
-    print("→ FRED")
-    dgs2, dgs10, real, be, dff = (fred(x) for x in ("DGS2", "DGS10", "DFII10", "T10YIE", "DFF"))
+    print("→ US rates")
+    dgs2, dgs10, real, be, dff, rsrc = rates()
+    print(f"  rates source {rsrc}: 2Y {len(dgs2)}, 10Y {len(dgs10)}, real {len(real)}, EFFR {len(dff)}")
     print("→ Yahoo")
     gold = yf_close("GC=F")
     dxy = yf_close("DX-Y.NYB")
@@ -741,7 +808,7 @@ def main():
                                      ("real", _rate(real)), ("be", _rate(be))) if v},
          "charts": {"real": svg_dual(gold, real, True, "Gold", "10Y TIPS (inv.)") if real else "",
                     "dxy": svg_dual(gold, dxy, True, "Gold", "DXY (inv.)") if dxy else ""},
-         "ew_d": ew_d, "ew_h4": ew_h4, "levels": levels}
+         "ew_d": ew_d, "ew_h4": ew_h4, "levels": levels, "rates_src": rsrc}
     os.makedirs(OUT_DIR, exist_ok=True)
     open(os.path.join(OUT_DIR, "index.html"), "w", encoding="utf-8").write(build_page(r, now))
     latest = {"generated": now.isoformat(), "score": score, "factors_available": n,
@@ -751,6 +818,7 @@ def main():
               "elliott": {"daily": ew_d, "h4": ew_h4}, "url": f"{SITE}/gold-macro/"}
     json.dump(latest, open(os.path.join(OUT_DIR, "latest.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     G.update_sitemap([f"{SITE}/gold-macro/"], now.strftime("%Y-%m-%d"))
+    print(f"Factors: {sorted(fs)}")
     print(f"Done: score {score:+d}/{n} ({vd[1]}), Fed rows {len(fedrows)}, GLD {'ok' if gld else 'missing'}, "
           f"EW D1 {'ok' if ew_d else 'missing'}")
     return 0
