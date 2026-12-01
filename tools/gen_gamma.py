@@ -44,6 +44,7 @@ L = PI.L
 MIN_T = 0.5 / 24 / 365          # 30 minuti: pavimento per le 0DTE (gamma non esplode)
 GRID = np.round(np.arange(-0.08, 0.0801, 0.001), 4)
 MIN_COVERAGE = 0.60
+NEAR_DAYS = 35            # scadenze usate per call/put wall e grafico per strike
 
 MARKETS = {
     "spx": {"name": ("S&P 500", "S&P 500"), "index": "^SPX", "etf": "SPY", "bucket": 25, "dec": 0,
@@ -175,6 +176,10 @@ def load_chain(ticker, am_roots, now, r):
         okp = ~np.isnan(px)
         if okp.any():
             iv[okp] = implied_vol(px[okp], F, Ks[okp], T, r, isc[okp])
+        # 2026-12-01: IV anomale (es. 130% su un ITM profondo con spread largo) → scartate e interpolate
+        if (~np.isnan(iv)).sum() >= 5:
+            med = float(np.nanmedian(iv))
+            iv[(iv > 3 * med) | (iv < med / 3)] = np.nan
         good = ~np.isnan(iv)
         src = np.where(good, "q", "")
         if good.sum() >= 2:
@@ -226,11 +231,6 @@ def analyse(key, cfg, now, r):
     sign = np.where(C_, 1.0, -1.0)
     g_now = dollar_gamma(S_, F_ / X_, K_ / X_, T_, r, IV_, OI_) * sign
     total = float(g_now.sum())
-    if os.environ.get("GAMMA_DEBUG"):
-        o = np.argsort(-np.abs(g_now))[:25]
-        for j in o:
-            print(f"    dbg K {K_[j]:.0f} {'C' if C_[j] else 'P'} T {T_[j]*365:.1f}d OI {OI_[j]:.0f} IV {IV_[j]:.3f} "
-                  f"k {X_[j]:.2f} dg {g_now[j]/1e9:+.2f}B")
     # profilo
     prof = []
     for x in GRID:
@@ -246,7 +246,9 @@ def analyse(key, cfg, now, r):
     # per strike (raggruppati)
     bw = cfg["bucket"]
     bk = np.round(K_ / bw) * bw
-    near = np.abs(bk / S_idx - 1) <= 0.10
+    # 2026-12-01: walls e grafico per strike solo sulle scadenze entro NEAR_DAYS (il gamma che i dealer coprono
+    # adesso): con tutte le scadenze vinceva lo strike 8000 di SPX (+9%) per l'OI di marzo 2027 e dei LEAPS
+    near = (np.abs(bk / S_idx - 1) <= 0.10) & (T_ <= NEAR_DAYS / 365)
     by = {}
     for b, g, c in zip(bk[near], g_now[near], C_[near]):
         e = by.setdefault(float(b), [0.0, 0.0])
@@ -462,9 +464,11 @@ def panel(key, m, hist):
     b.append(svg_strikes(m))
     b.append(f'<p {mono}>' + L(
         f"Green = call gamma (dealers long), red = put gamma (dealers short), grouped every {cfg['bucket']} points, "
-        "±6% from spot. Dollar gamma per 1% move.",
+        f"±6% from spot, expiries within {NEAR_DAYS} days (the gamma dealers are hedging now; the walls come from "
+        "here). Dollar gamma per 1% move.",
         f"Verde = gamma delle call (dealer lunghi), rosso = gamma delle put (dealer corti), raggruppati ogni "
-        f"{cfg['bucket']} punti, ±6% dallo spot. Dollar gamma per movimento dell’1%.") + "</p>")
+        f"{cfg['bucket']} punti, ±6% dallo spot, scadenze entro {NEAR_DAYS} giorni (il gamma che i dealer coprono "
+        "adesso; da qui vengono le wall). Dollar gamma per movimento dell’1%.") + "</p>")
     b.append(f"<h2>{L('Gamma profile', 'Profilo del gamma')}</h2>")
     b.append(svg_profile(m))
     b.append(f'<p {mono}>' + L(
@@ -519,7 +523,8 @@ def build_page(res, hist, now):
         "in punti indice). Per ogni scadenza il forward si ricava dalla parità put-call; la volatilità implicita la "
         "calcoliamo noi dal prezzo medio bid/ask dell'opzione OTM di ogni strike (Black-76), così non usiamo IV del "
         "fornitore vecchie o errate. Gamma × open interest × 100 dà il dollar gamma di ogni contratto per un "
-        "movimento dell'1%. Convenzione standard: dealer lunghi le call e corti le put — vero in media sulle opzioni "
+        "movimento dell'1%. Zero Gamma e profilo usano tutte le scadenze; call e put wall le scadenze entro "
+        f"{NEAR_DAYS} giorni. Convenzione standard: dealer lunghi le call e corti le put — vero in media sulle opzioni "
         "su indici, non su ogni strike, quindi la Zero Gamma va letta come una zona, non come una linea precisa. "
         "L'open interest viene aggiornato dalle borse una volta al giorno; i prezzi hanno circa 15 minuti di ritardo. "
         "I livelli sono dell'indice cash; i futures ES e NQ quotano con una base.") + "</p>"
