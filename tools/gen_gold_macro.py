@@ -166,62 +166,57 @@ def yf_close(ticker, period="2y"):
         return []
 
 
-def gld_tonnes():
-    """Tonnellate d'oro in GLD (archivio CSV ufficiale SPDR) → [(data, tonnellate)]."""
-    url = "https://www.spdrgoldshares.com/assets/dynamic/GLD/GLD_US_archive_EN.csv"
-    try:
-        r = requests.get(url, timeout=60, headers=UA)
-        r.raise_for_status()
-        rows = list(csv.reader(r.text.splitlines()))
-        hdr_i, col = None, None
-        for i, row in enumerate(rows[:20]):
-            for j, c in enumerate(row):
-                if "tonnes" in c.lower():
+def _xlsx_series(content, col_word):
+    """Prima colonna data + colonna la cui intestazione contiene col_word, in qualsiasi foglio."""
+    import pandas as pd
+    out = {}
+    for _name, df in pd.read_excel(io.BytesIO(content), sheet_name=None, header=None).items():
+        hdr_i = col = None
+        for i in range(min(len(df), 40)):
+            for j, c in enumerate(df.iloc[i].tolist()):
+                if isinstance(c, str) and col_word in c.lower():
                     hdr_i, col = i, j
                     break
             if hdr_i is not None:
                 break
         if hdr_i is None:
-            raise ValueError(f"tonnes column not found (HTTP {r.status_code}, {r.headers.get('content-type')}): "
-                             f"{r.text[:300]!r}")
-        out = {}
-        for row in rows[hdr_i + 1:]:
-            if len(row) <= col:
-                continue
+            continue
+        for i in range(hdr_i + 1, len(df)):
+            d0, v = df.iat[i, 0], df.iat[i, col]
             try:
-                d = datetime.strptime(row[0].strip(), "%d-%b-%Y").strftime("%Y-%m-%d")
-                v = float(row[col].replace(",", "").strip())
-            except ValueError:
+                d = (d0.strftime("%Y-%m-%d") if hasattr(d0, "strftime")
+                     else datetime.strptime(str(d0).strip(), "%d-%b-%Y").strftime("%Y-%m-%d"))
+                v = float(str(v).replace(",", ""))
+            except (TypeError, ValueError):
                 continue
-            if v > 0:
+            if v > 0 and v == v:
                 out[d] = v
-        res = sorted(out.items())
-        if len(res) < WIN + 2:
-            raise ValueError(f"only {len(res)} rows")
-        return res[-400:]
-    except Exception as e:  # noqa: BLE001
-        print(f"  ! GLD holdings: {e}")
-        return []
+        if out:
+            break
+    return sorted(out.items())
 
 
-def gld_shares():
-    """Riserva: azioni in circolazione di GLD (Yahoo). Creazioni/rimborsi = oro comprato/venduto dal trust,
-    quindi la variazione % delle azioni ≈ variazione % delle tonnellate detenute."""
-    try:
-        import yfinance as yf
-        s = yf.Ticker("GLD").get_shares_full(start=(date.today() - timedelta(days=400)).isoformat())
-        if s is None or len(s) == 0:
-            raise ValueError("no data")
-        out = {}
-        for i, v in s.items():
-            out[i.strftime("%Y-%m-%d")] = float(v)     # più valori nello stesso giorno: resta l'ultimo
-        res = [x for x in sorted(out.items()) if x[1] > 0]
-        if len(res) < WIN + 2:
-            raise ValueError(f"only {len(res)} points")
-        return res
-    except Exception as e:  # noqa: BLE001
-        print(f"  ! GLD shares outstanding: {e}")
-        return []
+def gld_flows():
+    """Flussi di GLD. 1) tonnellate d'oro nel trust (archivio storico SPDR, xlsx);
+    2) riserva: azioni in circolazione (storico NAV di State Street, xlsx). → (serie, tipo)
+    (2026-12-01: il vecchio CSV di SPDR ora restituisce un PDF della lista lingotti.)"""
+    srcs = (("https://api.spdrgoldshares.com/api/v1/historical-archive?product=gld&exchange=NYSE&lang=en",
+             "tonnes", "tonnes"),
+            ("https://www.ssga.com/us/en/intermediary/library-content/products/fund-data/etfs/us/navhist-us-en-gld.xlsx",
+             "shares outstanding", "shares"))
+    for url, word, kind in srcs:
+        try:
+            r = requests.get(url, timeout=60, headers=UA)
+            r.raise_for_status()
+            if r.content[:2] != b"PK":
+                raise ValueError(f"not an xlsx ({r.headers.get('content-type')})")
+            res = _xlsx_series(r.content, word)
+            if len(res) < WIN + 2:
+                raise ValueError(f"only {len(res)} rows")
+            return res[-400:], kind
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! GLD {kind}: {e}")
+    return [], None
 
 
 def ews(tf, symbol="GOLD"):
@@ -816,9 +811,7 @@ def main():
         dxy = fred("DTWEXBGS")
     strip = zq_strip(today)
     print("→ GLD holdings")
-    gld, gld_kind = gld_tonnes(), "tonnes"
-    if not gld:
-        gld, gld_kind = gld_shares(), "shares"
+    gld, gld_kind = gld_flows()
     print(f"  GLD: {gld_kind}, {len(gld)} points")
     cot = cot_gold()
     print("→ EW engine")
