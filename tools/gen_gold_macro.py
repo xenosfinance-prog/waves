@@ -182,7 +182,8 @@ def gld_tonnes():
             if hdr_i is not None:
                 break
         if hdr_i is None:
-            raise ValueError("tonnes column not found")
+            raise ValueError(f"tonnes column not found (HTTP {r.status_code}, {r.headers.get('content-type')}): "
+                             f"{r.text[:300]!r}")
         out = {}
         for row in rows[hdr_i + 1:]:
             if len(row) <= col:
