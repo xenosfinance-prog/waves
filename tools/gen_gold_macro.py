@@ -334,11 +334,16 @@ def fed_path(effr, strip, today):
             break
         ch = (r_post - r_pre) * 100           # punti base
         cum = (r_post - effr) * 100
-        p = min(100.0, abs(ch) / 25 * 100)
-        move = "cut" if ch <= -2.5 else "hike" if ch >= 2.5 else "hold"
+        # distribuzione su due esiti adiacenti (multipli di 25 pb), come FedWatch:
+        # es. +27.5 pb → 90% +25 e 10% +50; +16 pb → 64% +25 e 36% fermo
+        k = math.floor(ch / 25)
+        hi_p = (ch - 25 * k) / 25
+        dist = [(25 * k, 1 - hi_p), (25 * (k + 1), hi_p)]
+        dist = sorted([(m, round(p * 100)) for m, p in dist if p >= 0.005], key=lambda x: -x[1])
+        lead = dist[0][0]
+        move = "cut" if lead < 0 else "hike" if lead > 0 else "hold"
         rows.append({"date": d.isoformat(), "rate_after": round(r_post, 3), "chg_bp": round(ch, 1),
-                     "move": move, "prob": round(p if move != "hold" else 100 - min(100.0, abs(ch) / 25 * 100), 0),
-                     "cum_bp": round(cum, 1)})
+                     "move": move, "prob": dist[0][1], "lead_bp": lead, "dist": dist, "cum_bp": round(cum, 1)})
         r_pre = r_post
     return rows
 
@@ -481,15 +486,16 @@ def desk_read(fs, score, n, vd, corr, ew_d, fedrows):
     if fedrows:
         f0 = fedrows[0]
         d0 = datetime.strptime(f0["date"], "%Y-%m-%d")
+        dd_it = f"{d0.day} {PI.MONTHS_IT[d0.month - 1]}"
         if f0["move"] == "hold":
-            en.append(f"Fed funds futures price a hold on {d0:%d %b} ({f0['chg_bp']:+.0f} bp expected).")
-            it.append(f"I futures sui Fed funds prezzano tassi fermi il {d0.day} {PI.MONTHS_IT[d0.month - 1]} "
-                      f"({f0['chg_bp']:+.0f} pb attesi).")
+            en.append(f"Fed funds futures give {f0['prob']}% odds of a hold on {d0.day} {d0:%b} "
+                      f"({f0['chg_bp']:+.0f} bp expected).")
+            it.append(f"I futures sui Fed funds danno al {f0['prob']}% tassi fermi il {dd_it} ({f0['chg_bp']:+.0f} pb attesi).")
         else:
             w_en, w_it = ("cut", "taglio") if f0["move"] == "cut" else ("hike", "rialzo")
-            en.append(f"Fed funds futures price a {f0['prob']:.0f}% chance of a 25 bp {w_en} on {d0:%d %b}.")
-            it.append(f"I futures sui Fed funds prezzano al {f0['prob']:.0f}% un {w_it} di 25 pb il "
-                      f"{d0.day} {PI.MONTHS_IT[d0.month - 1]}.")
+            sz = abs(f0["lead_bp"])
+            en.append(f"Fed funds futures give {f0['prob']}% odds of a {sz} bp {w_en} on {d0.day} {d0:%b}.")
+            it.append(f"I futures sui Fed funds danno al {f0['prob']}% un {w_it} di {sz} pb il {dd_it}.")
         fl = fedrows[-1]
         dl = datetime.strptime(fl["date"], "%Y-%m-%d")
         en.append(f"Cumulative {fl['cum_bp']:+.0f} bp priced by {dl:%b %Y}.")
@@ -682,16 +688,22 @@ def build_page(r, now):
         mv = {"cut": ("cut", "taglio"), "hike": ("hike", "rialzo"), "hold": ("hold", "fermo")}
         for x in r["fed"]:
             cls = "up" if x["move"] == "cut" else "dn" if x["move"] == "hike" else ""
-            pr = (f'{x["prob"]:.0f}% {L(mv[x["move"]][0], mv[x["move"]][1])}' + ("" if x["move"] == "hold" else " 25 " + L("bp", "pb")))
+            def _o(m):
+                if m == 0:
+                    return L("hold", "fermo")
+                return f'{m:+d} ' + L("bp", "pb")
+            pr = " · ".join(f"{p}% {_o(m)}" for m, p in x["dist"])
             t += (f'<tr><td>{L(_d_en(x["date"]), _d_it(x["date"]))}</td><td>{x["rate_after"]:.2f}%</td>'
                   f'<td class="{cls}">{x["chg_bp"]:+.0f} {L("bp", "pb")}</td><td>{pr}</td>'
                   f'<td>{x["cum_bp"]:+.0f} {L("bp", "pb")}</td></tr>')
         b.append(t + "</table>")
         b.append(f'<p {mono}>' + L(
-            "Green = easing (supportive for gold), red = tightening. Probabilities above 100% of a 25 bp move are "
-            f"capped; the starting point is the effective Fed funds rate ({r['effr']:.2f}%).",
-            "Verde = allentamento (favorevole all'oro), rosso = stretta. Le probabilità oltre il 100% di una mossa da "
-            f"25 pb sono limitate a 100%; il punto di partenza è il Fed funds effettivo ({r['effr']:.2f}%).") + "</p>")
+            "Green = easing (supportive for gold), red = tightening. Probabilities split the expected move between "
+            f"the two nearest 25 bp outcomes; the starting point is the effective Fed funds rate ({r['effr']:.2f}%). "
+            "FOMC dates: federalreserve.gov.",
+            "Verde = allentamento (favorevole all'oro), rosso = stretta. Le probabilità dividono la mossa attesa tra i "
+            f"due esiti da 25 pb più vicini; il punto di partenza è il Fed funds effettivo ({r['effr']:.2f}%). "
+            "Date FOMC: federalreserve.gov.") + "</p>")
     else:
         b.append(f'<p class="m">' + L("Fed funds futures not available today: the Fed factor uses the US 2-year yield instead.",
                                       "Futures sui Fed funds non disponibili oggi: il fattore Fed usa il rendimento USA a 2 anni.") + "</p>")
