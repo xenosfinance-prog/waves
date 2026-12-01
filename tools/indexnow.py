@@ -28,7 +28,7 @@ ENDPOINT = "https://api.indexnow.org/indexnow"
 LANGS = ("it", "es", "ru", "uk")
 
 STATIC = ["/", "/dashboard", "/calendar", "/elliottwave", "/XenosBlog", "/daily-education", "/analysis/",
-          "/analysis/oil-market", "/cot/", "/futures-flow/", "/oil-options/", "/intelligence/", "/market-brief",
+          "/analysis/oil-market", "/cot/", "/futures-flow/", "/oil-options/", "/gold-macro/", "/intelligence/", "/market-brief",
           "/trading-ideas", "/live-setups", "/xenoswaves_charts", "/topics", "/premium", "/llms.txt"]
 
 
@@ -58,7 +58,7 @@ def url_for(path):
     m = re.fullmatch(r"analysis/([a-z0-9-]+)\.html", p)
     if m:
         return f"{SITE}/analysis/" if m.group(1) == "index" else f"{SITE}/analysis/{m.group(1)}"
-    for d in ("cot", "futures-flow", "intelligence", "oil-options"):
+    for d in ("cot", "futures-flow", "intelligence", "oil-options", "gold-macro"):
         if p == f"{d}/index.html":
             return f"{SITE}/{d}/"
     if p == "llms.txt":
