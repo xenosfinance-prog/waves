@@ -226,6 +226,11 @@ def analyse(key, cfg, now, r):
     sign = np.where(C_, 1.0, -1.0)
     g_now = dollar_gamma(S_, F_ / X_, K_ / X_, T_, r, IV_, OI_) * sign
     total = float(g_now.sum())
+    if os.environ.get("GAMMA_DEBUG"):
+        o = np.argsort(-np.abs(g_now))[:25]
+        for j in o:
+            print(f"    dbg K {K_[j]:.0f} {'C' if C_[j] else 'P'} T {T_[j]*365:.1f}d OI {OI_[j]:.0f} IV {IV_[j]:.3f} "
+                  f"k {X_[j]:.2f} dg {g_now[j]/1e9:+.2f}B")
     # profilo
     prof = []
     for x in GRID:
