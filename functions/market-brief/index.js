@@ -70,7 +70,6 @@ export const NAV_HTML = `
     <div class="nav-dropdown">
       <a class="nav-btn nav-trig" href="${SITE}/dashboard"><span data-i18n="nav_dashboard">📊 Dashboard</span><span class="nav-caret">▾</span></a>
       <div class="nav-dropdown-menu">
-        <a href="${SITE}/portfolio">📈 Portfolio</a>
         <a href="${SITE}/cot/" data-i18n="nav_cot">🧭 COT Positioning</a>
         <a href="${SITE}/futures-flow/" data-i18n="nav_futures_flow">🛢 Futures Flow</a>
         <a href="${SITE}/oil-options/">🧮 Oil Options</a>
@@ -85,6 +84,7 @@ export const NAV_HTML = `
       <a class="nav-btn nav-trig" href="${SITE}/trading-ideas"><span data-i18n="nav_ideas">💡 Trading Ideas</span><span class="nav-caret">▾</span></a>
       <div class="nav-dropdown-menu">
         <a href="${SITE}/live-setups" data-i18n="nav_signals">📡 Trade Setups</a>
+        <a href="${SITE}/portfolio">📈 Portfolio</a>
       </div>
     </div>
     <a class="nav-btn" href="${SITE}/calendar"><span data-i18n="nav_calendar">🗓 Calendar</span></a>
