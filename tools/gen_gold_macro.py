@@ -204,6 +204,26 @@ def gld_tonnes():
         return []
 
 
+def gld_shares():
+    """Riserva: azioni in circolazione di GLD (Yahoo). Creazioni/rimborsi = oro comprato/venduto dal trust,
+    quindi la variazione % delle azioni ≈ variazione % delle tonnellate detenute."""
+    try:
+        import yfinance as yf
+        s = yf.Ticker("GLD").get_shares_full(start=(date.today() - timedelta(days=400)).isoformat())
+        if s is None or len(s) == 0:
+            raise ValueError("no data")
+        out = {}
+        for i, v in s.items():
+            out[i.strftime("%Y-%m-%d")] = float(v)     # più valori nello stesso giorno: resta l'ultimo
+        res = [x for x in sorted(out.items()) if x[1] > 0]
+        if len(res) < WIN + 2:
+            raise ValueError(f"only {len(res)} points")
+        return res
+    except Exception as e:  # noqa: BLE001
+        print(f"  ! GLD shares outstanding: {e}")
+        return []
+
+
 def ews(tf, symbol="GOLD"):
     try:
         q = _up.urlencode({"symbol": symbol, "tf": tf})
@@ -341,7 +361,7 @@ def fed_repricing(strip, today, dgs2):
     return None
 
 
-def factors(dxy, real, rep, cot, gld):
+def factors(dxy, real, rep, cot, gld, gld_kind="tonnes"):
     """[(chiave, punti −1/0/+1, valore EN, valore IT, nota EN, nota IT)] — None se mancano i dati."""
     out = {}
     # 1) Dollaro: sopra/sotto la media 50 giorni E variazione 20 giorni oltre ±0.5%
@@ -400,14 +420,24 @@ def factors(dxy, real, rep, cot, gld):
         out["cot"] = {"pts": pts, "last": ci, "chg": c4, "date": cot.get("date"), "en": en, "it": it}
     # 5) Flussi ETF: tonnellate GLD ±1% in 20 sedute
     if len(gld) > WIN:
-        lv, pv = gld[-1][1], gld[-1 - WIN][1]
+        # azioni in circolazione: aggiornate a intervalli irregolari → confronto con il dato di ~1 mese prima
+        if gld_kind == "shares":
+            ref = [x for x in gld if x[0] <= (datetime.strptime(gld[-1][0], "%Y-%m-%d") - timedelta(days=28)).strftime("%Y-%m-%d")]
+            pv = ref[-1][1] if ref else gld[0][1]
+        else:
+            pv = gld[-1 - WIN][1]
+        lv = gld[-1][1]
         ch, dt = (lv / pv - 1) * 100, lv - pv
         pts = 1 if ch >= 1 else -1 if ch <= -1 else 0
-        w_en = "inflows" if dt > 0 else "outflows"
-        w_it = "afflussi" if dt > 0 else "deflussi"
-        out["etf"] = {"pts": pts, "last": lv, "chg": ch, "date": gld[-1][0],
-                      "en": f"GLD {w_en}: {lv:,.1f} t ({dt:+.1f} t, {ch:+.1f}% in 20 sessions)",
-                      "it": f"GLD in {w_it}: {lv:,.1f} t ({dt:+.1f} t, {ch:+.1f}% in 20 sedute)"}
+        w_en = "inflows" if dt > 0 else "outflows" if dt < 0 else "no net flows"
+        w_it = "afflussi" if dt > 0 else "deflussi" if dt < 0 else "flussi netti nulli"
+        if gld_kind == "shares":
+            en = f"GLD {w_en}: shares outstanding {lv / 1e6:,.1f}M ({ch:+.1f}% in about a month)"
+            it = f"GLD, {w_it}: azioni in circolazione {lv / 1e6:,.1f} mln ({ch:+.1f}% in circa un mese)"
+        else:
+            en = f"GLD {w_en}: {lv:,.1f} t ({dt:+.1f} t, {ch:+.1f}% in 20 sessions)"
+            it = f"GLD, {w_it}: {lv:,.1f} t ({dt:+.1f} t, {ch:+.1f}% in 20 sedute)"
+        out["etf"] = {"pts": pts, "last": lv, "chg": ch, "date": gld[-1][0], "kind": gld_kind, "en": en, "it": it}
     return out
 
 
@@ -737,15 +767,16 @@ def build_page(r, now):
         "Real yields: +1 if the 10Y TIPS yield fell 10 bp or more in 20 sessions, −1 if it rose 10 bp or more. "
         "Fed: +1 if the Fed funds rate implied about six months out fell 10 bp or more in 20 sessions (more easing "
         "priced), −1 if it rose. Positioning: CFTC managed money — COT index below 20 is contrarian support (+1), above "
-        "80 crowded (−1), otherwise the direction of the last 4 weeks. ETF flows: +1 if GLD holdings rose 1% or more in "
-        "20 sessions, −1 if they fell 1% or more. Bias: bullish when the score reaches 40% of the available factors "
+        "80 crowded (−1), otherwise the direction of the last 4 weeks. ETF flows: +1 if GLD's gold holdings (or, when SPDR's "
+        "file is unavailable, its shares outstanding) rose 1% or more in about a month, −1 if they fell 1% or more. Bias: bullish when the score reaches 40% of the available factors "
         "(+2 of 5), bearish at −40%.",
         "Dollaro: +1 se il DXY è sotto la media 50 giorni e in calo di almeno lo 0,5% in 20 sedute, −1 nel caso "
         "opposto. Rendimenti reali: +1 se il rendimento del 10Y TIPS è sceso di 10 pb o più in 20 sedute, −1 se è salito "
         "di 10 pb o più. Fed: +1 se il tasso Fed funds implicito a circa sei mesi è sceso di 10 pb o più in 20 sedute "
         "(più allentamento prezzato), −1 se è salito. Posizionamento: managed money CFTC — COT index sotto 20 è supporto "
         "contrarian (+1), sopra 80 è affollato (−1), altrimenti conta la direzione delle ultime 4 settimane. Flussi ETF: "
-        "+1 se le tonnellate di GLD sono salite dell'1% o più in 20 sedute, −1 se sono scese dell'1% o più. Bias: "
+        "+1 se l'oro detenuto da GLD (o, se il file di SPDR non è disponibile, le sue azioni in circolazione) è salito "
+        "dell'1% o più in circa un mese, −1 se è sceso dell'1% o più. Bias: "
         "rialzista quando il punteggio arriva al 40% dei fattori disponibili (+2 su 5), ribassista a −40%.") + "</p><p>" + L(
         "This is a context tool, not a timing signal. Central-bank buying — a major driver since 2022 — is reported only "
         "quarterly and is not in the daily score.",
@@ -785,7 +816,10 @@ def main():
         dxy = fred("DTWEXBGS")
     strip = zq_strip(today)
     print("→ GLD holdings")
-    gld = gld_tonnes()
+    gld, gld_kind = gld_tonnes(), "tonnes"
+    if not gld:
+        gld, gld_kind = gld_shares(), "shares"
+    print(f"  GLD: {gld_kind}, {len(gld)} points")
     cot = cot_gold()
     print("→ EW engine")
     ew_d, ew_h4 = ew_info(ews("D1")), ew_info(ews("H4"))
@@ -794,7 +828,7 @@ def main():
     effr = dff[-1][1] if dff else None
     fedrows = fed_path(effr, strip, today) if effr is not None and strip else []
     rep = fed_repricing(strip, today, dgs2)
-    fs = factors(dxy, real, rep, cot, gld)
+    fs = factors(dxy, real, rep, cot, gld, gld_kind)
     n = len(fs)
     if n < 3 or not gold:
         print(f"Too few inputs (factors {n}, gold {len(gold)}) — page left unchanged.")
