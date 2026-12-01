@@ -1,0 +1,58 @@
+# XenosFinance — Gold Macro Dashboard (/gold-macro) + gold-macro/latest.json.
+# Dati gratuiti: FRED, Yahoo (oro, DXY, futures Fed funds), SPDR (GLD), CFTC (cot/latest.json),
+# motore EW su Railway. Nessuna AI, nessun secret obbligatorio (FRED_API_KEY facoltativo).
+# Giorni feriali: 06:40 UTC (prima dell'Europa, dopo i dati FRED della sera) e 21:40 UTC (dopo la chiusura USA).
+name: Gold macro
+
+on:
+  schedule:
+    - cron: "40 6 * * 1-5"
+    - cron: "40 21 * * 1-5"
+  workflow_dispatch: {}
+  push:
+    branches: [gold-macro]     # anteprima sul branch (da togliere al merge)
+    paths: [tools/gen_gold_macro.py, .github/workflows/gold-macro.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gold-macro-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt requests
+
+      - name: Generate gold macro page
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}   # facoltativo: senza, usa il CSV pubblico di FRED
+        run: python tools/gen_gold_macro.py
+
+      - name: Commit and push
+        run: |
+          BR="${GITHUB_REF_NAME}"
+          git config user.name  "xenos-analysis-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add gold-macro sitemap.xml
+          if git diff --cached --quiet; then
+            echo "No changes."
+            exit 0
+          fi
+          git commit -m "Gold macro $(date -u '+%Y-%m-%d %H:%M') UTC"
+          for i in 1 2 3; do
+            git pull --rebase origin "$BR" && git push origin "HEAD:$BR" && exit 0
+            sleep 10
+          done
+          exit 1
