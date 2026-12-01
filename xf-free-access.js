@@ -4,7 +4,8 @@
    (tipo gemini-free-chat → "not_authorized"). Per aggiungere un'email: calcolare
    l'impronta SHA-256 e aggiungerla a ALLOWED_SHA256. */
 (function () {
-  var ALLOWED_SHA256 = ['953104220512b23e35d38fb51180a4b886c7c75043f9ab345c26969b38d9ee8a'];
+  var ALLOWED_SHA256 = ['953104220512b23e35d38fb51180a4b886c7c75043f9ab345c26969b38d9ee8a',
+                        '00f04c8851bf769221641c4e3a5e7a4839ea6aa10e8b6c4fa9b0ccb1feeec840'];   // 2026-12-01
 
   function sha256(str) {
     function r(n, x) { return (x >>> n) | (x << (32 - n)); }
