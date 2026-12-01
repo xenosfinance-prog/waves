@@ -260,15 +260,15 @@ def analyse(key, cfg, now, r):
     # 0DTE: quota del gamma lordo sulle scadenze di oggi
     gross = np.abs(g_now)
     zdte = float(gross[T_ <= 1.0 / 365].sum() / gross.sum()) if gross.sum() else 0
-    # movimento giornaliero implicito: IV ATM della prima scadenza con almeno 1 giorno
+    # movimento giornaliero implicito: IV ATM della scadenza più vicina a 30 giorni (come VIX/VXN), divisa per √252.
+    # 2026-12-01: con la prima scadenza ≥ 1 giorno, prima dell'apertura gli spread larghi gonfiavano la IV (NDX 34%)
     em = None
-    far = T_ >= 1.0 / 365
-    if far.any():
-        t0 = T_[far].min()
-        sel = far & (T_ == t0)
-        j = np.argmin(np.abs(K_[sel] - S_idx))
-        atm_iv = float(IV_[sel][j])
-        em = {"iv": atm_iv, "pts": S_idx * atm_iv / math.sqrt(252)}
+    if len(T_):
+        t0 = T_[np.argmin(np.abs(T_ - 30 / 365))]
+        sel = (T_ == t0) & (np.abs(K_ / S_idx - 1) <= 0.02)
+        if sel.any():
+            atm_iv = float(np.median(IV_[sel]))
+            em = {"iv": atm_iv, "pts": S_idx * atm_iv / math.sqrt(252), "days": round(float(t0) * 365)}
     profile = [{"x": float(x), "px": S_idx * (1 + float(x)), "gex": float(v)} for x, v in zip(GRID, prof)]
     return {"key": key, "spot": S_idx, "zero": zero, "total": total, "call_wall": call_wall, "put_wall": put_wall,
             "magnet": magnet, "zdte": zdte, "em": em, "coverage": cov,
@@ -303,10 +303,14 @@ def desk(m, name):
     en, it = [], []
     if m["zero"] is not None:
         d = (m["spot"] / m["zero"] - 1) * 100
-        en.append(f"{name[0]} at {f(m['spot'])}, {abs(d):.1f}% {'above' if d > 0 else 'below'} the zero gamma "
-                  f"({f(m['zero'])}).")
-        it.append(f"{name[1]} a {f(m['spot'])}, {abs(d):.1f}% {'sopra' if d > 0 else 'sotto'} la Zero Gamma "
-                  f"({f(m['zero'])}).")
+        if abs(d) < 0.05:
+            en.append(f"{name[0]} at {f(m['spot'])}, right on the zero gamma ({f(m['zero'])}).")
+            it.append(f"{name[1]} a {f(m['spot'])}, proprio sulla Zero Gamma ({f(m['zero'])}).")
+        else:
+            en.append(f"{name[0]} at {f(m['spot'])}, {abs(d):.1f}% {'above' if d > 0 else 'below'} the zero gamma "
+                      f"({f(m['zero'])}).")
+            it.append(f"{name[1]} a {f(m['spot'])}, {abs(d):.1f}% {'sopra' if d > 0 else 'sotto'} la Zero Gamma "
+                      f"({f(m['zero'])}).")
     if rg == "pos":
         en.append("Positive gamma: dealer hedging works against the move (they sell rallies and buy dips), so swings "
                   "tend to be damped and price gravitates toward the large strikes.")
@@ -326,9 +330,9 @@ def desk(m, name):
         it.append(f"Call wall {f(m['call_wall'])}, put wall {f(m['put_wall'])}: gli strike con più gamma sopra e "
                   "sotto, spesso resistenza e supporto.")
     if m["em"]:
-        en.append(f"Options imply a daily move of about ±{f(m['em']['pts'])} points (ATM IV {m['em']['iv'] * 100:.1f}%).")
+        en.append(f"Options imply a daily move of about ±{f(m['em']['pts'])} points (30-day ATM IV {m['em']['iv'] * 100:.1f}%).")
         it.append(f"Le opzioni implicano un movimento giornaliero di circa ±{f(m['em']['pts'])} punti "
-                  f"(IV ATM {m['em']['iv'] * 100:.1f}%).")
+                  f"(IV ATM a 30 giorni {m['em']['iv'] * 100:.1f}%).")
     if m["zdte"] >= 0.25:
         en.append(f"0DTE options carry {m['zdte'] * 100:.0f}% of the gross gamma: levels can shift during the session.")
         it.append(f"Le opzioni 0DTE pesano il {m['zdte'] * 100:.0f}% del gamma lordo: i livelli possono spostarsi "
@@ -452,7 +456,7 @@ def panel(key, m, hist):
     ]
     if m["em"]:
         rows.append((L("Implied daily move", "Movimento giornaliero implicito"), f'±{f(m["em"]["pts"])}',
-                     f'IV ATM {m["em"]["iv"] * 100:.1f}%'))
+                     L(f'30-day ATM IV {m["em"]["iv"] * 100:.1f}%', f'IV ATM a 30 giorni {m["em"]["iv"] * 100:.1f}%')))
     rows.append((L("0DTE share of gross gamma", "Quota 0DTE del gamma lordo"), f'{m["zdte"] * 100:.0f}%', ""))
     t = f"<table><tr><th>{L('Level', 'Livello')}</th><th>{L('Value', 'Valore')}</th><th></th></tr>"
     for a, v, n in rows:

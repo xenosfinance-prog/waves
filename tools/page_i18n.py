@@ -160,7 +160,7 @@ NAV_IT = {"Home": "Home", "Dashboard": "Dashboard", "Daily Analysis": "Analisi g
           "Elliott Wave": "Onde di Elliott", "Trade Setups": "Trade Setups", "Premium": "Premium",
           "Market Brief": "Brief di mercato", "Intelligence": "Intelligence", "Blog": "Blog", "Topics": "Temi",
           "Charts": "Grafici", "Trading Ideas": "Idee di trading", "Live Setups": "Setup live",
-          "Education": "Formazione", "Gold Macro": "Macro oro"}
+          "Education": "Formazione", "Gold Macro": "Macro oro", "Gamma Monitor": "Gamma Monitor"}
 
 TAG_IT = "Analisi di mercato &amp; formazione al trading"
 DISC_IT = ("Contenuto solo educativo. Questa analisi è generata algoritmicamente da dati di mercato pubblici a "
