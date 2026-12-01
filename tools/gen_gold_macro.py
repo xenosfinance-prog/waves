@@ -660,10 +660,15 @@ def build_page(r, now):
             if not x:
                 continue
             ch = "" if x["chg"] is None else f"{x['chg'] * 100:+.0f} " + L("bp", "pb")
-            cls = "" if x["chg"] is None else "up" if x["chg"] > 0 else "dn" if x["chg"] < 0 else ""
+            # colore = effetto per l'oro: tassi in salita rosso, breakeven (inflazione attesa) in salita verde
+            sg = 1 if key == "be" else -1
+            cls = "" if x["chg"] is None or abs(x["chg"]) < 0.005 else "up" if x["chg"] * sg > 0 else "dn"
             t += (f'<tr><td>{L(en, itn)}</td><td>{x["last"]:.2f}%</td><td class="{cls}">{ch}</td>'
                   f'<td class="m">{L(_d_en(x["date"]), _d_it(x["date"]))}</td></tr>')
         b.append(t + "</table>")
+        b.append(f'<p {mono}>' + L("Colours show the effect for gold: rising yields red, rising inflation expectations green.",
+                                   "I colori indicano l'effetto per l'oro: rendimenti in salita in rosso, aspettative di "
+                                   "inflazione in salita in verde.") + "</p>")
         if r.get("rates_src") == "Treasury":
             b.append(f'<p {mono}>' + L(
                 "Sources: U.S. Department of the Treasury daily par yield and real yield curves (end of day); effective "
