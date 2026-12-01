@@ -396,6 +396,8 @@ def page_shell(title, desc, canonical, body, jsonld, keywords, active="/analysis
     og_img = f"{SITE}/og-image.png"
     if any(canonical.rstrip("/").endswith(x) for x in ("/oil-market", "/wti-crude-oil", "/brent-crude-oil", "/oil-options")):
         og_img = f"{SITE}/assets/og/oil-market.png"
+    if canonical.rstrip("/").endswith("/gold-macro"):   # 2026-12-01: card dedicata Gold Macro
+        og_img = f"{SITE}/assets/og/gold-macro.png"
     meta_it = ""
     if it_title:
         meta_it = f'<meta name="xf-title-it" content="{esc(it_title)}">\n'
