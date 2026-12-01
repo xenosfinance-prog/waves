@@ -45,6 +45,9 @@ MIN_T = 0.5 / 24 / 365          # 30 minuti: pavimento per le 0DTE (gamma non es
 GRID = np.round(np.arange(-0.08, 0.0801, 0.001), 4)
 MIN_COVERAGE = 0.60
 NEAR_DAYS = 35            # scadenze usate per call/put wall e grafico per strike
+# 2026-12-01: in pagina solo l'S&P 500 (allineato con fonti indipendenti). Il Nasdaq 100 viene calcolato
+# ma salvato a parte (gamma/shadow_ndx.json) per il confronto, finché non torna con le altre fonti.
+PUBLIC = ("spx",)
 
 MARKETS = {
     "spx": {"name": ("S&P 500", "S&P 500"), "index": "^SPX", "etf": "SPY", "bucket": 25, "dec": 0,
@@ -496,15 +499,15 @@ def panel(key, m, hist):
 
 
 def build_page(res, hist, now):
-    title = "Gamma Exposure (GEX) — S&P 500 & Nasdaq 100 Zero Gamma, Call & Put Walls | XenosFinance"
-    title_it = "Gamma Exposure (GEX) — Zero Gamma, call e put wall di S&P 500 e Nasdaq 100 | XenosFinance"
-    desc = ("Dealer gamma exposure for the S&P 500 and Nasdaq 100 from real option chains: zero gamma level, "
+    title = "S&P 500 Gamma Exposure (GEX) — Zero Gamma, Call & Put Walls | XenosFinance"
+    title_it = "Gamma Exposure (GEX) dell'S&P 500 — Zero Gamma, call e put wall | XenosFinance"
+    desc = ("Dealer gamma exposure for the S&P 500 (SPX + SPY) from real option chains: zero gamma level, "
             "positive or negative gamma regime, call wall, put wall, gamma by strike and profile.")
     tabs = "".join(
         f'<button class="gtab{" on" if k == "spx" else ""}" data-k="{k}">{L(MARKETS[k]["name"][0], MARKETS[k]["name"][1])}</button>'
         for k in MARKETS if k in res)
     b = [f'<div class="crumb"><a href="/">Home</a> › <a href="/dashboard">Dashboard</a> › Gamma Monitor</div>',
-         f'<h1>{L("Gamma Monitor — S&amp;P 500 &amp; Nasdaq 100", "Gamma Monitor — S&amp;P 500 e Nasdaq 100")}</h1>',
+         f'<h1>{L("Gamma Monitor — S&amp;P 500", "Gamma Monitor — S&amp;P 500")}</h1>',
          "<p>" + L(
              "How option dealers are positioned and what that means for volatility. Above the zero gamma, dealer "
              "hedging dampens moves; below it, hedging amplifies them. Gamma tells you <b>how</b> the market is likely "
@@ -513,20 +516,20 @@ def build_page(res, hist, now):
              "coperture dei dealer smorzano i movimenti; sotto li amplificano. Il gamma dice <b>come</b> è probabile "
              "che si muova il mercato, non <b>dove</b>: gamma positivo non vuol dire rialzista e gamma negativo non "
              "vuol dire ribassista.") + "</p>",
-         f'<div class="gtabs" role="tablist">{tabs}</div>']
+         (f'<div class="gtabs" role="tablist">{tabs}</div>' if len(res) > 1 else "")]
     for k in MARKETS:
         if k in res:
             b.append(panel(k, res[k], hist.get(k, [])))
     b.append(f'<div class="box"><p><b>{L("How it is calculated", "Come è calcolato")}</b></p><p>' + L(
-        "Full option chains of the index and its ETF (SPX + SPY, NDX + QQQ; ETF strikes converted to index points). "
+        "Full option chains of the index and its ETF (SPX + SPY; SPY strikes converted to index points). "
         "For every expiry the forward comes from put-call parity; implied volatility is computed by us from the "
         "bid/ask mid of the out-of-the-money option at each strike (Black-76), so stale or broken vendor IVs are not "
         "used. Gamma × open interest × 100 gives each contract's dollar gamma per 1% move. Zero gamma and the "
         f"profile use every expiry; call and put walls use expiries within {NEAR_DAYS} days. Standard convention: "
         "dealers are long calls and short puts — true on average for index options, not on every strike, so treat "
         "the zero gamma as a zone, not a precise line. Open interest is updated by the exchanges once a day; prices "
-        "are delayed about 15 minutes. Index levels are cash; ES and NQ futures trade at a basis.",
-        "Catene complete delle opzioni sull'indice e sul suo ETF (SPX + SPY, NDX + QQQ; strike degli ETF convertiti "
+        "are delayed about 15 minutes. Index levels are cash; ES futures trade at a basis.",
+        "Catene complete delle opzioni sull'indice e sul suo ETF (SPX + SPY; strike di SPY convertiti "
         "in punti indice). Per ogni scadenza il forward si ricava dalla parità put-call; la volatilità implicita la "
         "calcoliamo noi dal prezzo medio bid/ask dell'opzione OTM di ogni strike (Black-76), così non usiamo IV del "
         "fornitore vecchie o errate. Gamma × open interest × 100 dà il dollar gamma di ogni contratto per un "
@@ -534,9 +537,8 @@ def build_page(res, hist, now):
         f"{NEAR_DAYS} giorni. Convenzione standard: dealer lunghi le call e corti le put — vero in media sulle opzioni "
         "su indici, non su ogni strike, quindi la Zero Gamma va letta come una zona, non come una linea precisa. "
         "L'open interest viene aggiornato dalle borse una volta al giorno; i prezzi hanno circa 15 minuti di ritardo. "
-        "I livelli sono dell'indice cash; i futures ES e NQ quotano con una base.") + "</p>"
+        "I livelli sono dell'indice cash; i futures ES quotano con una base.") + "</p>"
         f'<div class="cta"><a href="/analysis/sp500">{L("S&amp;P 500 analysis", "Analisi S&amp;P 500")}</a>'
-        f'<a href="/analysis/nasdaq">{L("Nasdaq 100 analysis", "Analisi Nasdaq 100")}</a>'
         f'<a href="/cot/">{L("COT positioning", "Posizionamento COT")}</a>'
         f'<a href="/elliottwave">{L("Elliott Wave", "Onde di Elliott")}</a></div></div>')
     css = ("<style>.gtabs{display:flex;gap:8px;margin:18px 0 10px}.gtab{font-family:var(--mono);font-size:12px;"
@@ -553,8 +555,8 @@ def build_page(res, hist, now):
                "dateModified": now.isoformat(), "author": {"@type": "Person", "name": "Manolis Evlogimenos"},
                "publisher": {"@type": "Organization", "name": "XenosFinance"}, "mainEntityOfPage": f"{SITE}/gamma/"}]
     html = G.page_shell(title, desc, f"{SITE}/gamma/", css + "\n".join(b) + js, jsonld,
-                        "gamma exposure, GEX, zero gamma, gamma flip, call wall, put wall, SPX gamma, NDX gamma, "
-                        "dealer positioning, S&P 500 options, Nasdaq 100 options", active="/dashboard", it_title=title_it)
+                        "gamma exposure, GEX, zero gamma, gamma flip, call wall, put wall, SPX gamma, SPY gamma, "
+                        "dealer positioning, S&P 500 options", active="/dashboard", it_title=title_it)
     return html
 
 
@@ -606,6 +608,10 @@ def main():
             print(f"  ! {k}: {e} — keeping the last good data")
             if k in prev:
                 res[k] = prev[k]
+    for k in [k for k in res if k not in PUBLIC]:
+        sh = res.pop(k)
+        json.dump({"generated": now.isoformat(), "market": k, "data": sh},
+                  open(os.path.join(OUT_DIR, f"shadow_{k}.json"), "w", encoding="utf-8"), ensure_ascii=False)
     if not res:
         print("No market computed — page left unchanged.")
         return 1
