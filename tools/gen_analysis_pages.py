@@ -177,11 +177,73 @@ def _strong_thr(data):
     return _STRONG_THR.get(_CUR_GROUP["g"], 1.5)
 
 
+def _price_vs(d):
+    """2026-12-01: posizione del prezzo rispetto a medie e SuperTrend, calcolata (non lasciata all'AI)."""
+    ind, live, out = d.get("indicators") or {}, d.get("live"), {}
+    if live is None:
+        return out
+    for k in ("sma20", "sma50", "sma200", "supertrend"):
+        v = ind.get(k)
+        if v is not None:
+            out[k] = "above" if live > v else "below" if live < v else "at"
+    return out
+
+
+_MA_RE = re.compile(r"\b(20|50|200)[- ]period|\bSMA[ -]?(20|50|200)\b|\b(20|50|200)[- ](?:day|bar|hour)?\s*(?:simple\s+)?moving average",
+                    re.I)
+
+
+def _ai_level_errors(text, d):
+    """Frasi in cui l'AI mette il prezzo sopra/sotto una media o il SuperTrend al contrario dei dati
+    (WTI 01/12: "holds above the 50-period SMA of 83.58 and the 20-period of 83.22" con il prezzo a 83.12)."""
+    pv, bad = _price_vs(d), []
+    for m in _MA_RE.finditer(text):
+        per = next(g for g in m.groups() if g)
+        side = pv.get("sma" + per)
+        before = text[max(0, m.start() - 90):m.start()]
+        before = re.split(r"(?<=[.!?;])\s+", before)[-1]   # solo la stessa frase (i decimali non la spezzano)
+        w = re.findall(r"\b(above|below|over|under|beneath)\b", before, re.I)
+        if side in ("above", "below") and w:
+            said = "above" if w[-1].lower() in ("above", "over") else "below"
+            if said != side:
+                bad.append(f"SMA{per}: text '{said}', price {side}")
+    st = pv.get("supertrend")
+    for m in re.finditer(r"\b(above|below|over|under|beneath)\b(?:\s+\w+){0,3}\s+SuperTrend", text, re.I):
+        said = "above" if m.group(1).lower() in ("above", "over") else "below"
+        if st in ("above", "below") and said != st:
+            bad.append(f"SuperTrend: text '{said}', price {st}")
+    return bad
+
+
+def _sig_counts(d):
+    """(rialzisti, ribassisti, neutrali) dei 7 segnali del bias — stessa regola di _ta_compute (ew_server)."""
+    ind, live, h = d.get("indicators") or {}, d.get("live"), d.get("h1") or {}
+    v = []
+    v.append(1 if ind.get("sma200") and live is not None and live > ind["sma200"] else -1)
+    v.append(1 if ind.get("sma20") and ind.get("sma50") and ind["sma20"] > ind["sma50"] else -1)
+    v.append(1 if (ind.get("macd") or 0) - (ind.get("macd_signal") or 0) > 0 else -1)
+    r = ind.get("rsi") or 50
+    v.append(1 if r > 55 else -1 if r < 45 else 0)
+    v.append(1 if ind.get("supertrend_dir") == "up" else -1)
+    if h:
+        v.append(1 if h.get("regime") == "above_cloud" else -1 if h.get("regime") == "below_cloud" else 0)
+        v.append(1 if h.get("above_sma50") else -1)
+    else:
+        v += [0, 0]
+    return v.count(1), v.count(-1), v.count(0)
+
+
 def _fix_ai(ai, d, group, name, dec=5):
     """Controlli deterministici sul testo AI: verbo del titolo proporzionato al movimento,
     onda citata nel titolo ⇒ onda e invalidazione anche nel sommario."""
     if not ai:
         return ai
+    # 2026-12-01: sezione tolta se mette il prezzo dal lato sbagliato di una media / del SuperTrend
+    for k in ("summary", "trend", "momentum", "structure", "outlook"):
+        errs = _ai_level_errors(str(ai.get(k) or ""), d)
+        if errs:
+            print(f"  ! AI section '{k}' dropped: {errs[:3]}")
+            ai[k] = ""
     hl = str(ai.get("headline") or "")
     chg = d.get("change_pct_day")
     thr = _STRONG_THR.get(group, 1.5)
@@ -224,13 +286,15 @@ def ai_commentary(name, data):
     prompt = f"""You are a senior technical analyst at an institutional desk writing the daily analysis page for XenosFinance, a market analysis and trading education platform.
 Instrument: {name} — 1-hour chart with 4-hour context. Swing and Fibonacci levels are on the 1-hour chart; the Elliott wave count ("elliott") is on the 4-hour chart — always say "on the 4-hour chart" when you mention it. All data below is ALREADY CALCULATED by our engine:
 
-{json.dumps(data, ensure_ascii=False)}
+{json.dumps({**data, "price_vs": _price_vs(data)}, ensure_ascii=False)}
 
 Write in English. Return ONLY minified JSON, no fences:
 {{"headline":"<max 10 words, journalistic, describes today's technical picture>","summary":"<60-80 words: price, recent move, where it sits vs the key zones, overall bias>","trend":"<50-70 words: moving averages, SuperTrend, 4-hour Ichimoku context>","momentum":"<40-60 words: RSI, MACD, volume if given>","structure":"<40-60 words: last swing, Fibonacci levels, Elliott wave position if given>","outlook":"<60-80 words: what confirms the bullish case and the bearish case using the trigger levels, which scenarios have favourable risk/reward>"}}
 
 STRICT RULES:
 - Use ONLY numbers present in the data. Never invent prices, percentages or levels; never recompute risk/reward.
+- "price_vs" says whether price is above or below each moving average and the SuperTrend: never contradict it.
+- change_pct_day is the change versus the previous close, not versus the previous-day high or low.
 - The bias is already decided ({data['bias']['direction']}, confidence {data['bias']['confidence']}): stay consistent with it.
 - If "elliott" is null, do not mention Elliott waves. If volume_ratio is null, do not mention volume.
 - Write like a desk analyst, not like software: never quote internal engine fields or scores (no "bear score", "bull score", "score 4/7", "confidence medium", field names). Describe what they mean instead (e.g. "all four 4-hour Ichimoku conditions point lower").
@@ -587,8 +651,9 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     faq = [
         (f"What is the {name} trend today?",
          # 2026-11-19: niente punteggio interno ("score -7/7") nel testo pubblico — se ne descrive il significato
-         f"On the 1-hour chart the bias is {bias_word.lower()}: {abs(d['bias']['score'])} of 7 trend and momentum signals "
-         f"point {'lower' if d['bias']['score'] < 0 else 'higher' if d['bias']['score'] > 0 else 'nowhere in particular'} "
+         # 2026-12-01: conteggio vero dei segnali (prima "2 of 7 point higher" con +2 = saldo, 4 su e 2 giù)
+         f"On the 1-hour chart the bias is {bias_word.lower()}: of 7 trend and momentum signals "
+         f"{_sig_counts(d)[0]} point higher, {_sig_counts(d)[1]} lower and {_sig_counts(d)[2]} are neutral "
          f"(moving averages, MACD, RSI, SuperTrend and the 4-hour Ichimoku context). {name} trades at {f(d['live'])}."),
         # 2026-11-19 (Search Console): domande con le parole delle ricerche reali — "gold support levels",
         # "silver support and resistance levels", "gold price support level" — e la data del giorno.
@@ -604,8 +669,9 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     ]
     faq_it = [
         (f"{name_it}: qual è il trend oggi?",
-         f"Sul grafico a 1 ora il nostro motore legge un bias {PI.DIR_IT[dirw].lower()} con affidabilità {conf_it} "
-         f"(punteggio {d['bias']['score']:+d}/7), basato su medie mobili, MACD, RSI, SuperTrend e il contesto Ichimoku a 4 ore. "
+         f"Sul grafico a 1 ora il bias è {PI.DIR_IT[dirw].lower()}: dei 7 segnali di trend e momentum "
+         f"{_sig_counts(d)[0]} sono rialzisti, {_sig_counts(d)[1]} ribassisti e {_sig_counts(d)[2]} neutrali "
+         f"(medie mobili, MACD, RSI, SuperTrend e il contesto Ichimoku a 4 ore). "
          f"{name_it} quota {f(d['live'])}."),
         (f"{name_it}: quali sono i supporti chiave?",
          ("Le zone di supporto più vicine sono " + ", ".join(zone_txt(z, dec) for z in sup) + ".") if sup
