@@ -448,7 +448,8 @@ def panel(key, m, hist):
     rows = [
         (L("Zero gamma (volatility flip)", "Zero Gamma (cambio di regime)"), f(m["zero"]) if m["zero"] else
          L("beyond ±8%", "oltre ±8%"),
-         "" if not m["zero"] else f'{(m["spot"] / m["zero"] - 1) * 100:+.1f}% ' + L("from spot", "dallo spot")),
+         "" if not m["zero"] else (L("at spot", "sullo spot") if abs(m["zero"] / m["spot"] - 1) < 0.0005 else
+                                   f'{(m["zero"] / m["spot"] - 1) * 100:+.1f}% ' + L("from spot", "dallo spot"))),
         (L("Call wall (resistance)", "Call wall (resistenza)"), f(m["call_wall"]),
          f'{(m["call_wall"] / m["spot"] - 1) * 100:+.1f}%' if m["call_wall"] else ""),
         (L("Put wall (support)", "Put wall (supporto)"), f(m["put_wall"]),
