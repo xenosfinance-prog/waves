@@ -359,7 +359,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono);min-height:10
     <div class="nav-dropdown">
     <a href="https://xenosfinance.com/daily-education"><span>📚 Education</span><span class="nav-caret">▾</span></a>
     <div class="nav-dropdown-menu">
-      <a href="https://xenosfinance.com/premium-support"><span>✦ Premium</span></a>
+      <a href="/support"><span>☕ Support</span></a>
       <a href="https://xenosfinance.com/topics"><span data-i18n="nav_topics">🏷 Topics</span></a>
     </div>
   </div>
@@ -534,7 +534,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono);min-height:10
       <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;">
         <input id="interpreter-pw-input" type="password" placeholder="Enter code..." style="font-family:var(--mono);font-size:10px;background:var(--bg3);border:1px solid var(--border);color:var(--fg);padding:6px 12px;width:180px;outline:none;" onkeydown="if(event.key==='Enter')unlockInterpreter()"/>
         <button onclick="unlockInterpreter()" style="font-family:var(--mono);font-size:8px;letter-spacing:2px;text-transform:uppercase;padding:6px 16px;background:var(--gold);color:#fff;border:none;cursor:pointer;"><span data-i18n="label_unlock_btn">Unlock</span></button>
-        <a href="https://xenosfinance.com/premium-support" style="font-family:var(--mono);font-size:8px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);text-decoration:none;padding:6px 12px;border:1px solid var(--border);"><span data-i18n="label_unlock_premium">UNLOCK WITH PREMIUM</span></a>
+        <a href="/support" style="font-family:var(--mono);font-size:8px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);text-decoration:none;padding:6px 12px;border:1px solid var(--border);"><span data-i18n="label_unlock_premium">SUPPORT XENOSFINANCE</span></a>
       </div>
       <div id="interpreter-pw-err" style="font-family:var(--mono);font-size:9px;color:#ef4444;margin-top:10px;min-height:14px;"></div>
     </div>
@@ -1981,7 +1981,8 @@ async function unlockInterpreter() {
 }
 
 function initInterpreterState() {
-  if (sessionStorage.getItem('xf_interpreter') === 'true' || sessionStorage.getItem('xf_admin') === 'true') {
+  // 2026-12-02: Premium eliminato — l'AI Setup Interpreter è aperto a tutti
+  if (true) {
     document.getElementById('interpreter-locked').style.display = 'none';
     document.getElementById('interpreter-unlocked').style.display = 'block';
     document.getElementById('interpreter-controls').style.display = 'flex';
@@ -2152,20 +2153,30 @@ Always end with: ⚠ Educational analysis only — not investment advice. XenosF
       }
     }
 
-    const res = await fetchWithRetry(WORKER, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        type: 'anthropic',
-        model: 'claude-sonnet-4-6',
-        max_tokens: 3000,
-        messages: [{role: 'user', content: prompt}]
-      }),
-      signal: AbortSignal.timeout(40000)
-    });
+    // 2026-12-02: admin → Claude (Worker); tutti gli altri → AI gratuita /api/ai-free (Gemini/Groq)
+    const _ownerAI = sessionStorage.getItem('xf_admin') === 'true';
+    const res = _ownerAI
+      ? await fetchWithRetry(WORKER, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            type: 'anthropic',
+            model: 'claude-sonnet-4-6',
+            max_tokens: 3000,
+            messages: [{role: 'user', content: prompt}]
+          }),
+          signal: AbortSignal.timeout(40000)
+        })
+      : await fetch('/api/ai-free', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ type: 'gemini-free-chat', message: prompt }),
+          signal: AbortSignal.timeout(60000)
+        });
 
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
+    let data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+    if (!_ownerAI) data = { content: [{ text: data.reply || '' }] };
     const text = _optCleanText(data?.content?.[0]?.text || data?.error || 'No response received.');
     window._optLast = (data?.content?.[0]?.text) ? { text, tab, at: new Date() } : null;
 

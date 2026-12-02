@@ -659,7 +659,7 @@ canvas { display: block; }
     <div class="nav-dropdown">
     <a href="https://xenosfinance.com/daily-education"><span data-i18n="nav_education">📚 Education</span><span class="nav-caret">▾</span></a>
     <div class="nav-dropdown-menu">
-      <a href="https://xenosfinance.com/premium-support"><span>✦ Premium</span></a>
+      <a href="/support"><span>☕ Support</span></a>
       <a href="https://xenosfinance.com/topics"><span data-i18n="nav_topics">🏷 Topics</span></a>
     </div>
   </div>
@@ -1357,14 +1357,14 @@ canvas { display: block; }
 
     <!-- 2026-10-17: le ultime 3 analisi sono aperte a tutti; l'archivio completo resta Premium -->
     <div id="ew-public-latest" style="margin-bottom:28px;">
-      <div style="font-size:9px;letter-spacing:4px;color:var(--gold);text-transform:uppercase;margin-bottom:16px;">Latest 3 analyses — free access</div>
+      <div style="font-size:9px;letter-spacing:4px;color:var(--gold);text-transform:uppercase;margin-bottom:16px;">Latest 3 analyses</div>
       <div id="ew-public-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;"></div>
       <div id="ew-public-empty" style="display:none;"></div>
-      <div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;margin-top:14px;">Full archive of EW &amp; AI setups below — Premium.</div>
+      <div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;margin-top:14px;">Full archive of EW &amp; AI setups below.</div>
     </div>
 
     <!-- PREMIUM GATE -->
-    <div id="bot-signals-gate" style="background:var(--bg2);border:1px solid var(--border);padding:32px;text-align:center;margin-bottom:24px;">
+    <div id="bot-signals-gate" style="display:none;background:var(--bg2);border:1px solid var(--border);padding:32px;text-align:center;margin-bottom:24px;">
       <div style="font-size:9px;letter-spacing:4px;color:var(--gold);text-transform:uppercase;margin-bottom:12px;">✦ <span data-i18n="label_premium_feature">Premium Feature</span></div>
       <p style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:20px;"><span data-i18n="label_premium_bot_signals_msg">Enter your premium code to access EW &amp; AI Bot Setups.</span></p>
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
@@ -1372,11 +1372,11 @@ canvas { display: block; }
         <button onclick="unlockBotSignals()" style="background:var(--gold);color:#000;border:none;padding:8px 20px;font-family:var(--mono);font-size:10px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;"><span data-i18n="label_unlock_btn">Unlock</span></button>
       </div>
       <div id="botSignalsErr" style="font-family:var(--mono);font-size:10px;color:#ef4444;margin-top:10px;display:none;"><span data-i18n="label_invalid_code">Invalid code. Try again.</span></div>
-      <p style="font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:12px;"><span data-i18n="label_no_code">No code?</span> <a href="/premium-support" style="color:var(--gold);text-decoration:none;">Get Premium →</a></p>
+      <p style="font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:12px;"><span data-i18n="label_no_code">No code?</span> <a href="/support" style="color:var(--gold);text-decoration:none;">Support XenosFinance →</a></p>
     </div>
 
     <!-- SIGNALS FEED (hidden until unlocked) -->
-    <div id="bot-signals-feed" style="display:none;">
+    <div id="bot-signals-feed" style="display:block;">
 
       <!-- UNIFIED FEED — EW + AI merged, sorted by date -->
       <div id="bot-tab-ew">
@@ -1802,9 +1802,8 @@ function isAdmin() {
 // mai bot-signals: NON usa xenos_premium_code, quindi non fa scattare
 // l'auto-unlock dei segnali che isPremium() innesca altrove in questo file) ──
 function isFreeUnlocked() {
-  // 2026-11-02: solo email autorizzate (xf-free-access.js)
-  const e = (localStorage.getItem('xenos_free_email') || '').trim();
-  return !!e && (typeof xfFreeOk !== 'function' || xfFreeOk(e));
+  // 2026-12-02: Premium eliminato — AI gratis per tutti (via /api/ai-free, vedi xf-free-access.js)
+  return true;
 }
 function promptFreeAccessEW(feature) {
   const email = (prompt('Accesso gratuito autorizzato — inserisci la tua email:') || '').trim();
@@ -1910,8 +1909,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (pubBtn) pubBtn.style.display = 'inline-block';
     if (lockTrigger) lockTrigger.style.display = 'none';
     renderPublicFeed();
-  } else if (isPremium()) {
-    // Premium user already unlocked from previous session
+  } else {
+    // 2026-12-02: Premium eliminato — archivio sezione 09 aperto a tutti
     botSignalsUnlocked = true;
     const gate = document.getElementById('bot-signals-gate');
     const feed = document.getElementById('bot-signals-feed');

@@ -1,8 +1,10 @@
 /* 2026-11-02 — Accesso gratuito ai tool AI (email autorizzate).
-   2026-11-19: le email NON sono più scritte qui in chiaro: c'è solo la loro impronta
-   SHA-256 (email in minuscolo, senza spazi). Il controllo vero lo fa il Worker
-   (tipo gemini-free-chat → "not_authorized"). Per aggiungere un'email: calcolare
-   l'impronta SHA-256 e aggiungerla a ALLOWED_SHA256. */
+   2026-12-02 — PREMIUM ELIMINATO: l'AI è gratis per tutti. xfFreeOk() ora dice
+   sempre sì e le chiamate "gemini-free-chat" non vanno più al Worker (che
+   accettava solo le email in whitelist) ma a /api/ai-free (Pages Function:
+   Gemini gratis + Groq di riserva, 5 analisi al giorno per strumento).
+   L'admin resta su Claude come prima (le sue chiamate non sono di tipo
+   gemini-free-chat). Il vecchio controllo SHA-256 resta sotto, non più usato. */
 (function () {
   var ALLOWED_SHA256 = ['953104220512b23e35d38fb51180a4b886c7c75043f9ab345c26969b38d9ee8a',
                         '00f04c8851bf769221641c4e3a5e7a4839ea6aa10e8b6c4fa9b0ccb1feeec840'];   // 2026-12-01
@@ -39,12 +41,29 @@
     return out;
   }
 
-  window.xfFreeOk = function (e) {
+  window.xfWhitelisted = function (e) {
     var v = String(e || '').trim().toLowerCase();
     return !!v && ALLOWED_SHA256.indexOf(sha256(v)) >= 0;
   };
-  try {
-    var cur = localStorage.getItem('xenos_free_email');
-    if (cur && !window.xfFreeOk(cur)) localStorage.removeItem('xenos_free_email');
-  } catch (_) {}
+  window.xfFreeOk = function () { return true; };   // 2026-12-02: AI gratis per tutti
+
+  // Chiamate AI gratuite → /api/ai-free (stessa forma di richiesta e risposta)
+  var FREE_AI_URL = '/api/ai-free';
+  var _fetch = window.fetch;
+  if (_fetch && !window.__xfFreeAiPatched) {
+    window.__xfFreeAiPatched = true;
+    window.fetch = function (input, init) {
+      try {
+        var b = init && typeof init.body === 'string' ? init.body : '';
+        if (b && b.indexOf('gemini-free-chat') !== -1 && /"type"\s*:\s*"gemini-free-chat"/.test(b)) {
+          var opts = {};
+          for (var k in init) opts[k] = init[k];
+          opts.method = 'POST';
+          opts.headers = { 'Content-Type': 'application/json' };
+          return _fetch.call(window, FREE_AI_URL, opts);
+        }
+      } catch (_) {}
+      return _fetch.apply(window, arguments);
+    };
+  }
 })();

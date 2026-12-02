@@ -178,7 +178,7 @@ const XENOS_I18N = {
     label_moderate: 'MODERATE',
 
     label_link_free_signals: 'Free Trade Setups',
-    label_link_premium: 'Premium',
+    label_link_premium: 'Support',
     label_today_badge: 'TODAY',
 
     th_open_price: 'Open Price',
@@ -526,7 +526,7 @@ const XENOS_I18N = {
     label_live_platform: 'Live Platform · Updated Daily',
     label_choose_access: 'Choose Your Access',
     label_free_tier: 'Free Tier',
-    label_premium_tier: 'Premium',
+    label_premium_tier: 'Support',
     label_start_free: 'Start Free →',
     label_get_premium: 'Get Premium Now →',
     label_what_ai_does: 'What the AI Does',
@@ -823,7 +823,7 @@ const XENOS_I18N = {
     label_moderate: 'MODERATO',
 
     label_link_free_signals: 'Setup di Trading Gratuiti',
-    label_link_premium: 'Premium',
+    label_link_premium: 'Supporta',
     label_today_badge: 'OGGI',
 
     th_open_price: 'Prezzo di Apertura',
@@ -1107,7 +1107,7 @@ const XENOS_I18N = {
     nav_calendar: '🗓 Calendario',
     nav_elliott: '〜 Onde di Elliott',
     nav_education: '📚 Formazione',
-    nav_premium: '✦ Premium',
+    nav_premium: '☕ Supporta',
     masthead_eyebrow: 'Intelligenza Finanziaria · Mercati Globali',
     masthead_sub: 'Onde di Elliott · Geopolitica · Macroeconomia',
     section_trading_sessions: 'Sessioni di Trading',
@@ -1268,7 +1268,7 @@ const XENOS_I18N = {
     label_intelligence_terminal: 'XENOSFINANCE · TERMINALE INTELLIGENCE',
     label_fin_platform: 'Piattaforma di Intelligenza Finanziaria',
     label_free_tier: 'Piano Gratuito',
-    label_premium_tier: 'Premium',
+    label_premium_tier: 'Supporta',
     label_start_free: 'Inizia Gratis →',
     label_get_premium: 'Ottieni Premium →',
     label_daily_market: 'Mercato Quotidiano',
@@ -1302,7 +1302,8 @@ const XENOS_I18N = {
 // pagamento è pubblicato sul sito.
 // ══════════════════════════════════════════════════════════════════════════
 (function () {
-  var SUPPORT_URL = 'https://t.me/XenosFIN_bot?start=support';
+  // 2026-12-02: Premium eliminato — il supporto ha una pagina sua (/support: carta + USDC)
+  var SUPPORT_URL = '/support';
   var TXT = {
     en: { btn: '☕ Support', foot: 'XenosFinance is independent — no sponsors, no brokers, no ads.', link: '☕ Support XenosFinance',
           token: 'XenosFinance has never issued any cryptocurrency or token. Any coin or token using the name "Xenos Finance" or the ticker XNF is not affiliated with us.' },
@@ -1315,6 +1316,8 @@ const XENOS_I18N = {
   }
   function addNav(t) {
     if (document.getElementById('xf-support-nav')) return;
+    // 2026-12-02: la voce di menu ex-Premium porta già a /support: niente doppione
+    if (document.querySelector('nav a[href="/support"], header a[href="/support"], .nav-links a[href="/support"]')) return;
     // la voce Premium del menu: si clona (stesso stile del menu di ogni pagina) e si mette subito dopo
     var links = document.querySelectorAll('a[href*="premium"]');
     var navA = null;
@@ -1325,8 +1328,6 @@ const XENOS_I18N = {
     var a = navA.cloneNode(false);
     a.id = 'xf-support-nav';
     a.href = SUPPORT_URL;
-    a.target = '_blank';
-    a.rel = 'noopener';
     a.removeAttribute('data-i18n');
     a.classList && a.classList.remove('active');
     a.textContent = t.btn;
@@ -1347,7 +1348,7 @@ const XENOS_I18N = {
     d.style.cssText = 'text-align:center;padding:22px 16px 30px;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.5px;color:#8ba3c7;border-top:1px solid rgba(139,163,199,.15);margin-top:24px;';
     d.appendChild(document.createTextNode(t.foot + ' '));
     var a = document.createElement('a');
-    a.href = SUPPORT_URL; a.target = '_blank'; a.rel = 'noopener';
+    a.href = SUPPORT_URL;
     a.textContent = t.link;
     a.style.cssText = 'color:#f59e0b;text-decoration:none;font-weight:600;border:1px solid rgba(245,158,11,.45);padding:5px 12px;margin-left:6px;display:inline-block;';
     d.appendChild(a);
