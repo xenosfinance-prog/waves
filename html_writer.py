@@ -493,7 +493,7 @@ a:hover {{ color: var(--ink); }}
     <a class="nav-btn" href="https://xenosfinance.com/XenosBlog"><span data-i18n="nav_blog">✦ AI Blog</span></a>
     <a class="nav-btn" href="https://xenosfinance.com/live-setups"><span data-i18n="nav_signals">📡 Live Signals</span></a>
     <a class="nav-btn" href="https://xenosfinance.com/calendar"><span data-i18n="nav_calendar">🗓 Calendar</span></a>
-    <a class="nav-btn" href="https://xenosfinance.com/premium-support"><span>✦ Premium</span></a>
+    <a class="nav-btn" href="/support"><span>☕ Support</span></a>
   </nav>
 </div>
 
@@ -535,7 +535,7 @@ a:hover {{ color: var(--ink); }}
       <a href="https://xenosfinance.com" data-i18n="nav_news_plain">Home</a>
       <a href="https://xenosfinance.com/dashboard" data-i18n="nav_dashboard_plain">Dashboard</a>
       <a href="https://t.me/xenoswavefinance" target="_blank">Telegram</a>
-      <a href="https://xenosfinance.com/premium-support"><span data-i18n="label_premium_tier">Premium</span></a>
+      <a href="/support"><span data-i18n="label_premium_tier">☕ Support</span></a>
     </div>
     <span><span data-i18n="label_not_investment_advice">⚠ Not investment advice</span></span>
   </footer>

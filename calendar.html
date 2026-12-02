@@ -332,7 +332,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
     <div class="nav-dropdown">
       <a class="nav-btn" href="https://xenosfinance.com/daily-education"><span>📚 Education</span><span class="nav-caret">▾</span></a>
       <div class="nav-dropdown-menu">
-        <a href="https://xenosfinance.com/premium-support"><span>✦ Premium</span></a>
+        <a href="/support"><span>☕ Support</span></a>
         <a href="https://xenosfinance.com/topics"><span data-i18n="nav_topics">🏷 Topics</span></a>
       </div>
     </div>
@@ -461,7 +461,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
       <a href="https://xenosfinance.com/XenosBlog" style="font-family:var(--mono);font-size:10px;color:var(--muted);text-decoration:none;padding:4px 10px;border:1px solid var(--border);transition:all 0.2s;" onmouseover="this.style.color='var(--gold)';this.style.borderColor='var(--gold)'" onmouseout="this.style.color='var(--muted)';this.style.borderColor='var(--border)'">✦ <span data-i18n="label_link_ai_blog">AI Market Blog</span></a>
       <a href="https://xenosfinance.com/xenoswaves_charts" style="font-family:var(--mono);font-size:10px;color:var(--muted);text-decoration:none;padding:4px 10px;border:1px solid var(--border);transition:all 0.2s;" onmouseover="this.style.color='var(--gold)';this.style.borderColor='var(--gold)'" onmouseout="this.style.color='var(--muted)';this.style.borderColor='var(--border)'">◈ <span data-i18n="label_link_interactive_charts">Interactive Charts</span></a>
       <a href="https://t.me/xenoswavefinance" target="_blank" rel="noopener" style="font-family:var(--mono);font-size:10px;color:var(--muted);text-decoration:none;padding:4px 10px;border:1px solid var(--border);transition:all 0.2s;" onmouseover="this.style.color='var(--gold)';this.style.borderColor='var(--gold)'" onmouseout="this.style.color='var(--muted)';this.style.borderColor='var(--border)'">📡 Telegram @xenoswavefinance</a>
-      <a href="https://xenosfinance.com/premium-support" style="font-family:var(--mono);font-size:10px;color:var(--gold2);text-decoration:none;padding:4px 10px;border:1px solid rgba(59,130,246,0.35);background:rgba(59,130,246,0.06);transition:all 0.2s;" onmouseover="this.style.color='var(--gold)';this.style.borderColor='var(--gold)'" onmouseout="this.style.color='var(--gold2)';this.style.borderColor='rgba(59,130,246,0.35)'">✦ <span data-i18n="label_link_premium">Premium</span></a>
+      <a href="/support" style="font-family:var(--mono);font-size:10px;color:var(--gold2);text-decoration:none;padding:4px 10px;border:1px solid rgba(59,130,246,0.35);background:rgba(59,130,246,0.06);transition:all 0.2s;" onmouseover="this.style.color='var(--gold)';this.style.borderColor='var(--gold)'" onmouseout="this.style.color='var(--gold2)';this.style.borderColor='rgba(59,130,246,0.35)'">✦ <span data-i18n="label_link_premium">☕ Support</span></a>
     </div>
   </div>
   <div class="bottom-bar">
@@ -481,7 +481,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
       <button onclick="checkPremiumCode()" style="font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:6px 18px;background:#3b82f6;color:#fff;border:none;cursor:pointer;"><span data-i18n="label_unlock">UNLOCK</span></button>
       <button onclick="closePremiumModal()" style="font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:6px 18px;background:transparent;color:#8892a4;border:1px solid #3b5273;cursor:pointer;"><span data-i18n="label_cancel">CANCEL</span></button>
     </div>
-    <p style="font-size:9px;color:#8892a4;margin:12px 0 0;"><span data-i18n="label_no_code">No code?</span> <a href="/premium-support" style="color:#3b82f6;text-decoration:none;">Get Premium →</a></p>
+    <p style="font-size:9px;color:#8892a4;margin:12px 0 0;"><span data-i18n="label_no_code">No code?</span> <a href="/support" style="color:#3b82f6;text-decoration:none;">Support XenosFinance →</a></p>
     <p style="font-size:9px;color:#8892a4;margin:8px 0 0;"><a href="#" onclick="promptFreeAccessCal();return false;" style="color:#5a6b85;text-decoration:none;">Accesso gratuito autorizzato?</a></p>
   </div>
 </div>
@@ -1122,9 +1122,8 @@ function isPremium() {
 // ── FREE AI ACCESS (whitelist separata da premium — solo Calendar AI,
 // mai admin/segnali/altri perk premium) ────────────────────────────
 function isFreeUnlocked() {
-  // 2026-11-02: solo email autorizzate (xf-free-access.js)
-  const e = (localStorage.getItem('xenos_free_email') || '').trim();
-  return !!e && (typeof xfFreeOk !== 'function' || xfFreeOk(e));
+  // 2026-12-02: Premium eliminato — AI gratis per tutti (via /api/ai-free, vedi xf-free-access.js)
+  return true;
 }
 function promptFreeAccessCal() {
   const email = (prompt('Accesso gratuito autorizzato — inserisci la tua email:') || '').trim();
@@ -2268,7 +2267,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   setInterval(refreshActuals, 300000);
   // AI weekly brief: gate only, no auto-generate — user must click "Generate"
-  if (isPremium() || isAdmin()) {
+  // 2026-12-02: Premium eliminato — brief aperto a tutti
+  if (isPremium() || isAdmin() || isFreeUnlocked()) {
     const gate = document.getElementById('ai-brief-gate');
     if (gate) gate.style.display = 'none';
   }
@@ -2279,8 +2279,8 @@ async function loadCalendarAIBrief() {
   const gate = document.getElementById('ai-brief-gate');
   const st = document.getElementById('ai-cal-status');
 
-  // Gate: nascondi solo se premium o admin
-  if (isPremium() || isAdmin()) {
+  // Gate: 2026-12-02 aperto a tutti (Premium eliminato)
+  if (isPremium() || isAdmin() || isFreeUnlocked()) {
     if (gate) gate.style.display = 'none';
   } else {
     return; // gate rimane visibile, non generare nulla
@@ -2299,14 +2299,16 @@ async function loadCalendarAIBrief() {
       .map(e => `${e.date} ${e.time} [${e.country}] ${e.name} — Forecast: ${e.forecast||'—'}, Prev: ${e.prev||'—'}${e.actual?' Actual: '+e.actual:''}`)
       .join('\n');
     const prompt = `You are XenosFinance's senior macro analyst. Based on this week's key economic events, write a concise weekly macro brief in exactly 3 sections:\n\n**Macro Themes & Central Bank Implications**\n[paragraph]\n\n**Market Impact Assessment**\n[paragraph — how key releases move FX, equities, commodities]\n\n**Primary Tail Risk**\n[paragraph]\n\nBe direct, institutional, Bloomberg terminal style. No disclaimers.\n\nThis week's key events:\n${weekEvents||'Standard macro week — no exceptional high-impact releases.'}`;
-    const res = await fetch(WORKER_URL, {
+    // 2026-12-02: admin/premium → Claude; tutti gli altri → AI gratuita (/api/ai-free)
+    const _free = !isPremium() && !isAdmin();
+    const res = await fetch(_free ? '/api/ai-free' : WORKER_URL, {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({messages:[{role:'user',content:prompt}], max_tokens:600}),
-      signal: AbortSignal.timeout(30000)
+      body: JSON.stringify(_free ? {type:'gemini-free-chat', message:prompt} : {messages:[{role:'user',content:prompt}], max_tokens:600}),
+      signal: AbortSignal.timeout(_free ? 60000 : 30000)
     });
     if (!res.ok) throw new Error('failed');
     const data = await res.json();
-    const text = (data?.content?.[0]?.text || '').trim();
+    const text = ((_free ? data?.reply : data?.content?.[0]?.text) || '').trim();
     if (!text) throw new Error('empty');
     // Render: bold headers + paragraphs
     el.innerHTML = text

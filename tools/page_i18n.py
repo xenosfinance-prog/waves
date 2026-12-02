@@ -157,7 +157,7 @@ def translate_texts(texts):
 
 NAV_IT = {"Home": "Home", "Dashboard": "Dashboard", "Daily Analysis": "Analisi giornaliera",
           "COT Positioning": "Posizionamento COT", "Futures Flow": "Futures Flow", "Calendar": "Calendario",
-          "Elliott Wave": "Onde di Elliott", "Trade Setups": "Trade Setups", "Premium": "Premium",
+          "Elliott Wave": "Onde di Elliott", "Trade Setups": "Trade Setups", "Premium": "Premium", "☕ Support": "☕ Supporta", "☕ Support XenosFinance": "☕ Supporta XenosFinance",
           "Market Brief": "Brief di mercato", "Intelligence": "Intelligence", "Blog": "Blog", "Topics": "Temi",
           "Charts": "Grafici", "Trading Ideas": "Idee di trading", "Live Setups": "Setup live",
           "Education": "Formazione", "Gold Macro": "Macro oro", "Gamma Monitor": "Gamma Monitor"}

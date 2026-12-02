@@ -376,7 +376,7 @@ NAV = [("/", "Home"), ("/market-brief", "Market Brief"), ("/intelligence/", "Int
        ("/analysis/", "Daily Analysis"), ("/cot/", "COT Positioning"), ("/futures-flow/", "Futures Flow"), ("/oil-options/", "Oil Options"), ("/gold-macro/", "Gold Macro"), ("/gamma/", "Gamma Monitor"),
        ("/xenoswaves_charts", "Charts"), ("/workstation", "Workstation"), ("/XenosBlog", "Blog"), ("/trading-ideas", "Trading Ideas"),
        ("/live-setups", "Live Setups"), ("/portfolio", "Portfolio"), ("/calendar", "Calendar"), ("/elliottwave", "Elliott Wave"),
-       ("/daily-education", "Education"), ("/premium", "Premium")]   # 2026-10-28: + Charts, Ideas, Setups, Education   # 2026-10-26: stessi servizi del menu principale del sito
+       ("/daily-education", "Education"), ("/support", "☕ Support")]   # 2026-12-02: Premium → Support   # 2026-10-28: + Charts, Ideas, Setups, Education   # 2026-10-26: stessi servizi del menu principale del sito
 
 
 def page_shell(title, desc, canonical, body, jsonld, keywords, active="/analysis/", it_title=None):
@@ -700,7 +700,7 @@ def build_instrument_page(inst, d, ai, now, all_rows):
         '<a href="/dashboard">dashboard di XenosFinance</a> e clicca su uno strumento. Brief giornalieri e studi sulle onde di Elliott '
         'sono pubblicati sul nostro <a href="https://t.me/xenoswavefinance">canale Telegram</a>.')
         + f'</p><div class="cta"><a href="/dashboard">{L("Open the dashboard", "Apri la dashboard")}</a>'
-          f'<a href="/premium">{L("Premium tools", "Strumenti Premium")}</a></div></div>')
+          f'<a href="/support">{L("☕ Support", "☕ Supporta")}</a></div></div>')
 
     # 2026-10-25: ultimi articoli del blog su questo strumento (link interni, SEO)
     rel = RELATED.get(slug) or []

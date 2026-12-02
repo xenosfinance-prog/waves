@@ -92,7 +92,7 @@ export const NAV_HTML = `
     <div class="nav-dropdown">
       <a class="nav-btn nav-trig" href="${SITE}/daily-education"><span data-i18n="nav_education">📚 Education</span><span class="nav-caret">▾</span></a>
       <div class="nav-dropdown-menu">
-        <a href="${SITE}/premium-support" data-i18n="nav_premium">✦ Premium</a>
+        <a href="${SITE}/support" data-i18n="nav_premium">☕ Support</a>
         <a href="${SITE}/topics" data-i18n="nav_topics">🏷 Topics</a>
       </div>
     </div>
