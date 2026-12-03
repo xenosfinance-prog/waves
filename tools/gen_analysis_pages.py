@@ -398,6 +398,12 @@ def page_shell(title, desc, canonical, body, jsonld, keywords, active="/analysis
         og_img = f"{SITE}/assets/og/oil-market.png"
     if canonical.rstrip("/").endswith("/gold-macro"):   # 2026-12-01: card dedicata Gold Macro
         og_img = f"{SITE}/assets/og/gold-macro.png"
+    # 2026-12-03: card dedicata per ogni pagina (assets/og/<nome>.png), mai l'anteprima generica
+    _path = canonical.split("xenosfinance.com", 1)[-1].strip("/")
+    _card = {"analysis": "analysis-index"}.get(_path, _path.replace("/", "-"))
+    _here = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
+    if _card and __import__("os").path.exists(__import__("os").path.join(_here, "..", "assets", "og", _card + ".png")):
+        og_img = f"{SITE}/assets/og/{_card}.png"
     if canonical.rstrip("/").endswith("/gamma"):        # 2026-12-01: card dedicata Gamma Monitor
         og_img = f"{SITE}/assets/og/gamma.png"
     meta_it = ""
