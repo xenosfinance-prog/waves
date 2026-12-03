@@ -968,7 +968,13 @@ function buildSentiment(results) {
   if (perfRows) perfRows.innerHTML = perfHtml;
   const st = document.getElementById('sent-time');
   const now = new Date();
-  if (st) st.textContent = now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0') + ' CET';
+  if (st) st.textContent = xfCET();
+}
+
+// 2026-12-03: ora di Roma (CET/CEST) indipendente dal fuso del visitatore — prima l'ora locale veniva etichettata "CET"
+function xfCET() {
+  try { return new Date().toLocaleTimeString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }) + ' CET'; }
+  catch (e) { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 }
 
 function updateDateTime() {
@@ -978,7 +984,7 @@ function updateDateTime() {
   const monthLabel = (typeof window.t === 'function') ? window.t(monthKeys[n.getMonth()]).toUpperCase() : monthsEN[n.getMonth()];
   const ld = document.getElementById('live-date');
   if (ld) ld.textContent = monthLabel + ' ' + n.getDate() + ', ' + n.getFullYear();
-  const hm = n.getHours().toString().padStart(2,'0') + ':' + n.getMinutes().toString().padStart(2,'0');
+  const hm = xfCET().replace(' CET', '');
   const lt = document.getElementById('live-time');
   const updLabel = (typeof window.t === 'function') ? window.t('label_updated_at') : 'UPDATED AT';
   if (lt) lt.textContent = updLabel + ' ' + hm + ' CET';
@@ -1036,7 +1042,7 @@ async function updateAll() {
   updateDateTime();
   updateSessions();
   const n = new Date();
-  const hm = n.getHours().toString().padStart(2,'0') + ':' + n.getMinutes().toString().padStart(2,'0');
+  const hm = new Date().toLocaleTimeString('en-GB',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit'});
   if (status) status.textContent = `✓ ${tt('label_live','Live')} · ${hm} CET`;
 }
 
@@ -1407,7 +1413,7 @@ async function loadUSStocks() {
     const t = document.getElementById('stocks-time');
     if (t) {
       const n = new Date();
-      t.textContent = n.getHours().toString().padStart(2,'0') + ':' + n.getMinutes().toString().padStart(2,'0') + ' CET';
+      t.textContent = xfCET();
     }
   } catch(e) {
     const grid = document.getElementById('stocks-by-sector');
@@ -1583,7 +1589,7 @@ async function renderTopMovers(prices) {
   if (upEl) upEl.innerHTML = gainers.map(x => mvRow(x.s, x.p, tmap[x.s.yf])).join('') || empty;
   if (dnEl) dnEl.innerHTML = losers.map(x => mvRow(x.s, x.p, tmap[x.s.yf])).join('') || empty;
   const t = document.getElementById('movers-time');
-  if (t) { const d = new Date(); t.textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ' CET'; }
+  if (t) t.textContent = xfCET();
 }
 
 // ── AI INTERMARKET ANALYSIS ────────────────────────────────────────────────
@@ -1990,7 +1996,7 @@ Be concise, professional, data-driven. Use the actual numbers provided. No discl
       .replace(/\n/g, '<br>');
 
     const now = new Date();
-    const hm = now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0');
+    const hm = new Date().toLocaleTimeString('en-GB',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit'});
 
     if(window.XF) XF.stop();
 
