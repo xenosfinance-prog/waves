@@ -186,7 +186,7 @@ const XFPremium = (() => {
         color:#f0c040;font-family:'IBM Plex Mono',monospace;
         font-size:0.65rem;letter-spacing:0.1em;text-transform:uppercase;
         padding:4px 12px;border-radius:100px;
-      ">\${label}</span>`;
+      ">${label}</span>`;
     } else {
       const used = _getUsageCount(tool);
       const remaining = Math.max(0, FREE_LIMIT - used);
