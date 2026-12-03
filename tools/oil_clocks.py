@@ -100,8 +100,6 @@ def compute(d_wti, futures_flow, cot, eia_rd, options):
     # ── Swing: Elliott 4H + Futures Flow (curva e OI)
     # 2026-12-03: stesso conteggio 4H della pagina WTI (d_wti["elliott"]), non /ews-chart
     _f4 = _page_ew_factor((d_wti or {}).get("elliott"), (d_wti or {}).get("live"))
-    if _f4 is None and not (d_wti or {}).get("elliott"):
-        _f4 = _ew_factor(_ews("H4"), "4H", "4H")
     sw = [_f4]
     p = None
     for x in (futures_flow or {}).get("products", []):
@@ -428,8 +426,7 @@ def compute_market(slug, d, futures_flow, cot, eia_rd=None, eia_rep=None, macro=
     # della pagina (d["elliott"], /ew-chart H4). Prima veniva da /ews-chart e sulla stessa pagina
     # comparivano due conteggi diversi (NG: "wave 3 up, inv 3.35" sopra, "wave C, inv 3.647" sotto).
     f4 = _page_ew_factor((d or {}).get("elliott"), (d or {}).get("live"))
-    if f4 is None and not (d or {}).get("elliott"):
-        f4 = _ew_factor(_ews("H4", cfg["ews"]), "4H", "4H")
+    # niente conteggio sulla pagina (motore senza onda valida) = niente Elliott 4H neanche qui
     out["swing"] = [f4] + _flow_factors(futures_flow, cfg["flow"])
     cy = []
     efd = _ew_factor(_ews("D1", cfg["ews"]), "Daily", "Daily")
