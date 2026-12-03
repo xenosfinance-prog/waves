@@ -16,6 +16,7 @@ Nessun numero inventato; il "Desk read" è scritto da regole fisse, non dall'AI.
 """
 
 import json
+import re
 import os
 import urllib.parse as _up
 import urllib.request as _ur
@@ -389,6 +390,27 @@ def _tnx_factor():
         return None
 
 
+def _page_ew_factor(ew, live):
+    """Fattore Elliott 4H dal conteggio della pagina /analysis: verso dedotto dall'invalidazione
+    (sotto il prezzo = rialzista, sopra = ribassista); peso dimezzato se l'onda è terminale (5 / C)."""
+    if not ew or ew.get("invalidation") is None or live is None:
+        return None
+    inv, live = float(ew["invalidation"]), float(live)
+    if inv == live:
+        return None
+    sgn = 1 if inv < live else -1
+    desc = str(ew.get("desc") or "")
+    wave = str(ew.get("wave") or "?")
+    term = bool(re.search(r"final|completion|terminal", desc, re.I)) or wave in ("5", "C", "⑤", "🅒", "Ⓒ", "Ⓔ", "E")
+    w = 0.5 if term else 1.0
+    lab = re.split(r"\s+[—-]\s+", desc)[0].replace("Wave ", "").strip() or wave
+    inv_txt = f"{inv:,.{max(0, min(5, len(str(ew['invalidation']).split('.')[-1]) if '.' in str(ew['invalidation']) else 0))}f}"
+    t_en, t_it = (" (terminal wave)", " (onda terminale)") if term else ("", "")
+    en = f"Elliott 4H: wave {lab} {'up' if sgn > 0 else 'down'}{t_en}, invalidation {inv_txt}"
+    it = f"Elliott 4H: onda {lab} {'al rialzo' if sgn > 0 else 'al ribasso'}{t_it}, invalidazione {inv_txt}"
+    return (sgn * w, en, it, 1)
+
+
 def compute_market(slug, d, futures_flow, cot, eia_rd=None, eia_rep=None, macro=None):
     """Orologi per uno dei mercati di MARKET_CFG. macro = {"tnx": d_^TNX, "copper": d_copper}."""
     cfg = MARKET_CFG[slug]
@@ -398,7 +420,13 @@ def compute_market(slug, d, futures_flow, cot, eia_rd=None, eia_rep=None, macro=
         sc = int(b["score"])
         out["intraday"] = [(sc, f"Technical bias 1H/4H: score {sc:+d}/7 ({b.get('direction', '')})",
                             f"Bias tecnico 1H/4H: punteggio {sc:+d}/7", 7)]
-    out["swing"] = [_ew_factor(_ews("H4", cfg["ews"]), "4H", "4H")] + _flow_factors(futures_flow, cfg["flow"])
+    # 2026-12-03: l'Elliott 4H dell'orologio "Swing" è lo STESSO conteggio della sezione "Struttura"
+    # della pagina (d["elliott"], /ew-chart H4). Prima veniva da /ews-chart e sulla stessa pagina
+    # comparivano due conteggi diversi (NG: "wave 3 up, inv 3.35" sopra, "wave C, inv 3.647" sotto).
+    f4 = _page_ew_factor((d or {}).get("elliott"), (d or {}).get("live"))
+    if f4 is None and not (d or {}).get("elliott"):
+        f4 = _ew_factor(_ews("H4", cfg["ews"]), "4H", "4H")
+    out["swing"] = [f4] + _flow_factors(futures_flow, cfg["flow"])
     cy = []
     efd = _ew_factor(_ews("D1", cfg["ews"]), "Daily", "Daily")
     if efd:

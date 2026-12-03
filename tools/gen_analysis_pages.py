@@ -262,6 +262,21 @@ def _fix_ai(ai, d, group, name, dec=5):
         print(f"  ~ headline toned down ({chg}% < {thr}%): {hl!r} → {new!r}")
         ai["headline"] = hl = new
     ew = d.get("elliott")
+    # 2026-12-03: l'AI a volte scrive il numero d'onda con un simbolo sbagliato ("Wave ❁" al posto di
+    # 🅒, segnalato da Bing come contenuto di bassa qualità): dopo "wave" sempre lettera/numero in chiaro.
+    _GL = {"①": "1", "②": "2", "③": "3", "④": "4", "⑤": "5", "🅐": "A", "🅑": "B", "🅒": "C",
+           "Ⓐ": "A", "Ⓑ": "B", "Ⓒ": "C", "Ⓓ": "D", "Ⓔ": "E", "Ⓦ": "W", "Ⓧ": "X", "Ⓨ": "Y"}
+    _cur = str((ew or {}).get("wave") or "")
+    _cur = _GL.get(_cur, _cur if re.fullmatch(r"[0-9A-Ea-e]|[WXY]", _cur) else "")
+
+    def _wv(m):
+        g = m.group(2)
+        v = _GL.get(g) or _cur
+        return f"{m.group(1)} {v}" if v else m.group(1)
+    for k in list(ai.keys()):
+        if isinstance(ai[k], str):
+            ai[k] = re.sub(r"\b([Ww]ave)\s+([^\x00-\x7F]+)", _wv, ai[k])
+    hl = ai.get("headline", hl)
     if hl and re.search(r"\bwave\b", hl, re.I):
         if not ew:
             ai["headline"] = re.sub(r"\s*(as|with|in|on)?\s*(the\s+)?(elliott\s+)?wave\s*\w*(\s+\w+){0,2}\s*(extends|builds|unfolds|continues)?\s*(higher|lower)?",
