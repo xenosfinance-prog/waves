@@ -107,7 +107,19 @@ def derived_urls(files, days=3):
 
 
 def changed_since(since):
-    out = subprocess.run(["git", "-C", ROOT, "log", f"--since={since}", "--name-only", "--pretty=format:"],
+    """File cambiati da `since` a HEAD.
+    2026-12-03: prima usava `git log --name-only` su un checkout shallow (fetch-depth 200): con
+    300-500 commit dei bot al giorno il commit di confine risultava un "root" che aggiunge tutti i
+    5.400 file, e ogni giro reinviava a Bing centinaia di pagine invariate (4,8K inviati, 150
+    indicizzati). Ora: diff tra l'ultimo commit prima di `since` e HEAD; se la storia non arriva
+    così indietro non si inventa nulla."""
+    git = ["git", "-C", ROOT]
+    base = subprocess.run(git + ["rev-list", "-1", f"--before={since}", "HEAD"],
+                          capture_output=True, text=True).stdout.strip()
+    if not base:
+        print(f"::warning::storia git non abbastanza profonda per {since}: nessun invio")
+        return []
+    out = subprocess.run(git + ["diff", "--name-only", base, "HEAD"],
                          capture_output=True, text=True, check=True).stdout
     return sorted({f.strip() for f in out.splitlines() if f.strip()})
 
