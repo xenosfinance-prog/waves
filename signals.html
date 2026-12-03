@@ -3837,6 +3837,113 @@ function updateStats(list) {
   document.getElementById('s-time').textContent = new Date().toUTCString().split(' ').slice(4,5)[0] + ' UTC';
 }
 
+
+// ── 2026-12-03: grafico del segnale per il canale (candele reali + entry/stop/target) ──
+function sigChartPNG(sig, candles, tfLabel) {
+  try {
+    const bars = (candles || []).slice(-90).map(c => ({
+      o: parseFloat(c.open), h: parseFloat(c.high), l: parseFloat(c.low), c: parseFloat(c.close), t: c.datetime
+    })).filter(b => isFinite(b.o) && isFinite(b.h) && isFinite(b.l) && isFinite(b.c) && b.h > 0);
+    if (bars.length < 20) return null;
+    const entry = parseFloat(sig.entry), sl = parseFloat(sig.sl), tp = parseFloat(sig.tp);
+    if (!isFinite(entry) || !isFinite(sl) || !isFinite(tp)) return null;
+    const W = 1280, H = 720, padL = 24, padR = 120, padT = 92, padB = 56;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    // sfondo
+    g.fillStyle = '#0f1724'; g.fillRect(0, 0, W, H);
+    // scala prezzi: candele + livelli
+    let lo = Math.min(sl, tp, entry, ...bars.map(b => b.l)), hi = Math.max(sl, tp, entry, ...bars.map(b => b.h));
+    const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const Y = p => padT + (hi - p) / (hi - lo) * plotH;
+    const zoneX0 = padL + plotW * 0.80;                      // area futura per le zone rischio/target
+    const step = (zoneX0 - padL) / bars.length;
+    const X = i => padL + step * (i + 0.5);
+    // griglia
+    g.strokeStyle = 'rgba(46,69,112,0.45)'; g.lineWidth = 1;
+    g.font = '15px "IBM Plex Mono", monospace'; g.fillStyle = '#8aa2bb'; g.textAlign = 'left';
+    for (let k = 0; k <= 6; k++) {
+      const p = lo + (hi - lo) * k / 6, y = Y(p);
+      g.beginPath(); g.moveTo(padL, y); g.lineTo(W - padR, y); g.stroke();
+      g.fillText(fmt(p, sig.pair), W - padR + 10, y + 5);
+    }
+    // EMA20 / EMA50
+    const closes = bars.map(b => b.c);
+    const ema = n => { const k = 2 / (n + 1); let e = closes[0]; return closes.map(v => (e = v * k + e * (1 - k))); };
+    [[ema(20), 'rgba(245,158,11,0.9)'], [ema(50), 'rgba(167,139,250,0.9)']].forEach(([arr, col]) => {
+      g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
+      arr.forEach((v, i) => { i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)); }); g.stroke();
+    });
+    // candele
+    const bw = Math.max(2, step * 0.62);
+    bars.forEach((b, i) => {
+      const up = b.c >= b.o, col = up ? '#22c55e' : '#ef4444';
+      g.strokeStyle = col; g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(X(i), Y(b.h)); g.lineTo(X(i), Y(b.l)); g.stroke();
+      g.fillStyle = col;
+      const y1 = Y(Math.max(b.o, b.c)), y2 = Y(Math.min(b.o, b.c));
+      g.fillRect(X(i) - bw / 2, y1, bw, Math.max(1.5, y2 - y1));
+    });
+    // zone rischio / rendimento
+    const zx = zoneX0 + 8, zw = W - padR - zx;
+    g.fillStyle = 'rgba(34,197,94,0.16)'; g.fillRect(zx, Math.min(Y(entry), Y(tp)), zw, Math.abs(Y(tp) - Y(entry)));
+    g.fillStyle = 'rgba(239,68,68,0.16)'; g.fillRect(zx, Math.min(Y(entry), Y(sl)), zw, Math.abs(Y(sl) - Y(entry)));
+    // livelli
+    const level = (p, col, label, dash) => {
+      const y = Y(p);
+      g.setLineDash(dash ? [8, 6] : []); g.strokeStyle = col; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(padL, y); g.lineTo(W - padR, y); g.stroke(); g.setLineDash([]);
+      g.fillStyle = col; g.fillRect(W - padR + 2, y - 13, padR - 4, 26);
+      g.fillStyle = '#0b1220'; g.font = 'bold 14px "IBM Plex Mono", monospace';
+      g.fillText(fmt(p, sig.pair), W - padR + 8, y + 5);
+      g.fillStyle = col; g.font = 'bold 15px "IBM Plex Mono", monospace';
+      g.fillText(label, zx + 10, y + (label === 'ENTRY' ? -8 : (p > entry ? 22 : -8)));
+    };
+    level(tp, '#22c55e', 'TARGET', true);
+    level(sl, '#ef4444', 'STOP', true);
+    level(entry, '#38bdf8', 'ENTRY', false);
+    // titolo
+    const buy = sig.direction === 'BUY';
+    g.fillStyle = '#e5edf7'; g.font = 'bold 30px "Playfair Display", Georgia, serif';
+    g.fillText(`${sig.pair}  ·  ${tfLabel}`, padL, 44);
+    g.fillStyle = buy ? '#22c55e' : '#ef4444'; g.font = 'bold 22px "IBM Plex Mono", monospace';
+    g.fillText(buy ? '▲ BUY' : '▼ SELL', padL, 76);
+    g.fillStyle = '#8aa2bb'; g.font = '18px "IBM Plex Mono", monospace';
+    g.fillText(`${sig.pattern || ''}${sig.rr ? '  ·  R:R ' + sig.rr : ''}`, padL + 110, 76);
+    g.textAlign = 'right'; g.fillStyle = '#3b82f6'; g.font = 'bold 20px "IBM Plex Mono", monospace';
+    g.fillText('XENOSFINANCE', W - 24, 44);
+    g.fillStyle = '#8aa2bb'; g.font = '14px "IBM Plex Mono", monospace';
+    g.fillText('Signal Engine · xenosfinance.com', W - 24, 68);
+    // legenda
+    g.textAlign = 'left'; g.font = '14px "IBM Plex Mono", monospace';
+    g.fillStyle = 'rgba(245,158,11,0.95)'; g.fillText('— EMA20', padL, H - 20);
+    g.fillStyle = 'rgba(167,139,250,0.95)'; g.fillText('— EMA50', padL + 100, H - 20);
+    g.fillStyle = '#5b6f88'; g.textAlign = 'right';
+    g.fillText('Educational content — not investment advice', W - 24, H - 20);
+    return cv.toDataURL('image/png').split(',')[1];
+  } catch (e) { console.warn('sigChartPNG', e); return null; }
+}
+
+// Didascalia (max 1024 caratteri, testo semplice): intestazione, livelli, EW, analisi riassunta.
+function sigCaption(header, analysis, tail) {
+  const LIMIT = 1024;
+  let room = LIMIT - header.length - tail.length - 4;
+  const paras = String(analysis || '').split(/\n{2,}/).map(p => p.trim()).filter(Boolean)
+    .filter(p => !/^[A-Z][A-Za-z &]+$/.test(p));                 // via i titoli di sezione da soli
+  const out = [];
+  for (const p of paras) {
+    if (room <= 40) break;
+    if (p.length + 2 <= room) { out.push(p); room -= p.length + 2; continue; }
+    const sents = p.match(/[^.!?]+[.!?]+(\s|$)/g) || [];
+    let acc = '';
+    for (const st of sents) { if ((acc + st).length + 2 > room) break; acc += st; }
+    if (acc.trim()) { out.push(acc.trim()); room -= acc.length + 2; }
+    break;
+  }
+  return (header + (out.length ? '\n\n' + out.join('\n\n') : '') + tail).slice(0, LIMIT);
+}
+
 let pendingTgSignalIdx = null;
 
 function sendToTelegram(event, idx) {
@@ -3920,17 +4027,49 @@ async function doSendToTelegram(idx) {
     // Telegram HTML mode — limit 4096 chars
     const text = lines.join('\n').slice(0, 4096);
 
-    const res = await fetch(WORKER, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'telegram',
-        text: text,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true
-      })
-    });
-    const data = await res.json();
+    // 2026-12-03: grafico + testo in UN messaggio (foto con didascalia). Se il grafico non si
+    // può costruire (candele non disponibili) si pubblica il testo completo come prima.
+    let imgB64 = null;
+    try { imgB64 = sigChartPNG(sig, await fetchCandles(sig.pair), selectedTF); } catch (e) { imgB64 = null; }
+    let res;
+    if (imgB64) {
+      const plain = s => String(s || '').replace(/<[^>]+>/g, '');
+      const header = [
+        `${dir} ${t(sig.pair)} — ${t(sig.direction)}`,
+        `📐 ${t(sig.pattern)} · ${t(selectedTF)} · ${t(sig.confidence)}% confidence`,
+        `⏱ ${t(sig.horizon || sigHorizon(selectedTF))}`,
+        ``,
+        `Entry: ${t(fmt(sig.entry, sig.pair))}`,
+        `Stop Loss: ${t(fmt(sig.sl, sig.pair))}`,
+        `Take Profit: ${t(fmt(sig.tp, sig.pair))}`,
+        `R:R: ${t(rr)}`,
+        ``,
+        `Elliott Wave: ${plain(sig.ew_context || sigEwText(sig.ew, sig.pair, selectedTF, sig.direction))}`
+          + (sig.desk && sig.desk.ew === 'aligned' ? `\n✓ Aligned with the XENOS Wave swing view` : ''),
+      ].join('\n');
+      const tags = (sig.tags && sig.tags.length) ? '\n\n' + sig.tags.filter(Boolean).map(x => '#' + x.replace(/\s+/g, '_')).join(' ') : '';
+      const tail = tags + '\n\n✦ XenosFinance Signal Engine';
+      const body = sig.full_analysis ? stripMd(sigCleanText(sig.full_analysis))
+        : [sig.pattern_desc, sig.key_levels, sig.market_context].filter(Boolean).join('\n\n');
+      const caption = sigCaption(header, plain(body), tail);
+      res = await fetch(WORKER, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'telegram_photo', image_base64: imgB64, image_mime: 'image/png', caption })
+      });
+    } else {
+      res = await fetch(WORKER, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'telegram',
+          text: text,
+          parse_mode: 'HTML',
+          disable_web_page_preview: true
+        })
+      });
+    }
+    let data = await res.json();
+    if (data && data.ok === undefined && data.data) data = data.data;
     if (data.ok) {
       showToast('✅ Segnale inviato su Telegram!');
       if (btn) { btn.disabled = false; btn.innerHTML = '✅ SENT'; }
