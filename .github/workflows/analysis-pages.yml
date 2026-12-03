@@ -72,8 +72,13 @@ jobs:
           git commit -m "Analysis pages $(date -u '+%Y-%m-%d %H:%M') UTC"
           # Altri processi automatici scrivono sul repo (brief, trades):
           # riallinea e riprova in caso di push concorrente.
+          # 2026-12-03: se un altro processo ha riscritto le stesse pagine nel frattempo il rebase andava
+          # in conflitto e i tentativi successivi fallivano ("unmerged files"). Ora sui conflitti vincono
+          # le pagine appena generate (-X theirs nel rebase = il nostro commit) e un rebase fallito
+          # viene annullato prima di riprovare.
           for i in 1 2 3; do
-            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            if git pull --rebase -X theirs origin main && git push origin HEAD:main; then exit 0; fi
+            git rebase --abort 2>/dev/null || true
             sleep 10
           done
           exit 1
