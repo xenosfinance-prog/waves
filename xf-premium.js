@@ -15,7 +15,7 @@
 const XFPremium = (() => {
 
   const RECIPIENT = '0xC3e577D9b52dAD14a8D333b872f83428a78cA566';
-  const FREE_LIMIT = 1; // uses per tool per day for free users
+  const FREE_LIMIT = 5; // 2026-12-03: Premium eliminato — 5 usi gratis al giorno per strumento (= limite di /api/ai-free)
 
   // ── Premium check ────────────────────────────────────────────────────────────
   // Codici premium: secret PREMIUM_CODES del Worker, verificati da xf-admin.js (window.XF_PREMIUM)
@@ -113,48 +113,32 @@ const XFPremium = (() => {
           box-shadow:0 24px 80px rgba(0,0,0,0.6);text-align:center;
           font-family:'IBM Plex Mono',monospace;
         ">
-          <div style="font-size:2rem;margin-bottom:12px">✦</div>
+          <div style="font-size:2rem;margin-bottom:12px">⏳</div>
           <div style="
             font-size:0.68rem;letter-spacing:0.14em;text-transform:uppercase;
             color:#3b82f6;margin-bottom:16px;
-          ">Premium Required</div>
+          ">Daily limit</div>
           <div style="
             font-family:'Playfair Display',Georgia,serif;
             font-size:1.4rem;color:#e8eaf0;margin-bottom:10px;font-weight:700;
-          ">Free limit reached</div>
+          ">See you tomorrow</div>
           <div style="font-size:0.82rem;color:#8899aa;margin-bottom:24px;line-height:1.6;font-family:'Inter',system-ui,sans-serif;">
-            You've used your free <b style="color:#e8eaf0">${label}</b> for today.<br>
-            Upgrade to Premium for unlimited access to all AI tools.
-          </div>
-          <div style="
-            background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.2);
-            border-radius:10px;padding:16px;margin-bottom:24px;
-          ">
-            <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
-              <span style="color:#8899aa;font-size:0.72rem;">Monthly</span>
-              <span style="color:#e8eaf0;font-size:0.72rem;font-weight:500;">9 USDC</span>
-            </div>
-            <div style="display:flex;justify-content:space-between;">
-              <span style="color:#8899aa;font-size:0.72rem;">Annual</span>
-              <span style="color:#f0c040;font-size:0.72rem;font-weight:500;">79 USDC — Best Value</span>
-            </div>
+            You've used today's ${FREE_LIMIT} free <b style="color:#e8eaf0">${label}</b> runs.<br>
+            XenosFinance is free — the limit resets tomorrow.
           </div>
           <div style="display:flex;gap:10px;justify-content:center;">
-            <a href="premium.html" style="
+            <a href="/support" style="
               background:#3b82f6;color:#fff;text-decoration:none;
               font-size:0.75rem;letter-spacing:0.1em;text-transform:uppercase;
               padding:12px 28px;border-radius:8px;transition:background 0.2s;
               display:inline-block;
-            ">✦ Get Premium</a>
+            ">☕ Support XenosFinance</a>
             <button onclick="document.getElementById('xf-premium-modal').remove()" style="
               background:transparent;border:1px solid rgba(255,255,255,0.1);
               color:#8899aa;font-family:'IBM Plex Mono',monospace;
               font-size:0.72rem;letter-spacing:0.08em;text-transform:uppercase;
               padding:12px 20px;border-radius:8px;cursor:pointer;
-            ">Later</button>
-          </div>
-          <div style="margin-top:16px;font-size:0.65rem;color:#8899aa;letter-spacing:0.06em;">
-            Resets tomorrow · Pay with USDC on Base
+            ">OK</button>
           </div>
         </div>
       </div>`;
@@ -197,7 +181,7 @@ const XFPremium = (() => {
         color:${color};font-family:'IBM Plex Mono',monospace;
         font-size:0.65rem;letter-spacing:0.1em;text-transform:uppercase;
         padding:4px 12px;border-radius:100px;
-      ">${remaining > 0 ? `${remaining} free use${remaining !== 1 ? 's' : ''} left today` : 'Free limit reached · <a href="premium.html" style="color:#3b82f6;text-decoration:none;">Upgrade</a>'}</span>`;
+      ">${remaining > 0 ? `${remaining} free use${remaining !== 1 ? 's' : ''} left today` : 'Daily limit reached · resets tomorrow'}</span>`;
     }
   }
 

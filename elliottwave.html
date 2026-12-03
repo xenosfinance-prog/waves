@@ -2804,7 +2804,6 @@ async function _ltEW(text, lang) {
 
 
 async function runAIAnalysis(){
-  // Premium gate
   if (!XFPremium.gate('elliott')) return;
 
   const symbolVal = (document.getElementById('aiSymbol').value || '').trim();
@@ -2884,7 +2883,7 @@ RULES (both types):
 - Write everything in ENGLISH
 - No markdown, no asterisks, no bold
 - Use exact price levels visible in the chart
-- Under 380 words total`
+- Short, plain sentences — under 220 words total`
 
       : `You are a senior Elliott Wave analyst at an institutional trading desk.
 The analyst has identified the following wave structure on ${symbol} (${tf}):
@@ -2910,7 +2909,7 @@ Write a complete professional EW analysis in ENGLISH using EXACTLY this format, 
 🔍 Analysis
 [3-4 sentences. Current wave position, sub-waves, degree, key Fibonacci levels, why this count is valid. Use the EXACT price levels from the analyst's reading.]
 
-Keep it professional, precise, under 280 words.`
+Keep it professional, simple and precise — short sentences, under 180 words.`
 
     // Build message content — multimodal if image present
     const msgContent = hasImage
@@ -2930,7 +2929,7 @@ Keep it professional, precise, under 280 words.`
       body: JSON.stringify(_useFree ? _freeBody : {
         type: 'claude',
         model: 'claude-sonnet-4-6',
-        max_tokens: 1000,
+        max_tokens: 700,
         messages: [{ role: 'user', content: msgContent }]
       }),
       signal: AbortSignal.timeout(90000)
@@ -4959,7 +4958,7 @@ async function ewsRunAnalysis() {
       var plain = (e.text_html || '').replace(/<[^>]+>/g, '');
       var prompt = 'You are a senior Elliott Wave analyst at XenosFinance. Below is the OFFICIAL count of our rule-validated engine for ' +
         assetName + ' on the ' + tf + ' chart. It is authoritative: do not change the wave, bias, targets or invalidation, and do not add any other price.\n\n' +
-        plain + '\n\nReturn ONLY minified JSON: {"conviction":1-5,"probability":1-5,"summary":"one sentence","analysis":"3-5 sentences commenting this count: what confirms it, what invalidates it, how to manage it"}. ' +
+        plain + '\n\nReturn ONLY minified JSON: {"conviction":1-5,"probability":1-5,"summary":"one sentence","analysis":"2-3 short, plain sentences: what confirms this count, what invalidates it"}. ' +
         'Use only prices that appear above. Educational analysis, never tell the reader to buy or sell.';
       var WORKER = 'https://xenos-ai-proxy.xenosfinance.workers.dev';
       var useFree = !isPremium() && !isAdmin() && isFreeUnlocked();
@@ -4967,7 +4966,7 @@ async function ewsRunAnalysis() {
         var r = await fetch(WORKER, {
           method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify(useFree ? { type: 'gemini-free-chat', email: localStorage.getItem('xenos_free_email') || '', message: prompt, json_mode: true }
-                                       : { model: 'claude-sonnet-4-6', max_tokens: 600, messages: [{role: 'user', content: prompt}] })
+                                       : { model: 'claude-sonnet-4-6', max_tokens: 350, messages: [{role: 'user', content: prompt}] })
         });
         var d = await r.json();
         var text = useFree ? (d.reply || '') : (d.content && d.content[0] && d.content[0].text || '');
