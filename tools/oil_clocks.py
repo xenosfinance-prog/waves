@@ -98,7 +98,11 @@ def compute(d_wti, futures_flow, cot, eia_rd, options):
               f"Bias tecnico 1H/4H: punteggio {sc:+d}/7", 7)]
         out["intraday"] = (f, [f"RSI {ind['rsi']}" if ind.get("rsi") is not None else None])
     # ── Swing: Elliott 4H + Futures Flow (curva e OI)
-    sw = [_ew_factor(_ews("H4"), "4H", "4H")]
+    # 2026-12-03: stesso conteggio 4H della pagina WTI (d_wti["elliott"]), non /ews-chart
+    _f4 = _page_ew_factor((d_wti or {}).get("elliott"), (d_wti or {}).get("live"))
+    if _f4 is None and not (d_wti or {}).get("elliott"):
+        _f4 = _ew_factor(_ews("H4"), "4H", "4H")
+    sw = [_f4]
     p = None
     for x in (futures_flow or {}).get("products", []):
         if x.get("key") == "cl":
