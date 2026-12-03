@@ -1,0 +1,34 @@
+/* 2026-12-03 — XenosFinance: battito di presenza (utenti online adesso).
+   Id anonimo nel browser, pagina, lingua, mobile/desktop, sito di provenienza. Nessun dato personale.
+   Ogni 60 s solo mentre la scheda è visibile. Le visite dell'admin non vengono contate. */
+(function () {
+  try {
+    if (window.__xfPresenceOn) return;
+    window.__xfPresenceOn = true;
+    if (navigator.webdriver) return;
+    var ls = window.localStorage;
+    if (/[?&]xf_noping=1/.test(location.search)) ls.setItem('xf_noping', '1');
+    if (ls.getItem('xf_noping') === '1') return;
+    if (String(ls.getItem('xenos_premium_code') || '').indexOf('xf-admin-') === 0) return;
+    var v = ls.getItem('xf_vid');
+    if (!v) {
+      v = 'v' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+      ls.setItem('xf_vid', v);
+    }
+    var ref = '';
+    try { if (document.referrer) { var h = new URL(document.referrer).hostname.replace(/^www\./, ''); if (h && h.indexOf('xenosfinance.com') < 0) ref = h; } } catch (e) {}
+    var URL_P = 'https://waves-production-ddbf.up.railway.app/presence';
+    var payload = function () {
+      return JSON.stringify({ v: v, p: location.pathname.replace(/\.html$/, '') || '/', l: (navigator.language || '').slice(0, 5),
+                              m: /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 1 : 0, r: ref });
+    };
+    var ping = function () {
+      if (document.visibilityState === 'hidden') return;
+      try { fetch(URL_P, { method: 'POST', body: payload(), headers: { 'Content-Type': 'text/plain' }, keepalive: true, mode: 'cors' }).catch(function () {}); } catch (e) {}
+      ref = '';
+    };
+    ping();
+    setInterval(ping, 60000);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') ping(); });
+  } catch (e) {}
+})();

@@ -128,3 +128,6 @@ if (document.readyState === 'loading') {
 window.addEventListener('pageshow', function(e) {
   if (e.persisted) xenosApplyLang(_xfLang);
 });
+
+/* 2026-12-03: presenza utenti online (vedi /xf-presence.js) */
+(function(){try{if(window.__xfPresenceLoad)return;window.__xfPresenceLoad=1;var s=document.createElement("script");s.src="/xf-presence.js";s.defer=true;(document.head||document.documentElement).appendChild(s);}catch(e){}})();
