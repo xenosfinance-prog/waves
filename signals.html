@@ -2024,58 +2024,44 @@ function detectPattern(candles, atr, currentPrice, ctxExtra) {
     }
   }
 
-  // ── 10. RISING CHANNEL ───────────────────────────────────────
-  if (swingH.length >= 3 && swingL.length >= 3) {
+  // ── 10-11. RISING / FALLING CHANNEL ─────────────────────────
+  // Regole (04-12-2026). Prima il prezzo veniva confrontato con l'ULTIMO minimo/massimo
+  // (livello orizzontale), non con la linea del canale proiettata a oggi: USOIL H4 del 04/12
+  // usciva BUY "sul bordo inferiore" a 82.50 con il prezzo già SOTTO il canale (rotto) e target
+  // all'ultimo massimo 88.09 (R:R 1:7,3 irrealistico).
+  //  • 3 massimi e 3 minimi monotoni, punto centrale sulla linea (entro 0,6 ATR), linee parallele
+  //  • linee proiettate all'ultima candela; prezzo DENTRO il canale
+  //  • ingresso solo nel quarto vicino al bordo, nel verso del canale (rising → BUY sul bordo
+  //    inferiore, falling → SELL sul bordo superiore); il contro-trend nel canale non si fa più
+  //  • stop oltre la linea proiettata, target la linea opposta proiettata
+  const _channel = (rising) => {
+    if (swingH.length < 3 || swingL.length < 3) return null;
     const rH=swingH.slice(-3), rL=swingL.slice(-3);
-    const hRising=rH[2].price>rH[0].price+atr*0.5, lRising=rL[2].price>rL[0].price+atr*0.5;
-    const hSlope=(rH[2].price-rH[0].price)/(rH[2].idx-rH[0].idx+1);
-    const lSlope=(rL[2].price-rL[0].price)/(rL[2].idx-rL[0].idx+1);
-    const parallel=Math.abs(hSlope-lSlope)<atr*0.03;
-    if (hRising && lRising && parallel) {
-      // Buy at lower channel line, sell at upper
-      const nearLower=Math.abs(price-rL[2].price)<atr*0.5;
-      const nearUpper=Math.abs(price-rH[2].price)<atr*0.5;
-      if (nearLower) {
-        results.push({ pattern:'Rising Channel', direction:'BUY',
-          entry:price, sl:rL[2].price-atr*(selectedTF==='D1'?1.5:0.5), tp:rH[2].price,
-          confidence:Math.min(82,60+(trendUp?8:0)+(ichi?.aboveCloud?6:0)+(rsi<55?4:0)),
-          key_sr:{lower:rL[2].price, upper:rH[2].price},
-          evidence:{parallel,nearLower,rsi} });
-      } else if (nearUpper) {
-        results.push({ pattern:'Rising Channel', direction:'SELL',
-          entry:price, sl:rH[2].price+atr*(selectedTF==='D1'?1.5:0.5), tp:rL[2].price,
-          confidence:Math.min(80,58+(rsi>65?8:0)+(macdBear?6:0)),
-          key_sr:{lower:rL[2].price, upper:rH[2].price},
-          evidence:{parallel,nearUpper,rsi} });
-      }
-    }
-  }
-
-  // ── 11. FALLING CHANNEL ──────────────────────────────────────
-  if (swingH.length >= 3 && swingL.length >= 3) {
-    const rH=swingH.slice(-3), rL=swingL.slice(-3);
-    const hFall=rH[2].price<rH[0].price-atr*0.5, lFall=rL[2].price<rL[0].price-atr*0.5;
-    const hSlope=(rH[2].price-rH[0].price)/(rH[2].idx-rH[0].idx+1);
-    const lSlope=(rL[2].price-rL[0].price)/(rL[2].idx-rL[0].idx+1);
-    const parallel=Math.abs(hSlope-lSlope)<atr*0.03;
-    if (hFall && lFall && parallel) {
-      const nearLower=Math.abs(price-rL[2].price)<atr*0.5;
-      const nearUpper=Math.abs(price-rH[2].price)<atr*0.5;
-      if (nearUpper) {
-        results.push({ pattern:'Falling Channel', direction:'SELL',
-          entry:price, sl:rH[2].price+atr*(selectedTF==='D1'?1.5:0.5), tp:rL[2].price,
-          confidence:Math.min(82,60+(trendDown?8:0)+(ichi?.belowCloud?6:0)+(rsi>50?4:0)),
-          key_sr:{lower:rL[2].price, upper:rH[2].price},
-          evidence:{parallel,nearUpper,rsi} });
-      } else if (nearLower) {
-        results.push({ pattern:'Falling Channel', direction:'BUY',
-          entry:price, sl:rL[2].price-atr*(selectedTF==='D1'?1.5:0.5), tp:rH[2].price,
-          confidence:Math.min(78,55+(rsi<35?10:0)+(macdBull?6:0)),
-          key_sr:{lower:rL[2].price, upper:rH[2].price},
-          evidence:{parallel,nearLower,rsi} });
-      }
-    }
-  }
+    const mono = a => rising ? (a[0].price<a[1].price && a[1].price<a[2].price) : (a[0].price>a[1].price && a[1].price>a[2].price);
+    if (!mono(rH) || !mono(rL)) return null;
+    const lineAt = (p0,p2,i) => p0.price + (p2.price-p0.price)*(i-p0.idx)/((p2.idx-p0.idx)||1);
+    if (Math.abs(lineAt(rH[0],rH[2],rH[1].idx)-rH[1].price) > atr*0.6) return null;
+    if (Math.abs(lineAt(rL[0],rL[2],rL[1].idx)-rL[1].price) > atr*0.6) return null;
+    const hSlope=(rH[2].price-rH[0].price)/((rH[2].idx-rH[0].idx)||1);
+    const lSlope=(rL[2].price-rL[0].price)/((rL[2].idx-rL[0].idx)||1);
+    if (Math.abs(hSlope-lSlope) > Math.max(Math.abs(hSlope),Math.abs(lSlope))*0.35) return null;   // parallele
+    if (n-1-Math.max(rH[2].idx, rL[2].idx) > 20) return null;   // canale ancora attuale
+    const up = lineAt(rH[0],rH[2],n-1), lo = lineAt(rL[0],rL[2],n-1), w = up-lo;
+    if (!(w > atr*1.5)) return null;
+    if (price < lo || price > up) return null;                 // canale rotto: nessun segnale
+    const pos = (price-lo)/w;
+    if (rising && pos <= 0.25) return { dir:'BUY',  sl: lo-atr*(selectedTF==='D1'?1.0:0.5), tp: up, up, lo, pos };
+    if (!rising && pos >= 0.75) return { dir:'SELL', sl: up+atr*(selectedTF==='D1'?1.0:0.5), tp: lo, up, lo, pos };
+    return null;
+  };
+  { const c = _channel(true);
+    if (c) results.push({ pattern:'Rising Channel', direction:'BUY', entry:price, sl:c.sl, tp:c.tp,
+      confidence:Math.min(82,60+(trendUp?8:0)+(ichi?.aboveCloud?6:0)+(rsi<55?4:0)),
+      key_sr:{lower:c.lo, upper:c.up}, evidence:{pos:+c.pos.toFixed(2), rsi} }); }
+  { const c = _channel(false);
+    if (c) results.push({ pattern:'Falling Channel', direction:'SELL', entry:price, sl:c.sl, tp:c.tp,
+      confidence:Math.min(82,60+(trendDown?8:0)+(ichi?.belowCloud?6:0)+(rsi>50?4:0)),
+      key_sr:{lower:c.lo, upper:c.up}, evidence:{pos:+c.pos.toFixed(2), rsi} }); }
 
   // ── 12-13. BULL / BEAR FLAG ─────────────────────────────────
   // Regole (04-12-2026): la bandiera deve essere una pausa, non un'asta contraria.
