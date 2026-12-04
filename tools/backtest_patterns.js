@@ -12,7 +12,11 @@ const SYMBOLS = {   // pair del motore → simbolo Yahoo
   US500:'^GSPC', NAS100:'^NDX', US30:'^DJI', GER40:'^GDAXI', UK100:'^FTSE', JPN225:'^N225',
   BTCUSD:'BTC-USD', ETHUSD:'ETH-USD',
 };
-const WINDOW = 200, HORIZON = 30, MAX_SL_ATR = 5.0;
+const WINDOW = 200;
+// 2026-12-04: più timeframe. H1 da candele orarie (Yahoo: max 730 giorni), H4 = H1 raggruppate a 4 ore UTC.
+const TF_CFG = { D1: { interval: '1d', range: '5y', horizon: 30, maxSl: 5.0 },
+                 H4: { interval: '1h', range: '730d', horizon: 60, maxSl: 4.0, group: 4 },
+                 H1: { interval: '1h', range: '730d', horizon: 72, maxSl: 3.0 } };
 
 function loadEngine() {
   const html = fs.readFileSync(path.join(__dirname, '..', 'signals.html'), 'utf8');
@@ -30,16 +34,26 @@ function loadEngine() {
   return ctx.__E;
 }
 
-async function fetchDaily(sym, years) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=${years}y`;
+async function fetchCandles(sym, cfg) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=${cfg.interval}&range=${cfg.range}`;
   const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
   const j = await r.json();
   const res = j.chart.result[0], q = res.indicators.quote[0];
   return res.timestamp.map((t, i) => ({ t, open: q.open[i], high: q.high[i], low: q.low[i], close: q.close[i], volume: q.volume[i] || 0 }))
     .filter(c => [c.open, c.high, c.low, c.close].every(v => v != null && isFinite(v)));
 }
+function group(c, h) {   // candele orarie → h ore (bucket UTC)
+  const out = [];
+  for (const x of c) {
+    const k = Math.floor(x.t / (h * 3600));
+    const last = out[out.length - 1];
+    if (last && last.k === k) { last.high = Math.max(last.high, x.high); last.low = Math.min(last.low, x.low); last.close = x.close; last.volume += x.volume; }
+    else out.push({ k, t: x.t, open: x.open, high: x.high, low: x.low, close: x.close, volume: x.volume });
+  }
+  return out;
+}
 
-function outcome(c, i, s) {   // prima toccata SL/TP dalla candela successiva; stesso bar = SL
+function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela successiva; stesso bar = SL
   const buy = s.direction === 'BUY', risk = Math.abs(s.entry - s.sl);
   for (let k = i + 1; k < Math.min(c.length, i + 1 + HORIZON); k++) {
     const hitSL = buy ? c[k].low <= s.sl : c[k].high >= s.sl;
@@ -53,12 +67,13 @@ function outcome(c, i, s) {   // prima toccata SL/TP dalla candela successiva; s
 }
 
 (async () => {
-  const years = +(process.argv[2] || 5);
-  const E = loadEngine(); E.setTF('D1');
+  const TF = (process.argv[2] || 'D1').toUpperCase(), cfg = TF_CFG[TF], HORIZON = cfg.horizon, MAX_SL_ATR = cfg.maxSl;
+  const years = TF === 'D1' ? 5 : 2;
+  const E = loadEngine(); E.setTF(TF);
   const trades = [], errors = [];
   for (const [pair, sym] of Object.entries(SYMBOLS)) {
     let c;
-    try { c = await fetchDaily(sym, years); } catch (e) { errors.push(pair + ': ' + e.message); continue; }
+    try { c = await fetchCandles(sym, cfg); if (cfg.group) c = group(c, cfg.group); } catch (e) { errors.push(pair + ': ' + e.message); continue; }
     const openUntil = {};   // pattern → indice di chiusura (niente trade sovrapposti sullo stesso pattern)
     for (let i = WINDOW; i < c.length - 1; i++) {
       const win = c.slice(i - WINDOW + 1, i + 1);
@@ -66,14 +81,15 @@ function outcome(c, i, s) {   // prima toccata SL/TP dalla candela successiva; s
       const price = win[win.length - 1].close;
       const ew = E.sigEwRun(win);
       const found = [];
-      try { E.detectPattern(win, atr, price, { ew, collect: (r, why) => found.push({ r: Object.assign({}, r), why }) }); } catch (e) { continue; }
-      for (const { r, why } of found) {
+      try { E.detectPattern(win, atr, price, { ew, collect: (r, why, chk) => found.push({ r: Object.assign({}, r), why, chk }) }); } catch (e) { continue; }
+      for (const { r, why, chk } of found) {
         if (openUntil[r.pattern] != null && i < openUntil[r.pattern]) continue;
         if (!(Math.abs(r.sl - r.entry) > 0) || Math.abs(r.sl - r.entry) > atr * MAX_SL_ATR) continue;
-        const o = outcome(c, i, r); if (!o) continue;
+        const o = outcome(c, i, r, HORIZON); if (!o) continue;
         openUntil[r.pattern] = i + o.bars;
         trades.push({ pair, date: new Date(c[i].t * 1000).toISOString().slice(0, 10), pattern: r.pattern,
-                      dir: r.direction, gate: why ? 'rejected' : 'passed', why: why || '', ...o });
+                      dir: r.direction, gate: why ? 'rejected' : 'passed', why: why || '',
+                      chk: Object.fromEntries(Object.entries(chk || {}).map(([k, v]) => [k, !!v])), ...o });
       }
     }
     console.log(pair, c.length, 'bars, trades so far', trades.length);
@@ -83,18 +99,33 @@ function outcome(c, i, s) {   // prima toccata SL/TP dalla candela successiva; s
     let peak = 0, eq = 0, dd = 0; for (const t of list) { eq += t.r; peak = Math.max(peak, eq); dd = Math.max(dd, peak - eq); }
     return { trades: n, winRate: n ? +(w / n * 100).toFixed(1) : 0, avgR: n ? +(sum / n).toFixed(3) : 0, totalR: +sum.toFixed(1), maxDD_R: +dd.toFixed(1) };
   };
+  // insiemi di regole valutati (rr sempre: il sito scarta comunque R:R < MIN_RR)
+  const RULESETS = { rr: ['rr'], trend: ['rr', 'trend'], trend_ew: ['rr', 'trend', 'ew'],
+                     no_mid: ['rr', 'trend', 'ew', 'level'], full: ['rr', 'trend', 'ew', 'mid', 'level'] };
+  const pass = (t, rules) => rules.every(k => !(t.chk && t.chk[k]));
+  const sorted = trades.slice().sort((a, b) => a.date < b.date ? -1 : 1);
+  const mid = sorted.length ? sorted[Math.floor(sorted.length / 2)].date : '';
   const by = {}; for (const t of trades) (by[t.pattern] = by[t.pattern] || []).push(t);
+  const sets = {};
+  for (const [p, l] of Object.entries(by)) {
+    sets[p] = {};
+    for (const [name, rules] of Object.entries(RULESETS)) {
+      const f = l.filter(t => pass(t, rules));
+      sets[p][name] = { ...stat(f), h1: stat(f.filter(t => t.date < mid)).avgR, h2: stat(f.filter(t => t.date >= mid)).avgR };
+    }
+  }
   const rows = Object.entries(by).map(([p, l]) => ({ pattern: p, all: stat(l), passed: stat(l.filter(t => t.gate === 'passed')) }))
     .sort((a, b) => b.passed.avgR - a.passed.avgR);
-  const out = { generated: new Date().toISOString(), years, timeframe: 'D1', horizonBars: HORIZON,
+  const out = { generated: new Date().toISOString(), years, timeframe: TF, horizonBars: HORIZON, split: mid, sets,
                 markets: Object.keys(SYMBOLS), errors, total: stat(trades), totalPassed: stat(trades.filter(t => t.gate === 'passed')), rows };
   fs.mkdirSync('backtest', { recursive: true });
-  fs.writeFileSync('backtest/report.json', JSON.stringify(out, null, 1));
-  fs.writeFileSync('backtest/trades.json', JSON.stringify(trades));
-  let md = `# Signal Engine backtest — D1, ${years}y, ${Object.keys(SYMBOLS).length} markets\n\nGenerated ${out.generated}. Exit: SL / TP / ${HORIZON} bars. R = profit in units of initial risk.\n\n`;
+  fs.writeFileSync(`backtest/report-${TF}.json`, JSON.stringify(out, null, 1));
+  fs.writeFileSync(`backtest/trades-${TF}.json`, JSON.stringify(trades));
+  let md = `# Signal Engine backtest — ${TF}, ${years}y, ${Object.keys(SYMBOLS).length} markets\n\nGenerated ${out.generated}. Exit: SL / TP / ${HORIZON} bars. R = profit in units of initial risk.\n\n`;
   md += `| Pattern | Trades (all) | Win% | Avg R | Trades (after gate) | Win% | Avg R | Total R | Max DD R |\n|---|---|---|---|---|---|---|---|---|\n`;
   for (const r of rows) md += `| ${r.pattern} | ${r.all.trades} | ${r.all.winRate} | ${r.all.avgR} | ${r.passed.trades} | ${r.passed.winRate} | ${r.passed.avgR} | ${r.passed.totalR} | ${r.passed.maxDD_R} |\n`;
   md += `\n**All:** ${JSON.stringify(out.total)}\n\n**After gate:** ${JSON.stringify(out.totalPassed)}\n` + (errors.length ? `\nErrors: ${errors.join('; ')}\n` : '');
-  fs.writeFileSync('backtest/report.md', md);
+  fs.writeFileSync(`backtest/report-${TF}.md`, md);
+  console.log('SETS_JSON ' + JSON.stringify({ tf: TF, split: mid, sets }));
   console.log(md);
 })();

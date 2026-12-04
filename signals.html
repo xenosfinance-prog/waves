@@ -1750,18 +1750,18 @@ let sigRejected = [];
 const SIG_DISABLED = { 'Fib 61.8% Bounce': 'backtest 5y: -0.56R per trade, 19.6% win',
   // 2026-12-04: anche con le linee proiettate i canali non hanno vantaggio (Rising -0,28R su 63 trade)
   'Rising Channel': 'backtest 5y: -0.28R per trade', 'Falling Channel': 'backtest 5y: no edge (-0.01R)' };
-function sigGate(r, ctx) {
+// 2026-12-04: i controlli separati (il backtest li misura uno per uno); null = superato
+function sigGateChecks(r, ctx) {
   const { price, atr, ema20, ema50, highs, lows, ew } = ctx;
-  const buy = r.direction === 'BUY';
-  if (SIG_DISABLED[r.pattern]) return 'pattern disattivato (' + SIG_DISABLED[r.pattern] + ')';
+  const buy = r.direction === 'BUY', out = { trend: null, ew: null, mid: null, level: null, rr: null };
   if (ema20 && ema50) {
     const up = ema20 > ema50 && price > ema20, dn = ema20 < ema50 && price < ema20;
-    if (buy && dn)  return 'contro il trend (EMA20 < EMA50, prezzo sotto EMA20)';
-    if (!buy && up) return 'contro il trend (EMA20 > EMA50, prezzo sopra EMA20)';
+    if (buy && dn)  out.trend = 'contro il trend (EMA20 < EMA50, prezzo sotto EMA20)';
+    if (!buy && up) out.trend = 'contro il trend (EMA20 > EMA50, prezzo sopra EMA20)';
   }
   if (ew && ew.bias && ew.bias !== 'neutral') {
-    if (buy && ew.bias === 'bearish')  return 'contro il conteggio Elliott (onda ' + ew.wave + ' ribassista)';
-    if (!buy && ew.bias === 'bullish') return 'contro il conteggio Elliott (onda ' + ew.wave + ' rialzista)';
+    if (buy && ew.bias === 'bearish')  out.ew = 'contro il conteggio Elliott (onda ' + ew.wave + ' ribassista)';
+    if (!buy && ew.bias === 'bullish') out.ew = 'contro il conteggio Elliott (onda ' + ew.wave + ' rialzista)';
   }
   const n = highs.length, look = Math.min(20, n - 1);
   if (look >= 10) {
@@ -1772,14 +1772,20 @@ function sigGate(r, ctx) {
       const breakout = buy ? price > hi : price < lo;
       const atEdge = buy ? pos <= 0.35 : pos >= 0.65;
       if (!breakout && !atEdge)
-        return 'ingresso a metà struttura (' + Math.round(pos * 100) + '% del range 20 candele, nessuna rottura)';
+        out.mid = 'ingresso a metà struttura (' + Math.round(pos * 100) + '% del range 20 candele, nessuna rottura)';
     }
   }
   const ks = r.key_sr || {};
-  if (!buy && ks.resistance != null && price > ks.resistance + atr * 0.1) return 'prezzo già sopra la resistenza citata';
-  if (buy && ks.support != null && price < ks.support - atr * 0.1)      return 'prezzo già sotto il supporto citato';
+  if (!buy && ks.resistance != null && price > ks.resistance + atr * 0.1) out.level = 'prezzo già sopra la resistenza citata';
+  if (buy && ks.support != null && price < ks.support - atr * 0.1)      out.level = 'prezzo già sotto il supporto citato';
   const sd = Math.abs(r.sl - r.entry), td = Math.abs(r.tp - r.entry);
-  if (!(sd > 0) || td / sd < MIN_RR) return 'R:R 1:' + (sd > 0 ? (td / sd).toFixed(1) : '0') + ' sotto 1:' + MIN_RR;
+  if (!(sd > 0) || td / sd < MIN_RR) out.rr = 'R:R 1:' + (sd > 0 ? (td / sd).toFixed(1) : '0') + ' sotto 1:' + MIN_RR;
+  return out;
+}
+function sigGate(r, ctx) {
+  if (SIG_DISABLED[r.pattern]) return 'pattern disattivato (' + SIG_DISABLED[r.pattern] + ')';
+  const c = sigGateChecks(r, ctx);
+  for (const k of ['trend', 'ew', 'mid', 'level', 'rr']) if (c[k]) return c[k];
   return null;
 }
 
@@ -2370,7 +2376,7 @@ function detectPattern(candles, atr, currentPrice, ctxExtra) {
   const tradable = [], gateOut = [];
   for (const r of validated) {
     const why = sigGate(r, gateCtx);
-    if (ctxExtra && ctxExtra.collect) ctxExtra.collect(r, why);   // usato solo dal backtest
+    if (ctxExtra && ctxExtra.collect) ctxExtra.collect(r, why, sigGateChecks(r, gateCtx));   // usato solo dal backtest
     if (why) gateOut.push({ pattern: r.pattern, direction: r.direction, why });
     else tradable.push(r);
   }
