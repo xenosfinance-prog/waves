@@ -53,6 +53,30 @@ function group(c, h) {   // candele orarie → h ore (bucket UTC)
   return out;
 }
 
+// 2026-12-04: alcuni pattern (es. Fib 61.8% Bounce) danno un ingresso DIVERSO dal prezzo attuale.
+// Prima il backtest lo considerava eseguito subito a quel prezzo anche se il mercato non ci tornava mai
+// (risultati gonfiati). Ora: se l'ingresso è lontano dalla chiusura è un ordine LIMIT, eseguito solo se
+// una candela successiva lo tocca entro FILL_BARS; annullato se prima tocca il target; candela di
+// esecuzione che tocca anche lo stop = stop.
+const FILL_BARS = { D1: 3, H4: 6, H1: 12 };
+function outcomeFill(c, i, s, HORIZON, fillBars) {
+  const risk = Math.abs(s.entry - s.sl);
+  if (!(risk > 0)) return null;
+  if (Math.abs(c[i].close - s.entry) <= 0.05 * risk) return outcome(c, i, s, HORIZON);
+  const buy = s.direction === 'BUY';
+  for (let k = i + 1; k <= Math.min(c.length - 1, i + fillBars); k++) {
+    const tpFirst = buy ? c[k].high >= s.tp : c[k].low <= s.tp;
+    const touched = c[k].low <= s.entry && c[k].high >= s.entry;
+    if (touched) {
+      const slSame = buy ? c[k].low <= s.sl : c[k].high >= s.sl;
+      if (slSame) return { r: -1, bars: k - i, exit: 'SL', fill: 'limit' };
+      const o = outcome(c, k, s, HORIZON);
+      return o ? { ...o, bars: o.bars + (k - i), fill: 'limit' } : null;
+    }
+    if (tpFirst) return null;   // target raggiunto prima dell'ingresso: ordine annullato
+  }
+  return null;                  // mai eseguito
+}
 function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela successiva; stesso bar = SL
   const buy = s.direction === 'BUY', risk = Math.abs(s.entry - s.sl);
   for (let k = i + 1; k < Math.min(c.length, i + 1 + HORIZON); k++) {
@@ -86,7 +110,7 @@ function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela succ
       for (const { r, why, chk } of found) {
         if (openUntil[r.pattern] != null && i < openUntil[r.pattern]) continue;
         if (!(Math.abs(r.sl - r.entry) > 0) || Math.abs(r.sl - r.entry) > atr * MAX_SL_ATR) continue;
-        const o = outcome(c, i, r, HORIZON); if (!o) continue;
+        const o = outcomeFill(c, i, r, HORIZON, FILL_BARS[TF]); if (!o) continue;
         openUntil[r.pattern] = i + o.bars;
         trades.push({ pair, date: new Date(c[i].t * 1000).toISOString().slice(0, 10), pattern: r.pattern,
                       dir: r.direction, entry: r.entry, sl: r.sl, tp: r.tp, gate: why ? 'rejected' : 'passed', why: why || '',
