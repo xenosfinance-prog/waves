@@ -1596,8 +1596,18 @@ async function renderTopMovers(prices) {
   const gainers = list.slice(0, MV_N).filter(x => x.p.change_pct > 0);
   const losers = list.slice(-MV_N).reverse().filter(x => x.p.change_pct < 0);
   const picked = gainers.concat(losers);
-  const techs = await Promise.all(picked.map(x =>
-    mvCandles(x.s.yf).then(c => mvTech(c.rows, x.p.price, c.ts)).catch(() => null)));
+  // 2026-12-04: 10 richieste in parallelo superavano il limite del Worker ("Rate limit exceeded"):
+  // metà dei titoli restava con "—". Ora 2 alla volta, con un nuovo tentativo dopo una pausa.
+  const techFor = async x => {
+    for (let a = 0; a < 2; a++) {
+      try { const c = await mvCandles(x.s.yf); return mvTech(c.rows, x.p.price, c.ts); }
+      catch (e) { if (a === 0) await new Promise(r => setTimeout(r, 2500)); }
+    }
+    return null;
+  };
+  const techs = [];
+  for (let i = 0; i < picked.length; i += 2)
+    techs.push(...await Promise.all(picked.slice(i, i + 2).map(techFor)));
   const tmap = {};
   picked.forEach((x, i) => { tmap[x.s.yf] = techs[i]; });
   const empty = '<div style="font-family:var(--mono);font-size:10px;color:var(--muted);text-align:center;padding:20px;">—</div>';
