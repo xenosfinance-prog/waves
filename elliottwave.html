@@ -192,9 +192,9 @@ canvas { display: block; }
 .degree-time { font-size: 10px; color: var(--muted); }
 
 /* ── EW ENGINE RULE CHECKLIST (Live Analysis) ── */
-.ews-checks{margin-top:14px;border-top:1px solid var(--border);padding-top:12px;}
+.ews-checks{margin-top:0;}
 .ews-checks-title{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;}
-.ews-check{display:grid;grid-template-columns:18px 1fr;gap:8px;padding:6px 0;border-bottom:1px dashed rgba(46,69,112,.5);font-size:13px;line-height:1.5;}
+.ews-check{display:grid;grid-template-columns:18px 1fr;gap:8px;padding:5px 0;border-bottom:1px dashed rgba(46,69,112,.5);font-size:12px;line-height:1.5;}
 .ews-check:last-child{border-bottom:none;}
 .ews-check-ic{font-weight:700;text-align:center;}
 .ews-check-ic.ok{color:var(--green2);} .ews-check-ic.ko{color:var(--red2);} .ews-check-ic.info{color:var(--muted);}
@@ -421,11 +421,16 @@ canvas { display: block; }
 .ews-tf-btn.active { color: var(--gold2); border-bottom-color: var(--gold2); }
 .ews-body {
   display: grid;
-  grid-template-columns: 1fr 280px;
+  grid-template-columns: 1fr;
   gap: 0;
   flex: 1;
 }
-.ews-center { padding: 0; border-right: 1px solid var(--border); }
+.ews-center { padding: 0; }
+.ews-kl-inline { display: flex; border-top: 1px solid var(--border); }
+.ews-kl-inline .ews-kl-title { border-bottom: none; border-right: 1px solid var(--border); padding: 12px 16px; display: flex; align-items: center; }
+.ews-kl-inline .ews-kl-row { flex: 1; border-bottom: none; border-right: 1px solid var(--border); gap: 12px; }
+.ews-kl-inline .ews-kl-row:last-child { border-right: none; }
+@media (max-width: 900px) { .ews-kl-inline { flex-direction: column; } .ews-kl-inline .ews-kl-row { border-right: none; border-top: 1px solid var(--border); } }
 .ews-right { padding: 0; }
 .ews-summary-bar {
   padding: 10px 16px;
@@ -497,7 +502,15 @@ canvas { display: block; }
 }
 .ews-full-analysis {
   padding: 16px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
 }
+.ews-full-analysis:has(#ews-checks[style*="none"]) { grid-template-columns: 1fr; }
+.ews-fa-text details { margin-top: 10px; }
+.ews-fa-text summary, .ews-checks summary { cursor: pointer; color: var(--muted); font-family: var(--mono); font-size: 10px; letter-spacing: 1px; }
 .ews-fa-title {
   font-family: var(--mono);
   font-size: 8px;
@@ -540,6 +553,7 @@ canvas { display: block; }
   .ews-sidebar-label { display: none; }
   .ews-body { grid-template-columns: 1fr; }
   .ews-right { border-top: 1px solid var(--border); }
+  .ews-full-analysis { grid-template-columns: 1fr; }
 }
 
 /* FIX 2026-10-28: mobile — nav, wave tabs and fixed-width canvases were wider than the screen */
@@ -1255,11 +1269,7 @@ canvas { display: block; }
             <div class="ews-analysis-wrap" id="ews-analysis-wrap">
               <!-- Analysis engine injected here -->
             </div>
-          </div>
-
-          <!-- Right panel: key levels + full analysis -->
-          <div class="ews-right">
-            <div class="ews-key-levels">
+            <div class="ews-key-levels ews-kl-inline">
               <div class="ews-kl-title">Key Levels</div>
               <div class="ews-kl-row">
                 <span class="ews-kl-name ews-kl-target">⬤ Target</span>
@@ -1270,15 +1280,20 @@ canvas { display: block; }
                 <span class="ews-kl-val" id="ews-kl-inval">—</span>
               </div>
             </div>
+            <!-- 2026-12-04: analisi sotto il grafico, a tutta larghezza (prima: colonna stretta a destra,
+                 testo lunghissimo e spazio vuoto sotto il grafico) -->
             <div class="ews-full-analysis">
-              <div class="ews-fa-title">Full Analysis</div>
-              <div class="ews-fa-text" id="ews-full-analysis">
-                Run the AI analysis engine to generate a full Elliott Wave read for this asset and timeframe.
+              <div class="ews-fa-col">
+                <div class="ews-fa-title">Full Analysis</div>
+                <div class="ews-fa-text" id="ews-full-analysis">
+                  Run the AI analysis engine to generate a full Elliott Wave read for this asset and timeframe.
+                </div>
               </div>
               <!-- 2026-11-29: controlli del glossario EW sul conteggio del motore -->
               <div class="ews-checks" id="ews-checks" style="display:none"></div>
             </div>
           </div>
+
         </div>
 
         <!-- Generate button -->
@@ -4895,12 +4910,15 @@ function ewsRenderChecks(checks) {
   if (!box) return;
   if (!checks || !checks.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
   var esc = function(t) { return String(t || '').replace(/[&<>]/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); };
-  box.innerHTML = '<div class="ews-checks-title">Elliott Wave rule check</div>' + checks.map(function(c) {
+  var nOk = checks.filter(function(c) { return c.ok === true; }).length,
+      nKo = checks.filter(function(c) { return c.ok === false; }).length;
+  box.innerHTML = '<div class="ews-checks-title">Elliott Wave rule check</div>' +
+    '<details><summary>' + nOk + ' passed' + (nKo ? ' · ' + nKo + ' not met' : '') + ' · show details</summary>' + checks.map(function(c) {
     var cls = c.ok === true ? 'ok' : c.ok === false ? 'ko' : 'info';
     var ic = c.ok === true ? '✓' : c.ok === false ? '✗' : '•';
     return '<div class="ews-check"><span class="ews-check-ic ' + cls + '">' + ic + '</span><div>' +
       '<span class="ews-check-lb">' + esc(c.label) + '</span><span class="ews-check-tx">' + esc(c.text) + '</span></div></div>';
-  }).join('');
+  }).join('') + '</details>';
   box.style.display = 'block';
 }
 
@@ -4987,7 +5005,7 @@ async function ewsRunAnalysis() {
           if (ana) {
             json.analysis = ana;
             document.getElementById('ews-full-analysis').innerHTML = ewsFormatAnalysisText(ana) +
-              (deskNote ? '<p style="margin-top:10px;color:var(--muted);">📝 ' + ewsFormatAnalysisText(deskNote).replace(/^<p>|<\/p>$/g, '') + '</p>' : '');
+              (deskNote ? '<details><summary>📝 Desk note — trade plan</summary>' + ewsFormatAnalysisText(deskNote) + '</details>' : '');
           }
         }
       } catch (aiErr) { /* il commento è facoltativo: restano i dati del motore */ }
@@ -5024,6 +5042,7 @@ function ewsShowEngineImage(b64, alt) {
     box.style.cssText = 'background:#0f1724;border:1px solid #18243a;';
     wrap.insertBefore(box, wrap.firstChild);
   }
+  wrap.style.minHeight = '0';   // 2026-12-04: il grafico del motore ha la sua altezza
   box.innerHTML = '<img src="data:image/png;base64,' + b64 + '" alt="' + String(alt).replace(/"/g, '') +
     ' Elliott Wave chart" style="display:block;width:100%;height:auto;">' +
     '<div style="padding:6px 10px;font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;">' +
@@ -5036,7 +5055,7 @@ function ewsHideEngineImage() {
   var wrap = document.getElementById('ews-analysis-wrap');
   var box = document.getElementById('ews-engine-img-box');
   if (box) box.remove();
-  if (wrap) Array.prototype.forEach.call(wrap.children, function(c) { c.style.display = ''; });
+  if (wrap) { wrap.style.minHeight = ''; Array.prototype.forEach.call(wrap.children, function(c) { c.style.display = ''; }); }
   if (_ewsChart && typeof _ewsChart.timeScale === 'function') {
     try {
       var nB = _ewsEngine && _ewsEngine.candles ? _ewsEngine.candles.length : 0;
@@ -5076,13 +5095,30 @@ async function ewsSendToTelegram() {
     '🎯 Target: ' + (j.target || '—') + '\n' +
     '⛔ Invalidation: ' + (j.invalidation || '—') + '\n\n' +
     (j.analysis || '') +
-    '\n\nFull chart on @xenoswavefinance';
+    '\n\nInteractive chart: xenosfinance.com/elliottwave';
+
+  // 2026-12-04: grafico del motore + testo in UN solo messaggio (prima usciva solo il testo).
+  // La didascalia di una foto Telegram ha un limite di 1024 caratteri: se il testo è più lungo
+  // l'analisi viene accorciata a frasi intere, i dati del conteggio restano tutti.
+  var png = r.engine && r.engine.png;
+  var caption = text;
+  if (png && caption.length > 1024) {
+    var head = text.slice(0, text.length - (j.analysis || '').length - '\n\nInteractive chart: xenosfinance.com/elliottwave'.length);
+    var tail = '\n\nInteractive chart: xenosfinance.com/elliottwave';
+    var room = 1024 - head.length - tail.length - 1, ana = '';
+    (String(j.analysis || '').match(/[^.!?]+[.!?]+/g) || []).some(function(sn) {
+      if ((ana + sn).length > room) return true; ana += sn; return false;
+    });
+    caption = (head + ana.trim()).trim() + tail;
+    if (caption.length > 1024) caption = caption.slice(0, 1020) + '…';
+  }
 
   try {
     var WORKER = 'https://xenos-ai-proxy.xenosfinance.workers.dev';
     var res = await fetch(WORKER, {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ type:'telegram', text: text.slice(0,4000) })
+      body: JSON.stringify(png ? { type:'telegram_photo', image_base64: png, image_mime: 'image/png', caption: caption }
+                               : { type:'telegram', text: text.slice(0,4000) })
     });
     var raw = await res.text();
     var d = null;
@@ -5092,6 +5128,7 @@ async function ewsSendToTelegram() {
     // wrapper del Worker con dentro un errore Telegram) → "Sent" senza messaggio.
     // Ora serve la conferma di Telegram: ok === true e un message_id.
     var tg = d && d.result && typeof d.result === 'object' && 'ok' in d.result ? d.result : d;
+    if (tg && tg.ok === undefined && tg.data) tg = tg.data;   // risposta di telegram_photo
     var msgId = tg && tg.result && tg.result.message_id;
     if (res.ok && tg && tg.ok === true && msgId) {
       btn.textContent = '✓ Sent';
