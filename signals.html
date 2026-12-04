@@ -1745,9 +1745,13 @@ function calcADX(candles, period=14) {
 //  5. R:R sotto 1:2
 // ══════════════════════════════════════════════════════════════
 let sigRejected = [];
+// 2026-12-04: pattern spenti dopo il backtest su dati reali (D1, 5 anni, 30 mercati, codice del motore).
+// Fib 61.8% Bounce: 5.137 trade, 19,6% vincenti, media -0,56R → il peggiore (AUDJPY BUY H4 del 04/12).
+const SIG_DISABLED = { 'Fib 61.8% Bounce': 'backtest 5y: -0.56R per trade, 19.6% win' };
 function sigGate(r, ctx) {
   const { price, atr, ema20, ema50, highs, lows, ew } = ctx;
   const buy = r.direction === 'BUY';
+  if (SIG_DISABLED[r.pattern]) return 'pattern disattivato (' + SIG_DISABLED[r.pattern] + ')';
   if (ema20 && ema50) {
     const up = ema20 > ema50 && price > ema20, dn = ema20 < ema50 && price < ema20;
     if (buy && dn)  return 'contro il trend (EMA20 < EMA50, prezzo sotto EMA20)';
