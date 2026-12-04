@@ -1,13 +1,10 @@
-# XenosFinance — backtest of every Signal Engine pattern (signals.html) on real Yahoo daily data.
-# 2026-12-04. Manual run (or push to branch backtest-run). Output: artifact "pattern-backtest" (report.md/json, trades.json).
+# XenosFinance — backtest of every Signal Engine pattern (signals.html) on real Yahoo data.
+# 2026-12-04: D1 (5y), H4 and H1 (2y) in parallel. Manual run or push to branch backtest-run.
+# Output: artifact per timeframe + SETS_JSON line in the log (rule sets per pattern, two halves).
 name: Pattern backtest
 
 on:
-  workflow_dispatch:
-    inputs:
-      years:
-        description: "Years of daily history"
-        default: "5"
+  workflow_dispatch: {}
   push:
     branches: [backtest-run]
 
@@ -17,14 +14,18 @@ permissions:
 jobs:
   backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        tf: [D1, H4, H1]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - run: node tools/backtest_patterns.js "${{ github.event.inputs.years || '5' }}"
+      - run: node tools/backtest_patterns.js ${{ matrix.tf }}
       - uses: actions/upload-artifact@v4
         with:
-          name: pattern-backtest
+          name: pattern-backtest-${{ matrix.tf }}
           path: backtest/
