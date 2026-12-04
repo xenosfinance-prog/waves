@@ -70,10 +70,11 @@ function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela succ
   const TF = (process.argv[2] || 'D1').toUpperCase(), cfg = TF_CFG[TF], HORIZON = cfg.horizon, MAX_SL_ATR = cfg.maxSl;
   const years = TF === 'D1' ? 5 : 2;
   const E = loadEngine(); E.setTF(TF);
-  const trades = [], errors = [];
+  const trades = [], errors = [], CANDLES = {};
   for (const [pair, sym] of Object.entries(SYMBOLS)) {
     let c;
     try { c = await fetchCandles(sym, cfg); if (cfg.group) c = group(c, cfg.group); } catch (e) { errors.push(pair + ': ' + e.message); continue; }
+    CANDLES[pair] = c;
     const openUntil = {};   // pattern → indice di chiusura (niente trade sovrapposti sullo stesso pattern)
     for (let i = WINDOW; i < c.length - 1; i++) {
       const win = c.slice(i - WINDOW + 1, i + 1);
@@ -88,7 +89,7 @@ function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela succ
         const o = outcome(c, i, r, HORIZON); if (!o) continue;
         openUntil[r.pattern] = i + o.bars;
         trades.push({ pair, date: new Date(c[i].t * 1000).toISOString().slice(0, 10), pattern: r.pattern,
-                      dir: r.direction, gate: why ? 'rejected' : 'passed', why: why || '',
+                      dir: r.direction, entry: r.entry, sl: r.sl, tp: r.tp, gate: why ? 'rejected' : 'passed', why: why || '',
                       chk: Object.fromEntries(Object.entries(chk || {}).map(([k, v]) => [k, !!v])), ...o });
       }
     }
@@ -106,12 +107,32 @@ function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela succ
   const sorted = trades.slice().sort((a, b) => a.date < b.date ? -1 : 1);
   const mid = sorted.length ? sorted[Math.floor(sorted.length / 2)].date : '';
   const by = {}; for (const t of trades) (by[t.pattern] = by[t.pattern] || []).push(t);
+  // Controllo anti-illusione: stesso mercato, stessa direzione, stesse distanze di stop e target,
+  // ma ingresso in una candela CASUALE. Se il pattern vale quanto il caso, il "vantaggio" è solo
+  // la tendenza del mercato o la geometria stop/target, non il pattern.
+  let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const control = (t) => {
+    const c = CANDLES[t.pair]; if (!c || c.length < WINDOW + HORIZON + 2) return null;
+    let acc = 0, k = 0;
+    for (let rep = 0; rep < 5; rep++) {
+      const j = WINDOW + Math.floor(rnd() * (c.length - WINDOW - HORIZON - 2));
+      const px = c[j].close, f = px / t.entry;
+      const o = outcome(c, j, { direction: t.dir, entry: px, sl: t.sl * f, tp: t.tp * f }, HORIZON);
+      if (o) { acc += o.r; k++; }
+    }
+    return k ? acc / k : null;
+  };
   const sets = {};
   for (const [p, l] of Object.entries(by)) {
     sets[p] = {};
     for (const [name, rules] of Object.entries(RULESETS)) {
       const f = l.filter(t => pass(t, rules));
-      sets[p][name] = { ...stat(f), h1: stat(f.filter(t => t.date < mid)).avgR, h2: stat(f.filter(t => t.date >= mid)).avgR };
+      const ctl = f.map(control).filter(v => v != null);
+      const byDir = d => stat(f.filter(t => t.dir === d)).avgR;
+      sets[p][name] = { ...stat(f), h1: stat(f.filter(t => t.date < mid)).avgR, h2: stat(f.filter(t => t.date >= mid)).avgR,
+                        buy: byDir('BUY'), sell: byDir('SELL'), nBuy: f.filter(t => t.dir === 'BUY').length,
+                        random: ctl.length ? +(ctl.reduce((a, b) => a + b, 0) / ctl.length).toFixed(3) : null,
+                        markets: new Set(f.map(t => t.pair)).size };
     }
   }
   const rows = Object.entries(by).map(([p, l]) => ({ pattern: p, all: stat(l), passed: stat(l.filter(t => t.gate === 'passed')) }))
