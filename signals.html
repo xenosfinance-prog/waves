@@ -2016,39 +2016,60 @@ function detectPattern(candles, atr, currentPrice) {
     }
   }
 
-  // ── 12. BULL FLAG ────────────────────────────────────────────
-  if (swingH.length >= 2 && swingL.length >= 2 && n >= 30) {
-    const rH=swingH.slice(-2), rL=swingL.slice(-2);
-    const poleMove=rH[1].price-rL[0].price;
-    const flagRange=rH[1].price-rL[1].price;
-    const isPole=poleMove > atr*3 && rH[1].idx>rL[0].idx;
-    const isFlag=flagRange < poleMove*0.5 && flagRange > atr*0.5;
-    const recentConsolidation=rH[1].idx > n-15;
-    if (isPole && isFlag && recentConsolidation && trendUp) {
+  // ── 12-13. BULL / BEAR FLAG ─────────────────────────────────
+  // Regole (04-12-2026): la bandiera deve essere una pausa, non un'asta contraria.
+  //  • ritracciamento dell'asta 15–50%, bandiera di 4–20 candele
+  //  • scartata se il ritracciamento è uno strappo (≥2 ATR in ≤3 candele) seguito da
+  //    minimi crescenti (bull) / massimi decrescenti (bear): è la forma della bandiera opposta
+  //  • segnale solo a rottura dei massimi (bull) / minimi (bear) delle ultime 3 candele della
+  //    bandiera: niente ingressi a metà range
+  const _slope = arr => { const m=arr.length; if (m<2) return 0; const mx=(m-1)/2, my=arr.reduce((a,b)=>a+b,0)/m;
+    let num=0, den=0; arr.forEach((y,i)=>{ num+=(i-mx)*(y-my); den+=(i-mx)*(i-mx); }); return den?num/den:0; };
+  const _flag = (bull) => {
+    if (!swingH.length || !swingL.length || n < 30) return null;
+    const ext  = bull ? swingH[swingH.length-1] : swingL[swingL.length-1];          // estremo dell'asta
+    const base = [...(bull ? swingL : swingH)].reverse().find(x => x.idx < ext.idx); // partenza dell'asta
+    if (!base) return null;
+    const poleMove = bull ? ext.price-base.price : base.price-ext.price;
+    if (!(poleMove > atr*3 && ext.idx > base.idx)) return null;
+    const flagBars = n-1-ext.idx;
+    if (flagBars < 4 || flagBars > 20) return null;
+    const segIdx = []; for (let i=ext.idx+1; i<=n-2; i++) segIdx.push(i);
+    const pivot = segIdx.reduce((b,i)=> bull ? (lows[i]<lows[b]?i:b) : (highs[i]>highs[b]?i:b), segIdx[0]);
+    const pivotPx = bull ? lows[pivot] : highs[pivot];
+    const counter = bull ? ext.price-pivotPx : pivotPx-ext.price;
+    const retrace = counter/poleMove;
+    if (retrace < 0.15 || retrace > 0.5 || counter < atr*0.5) return null;
+    const after = []; for (let i=pivot+1; i<=n-2; i++) after.push(i);
+    const sharp = counter >= atr*2 && (pivot-ext.idx) <= 3;
+    const drift = _slope(after.map(i => bull ? lows[i] : highs[i]));
+    const beyondExt = bull ? price > ext.price : price < ext.price;   // oltre l'estremo: forma opposta invalidata
+    if (!beyondExt && sharp && after.length >= 3 && (bull ? drift > 0 : drift < 0)) return null;   // forma opposta
+    const last3 = segIdx.slice(-3);                    // bordo recente della bandiera
+    const boxEdge = bull ? Math.max(...last3.map(i=>highs[i])) : Math.min(...last3.map(i=>lows[i]));
+    const broke = bull ? price > boxEdge : price < boxEdge;
+    if (!broke) return null;
+    return { poleMove, pivotPx, boxEdge, retrace, extPx: ext.price };
+  };
+
+  { const f = trendUp ? _flag(true) : null;
+    if (f) {
       const conf=Math.min(88,65+(vol.volumeContracting?8:0)+(macdBull?6:0)+(ichi?.aboveCloud?4:0)+(rsi>50&&rsi<70?4:0));
       results.push({ pattern:'Bull Flag', direction:'BUY',
-        entry:price, sl:rL[1].price-atr*(selectedTF==='D1'?1.5:0.4),
-        tp:price+poleMove*0.9,
-        confidence:conf, key_sr:{support:rL[1].price, resistance:rH[1].price},
-        evidence:{poleMove,flagRange,recentConsolidation,rsi} });
+        entry:price, sl:f.pivotPx-atr*(selectedTF==='D1'?1.5:0.4),
+        tp:price+f.poleMove*0.9,
+        confidence:conf, key_sr:{support:f.pivotPx, resistance:f.extPx},
+        evidence:{poleMove:f.poleMove, flagLow:f.pivotPx, breakout:f.boxEdge, retrace:+f.retrace.toFixed(2), rsi} });
     }
   }
-
-  // ── 13. BEAR FLAG ────────────────────────────────────────────
-  if (swingL.length >= 2 && swingH.length >= 2 && n >= 30) {
-    const rH=swingH.slice(-2), rL=swingL.slice(-2);
-    const poleMove=rH[0].price-rL[1].price;
-    const flagRange=rH[1].price-rL[1].price;
-    const isPole=poleMove > atr*3 && rL[1].idx>rH[0].idx;
-    const isFlag=flagRange < poleMove*0.5 && flagRange > atr*0.5;
-    const recentConsolidation=rL[1].idx > n-15;
-    if (isPole && isFlag && recentConsolidation && trendDown) {
+  { const f = trendDown ? _flag(false) : null;
+    if (f) {
       const conf=Math.min(88,65+(vol.volumeContracting?8:0)+(macdBear?6:0)+(ichi?.belowCloud?4:0)+(rsi>30&&rsi<55?4:0));
       results.push({ pattern:'Bear Flag', direction:'SELL',
-        entry:price, sl:rH[1].price+atr*(selectedTF==='D1'?1.5:0.4),
-        tp:price-poleMove*0.9,
-        confidence:conf, key_sr:{resistance:rH[1].price, support:rL[1].price},
-        evidence:{poleMove,flagRange,recentConsolidation,rsi} });
+        entry:price, sl:f.pivotPx+atr*(selectedTF==='D1'?1.5:0.4),
+        tp:price-f.poleMove*0.9,
+        confidence:conf, key_sr:{resistance:f.pivotPx, support:f.extPx},
+        evidence:{poleMove:f.poleMove, flagHigh:f.pivotPx, breakout:f.boxEdge, retrace:+f.retrace.toFixed(2), rsi} });
     }
   }
 
