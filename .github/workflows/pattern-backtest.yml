@@ -1,0 +1,30 @@
+# XenosFinance — backtest of every Signal Engine pattern (signals.html) on real Yahoo daily data.
+# 2026-12-04. Manual run (or push to branch backtest-run). Output: artifact "pattern-backtest" (report.md/json, trades.json).
+name: Pattern backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "Years of daily history"
+        default: "5"
+  push:
+    branches: [backtest-run]
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: node tools/backtest_patterns.js "${{ github.event.inputs.years || '5' }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pattern-backtest
+          path: backtest/
