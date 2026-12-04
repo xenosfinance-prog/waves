@@ -46,6 +46,12 @@ class E:  # noqa: N801
                     d = json.loads(r.read().decode("utf-8"))
                 if "error" in d:
                     raise ValueError(d["error"])
+                # 2026-12-04: MACD forex arrivava con 6 decimali (-0.000578) → max 5 decimali su pagina e testo AI
+                ind = d.get("indicators")
+                if isinstance(ind, dict):
+                    for _k in ("macd", "macd_signal", "macd_hist"):
+                        if isinstance(ind.get(_k), float):
+                            ind[_k] = round(ind[_k], 5)
                 return d
             except Exception as e:  # noqa: BLE001
                 last = e
@@ -158,6 +164,14 @@ def fmt(v, dec):
     if v is None:
         return "—"
     return f"{v:,.{dec}f}" if dec <= 2 and abs(v) >= 1000 else f"{v:.{dec}f}"
+
+
+def _ind_num(v):
+    """Valore indicatore: max 5 decimali, mai notazione scientifica (1e-05)."""
+    if not isinstance(v, (int, float)):
+        return "—" if v is None else str(v)
+    t = f"{round(float(v), 5):.5f}".rstrip("0").rstrip(".")
+    return "0" if t in ("-0", "") else t
 
 
 def zone_txt(z, dec):
@@ -598,7 +612,7 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     th2 = f"<tr><th>{L('Indicator', 'Indicatore')}</th><th>{L('Value', 'Valore')}</th></tr>"
     b.append('<div id="lv-mom"><table>' + th2 +
              f'<tr><td>RSI (14)</td><td>{ind["rsi"]}</td></tr>'
-             f'<tr><td>{L("MACD / signal", "MACD / segnale")}</td><td>{ind["macd"]} / {ind["macd_signal"]}</td></tr>'
+             f'<tr><td>{L("MACD / signal", "MACD / segnale")}</td><td>{_ind_num(ind["macd"])} / {_ind_num(ind["macd_signal"])}</td></tr>'
              + (f'<tr><td>{L("Volume vs 40-bar average", "Volume vs media 40 barre")}</td><td>×{ind["volume_ratio"]}</td></tr>'
                 if ind.get("volume_ratio") else "")
              + "</table></div>")
