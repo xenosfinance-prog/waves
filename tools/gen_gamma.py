@@ -327,7 +327,12 @@ def desk(m, name):
     else:
         en.append("Price is sitting on the zero gamma: a transition zone where the volatility regime can switch.")
         it.append("Il prezzo è sulla Zero Gamma: zona di transizione dove il regime di volatilità può cambiare.")
-    if m["call_wall"] and m["put_wall"]:
+    if m["call_wall"] and m["call_wall"] == m["put_wall"]:
+        en.append(f"{f(m['call_wall'])} carries both the largest call and the largest put gamma: a pin strike that "
+                  "tends to attract price rather than a separate resistance and support.")
+        it.append(f"{f(m['call_wall'])} concentra sia il gamma call sia il gamma put più grandi: uno strike di pin che "
+                  "tende ad attirare il prezzo, non una resistenza e un supporto separati.")
+    elif m["call_wall"] and m["put_wall"]:
         en.append(f"Call wall {f(m['call_wall'])}, put wall {f(m['put_wall'])}: the strikes with the most gamma above "
                   "and below, often resistance and support.")
         it.append(f"Call wall {f(m['call_wall'])}, put wall {f(m['put_wall'])}: gli strike con più gamma sopra e "
@@ -453,16 +458,27 @@ def panel(key, m, hist):
          L("beyond ±8%", "oltre ±8%"),
          "" if not m["zero"] else (L("at spot", "sullo spot") if abs(m["zero"] / m["spot"] - 1) < 0.0005 else
                                    f'{(m["zero"] / m["spot"] - 1) * 100:+.1f}% ' + L("from spot", "dallo spot"))),
-        (L("Call wall (resistance)", "Call wall (resistenza)"), f(m["call_wall"]),
-         f'{(m["call_wall"] / m["spot"] - 1) * 100:+.1f}%' if m["call_wall"] else ""),
-        (L("Put wall (support)", "Put wall (supporto)"), f(m["put_wall"]),
-         f'{(m["put_wall"] / m["spot"] - 1) * 100:+.1f}%' if m["put_wall"] else ""),
-        (L("Largest gamma strike", "Strike con più gamma"), f(m["magnet"]), ""),
     ]
+    # 2026-12-04: call wall e put wall sullo stesso strike = un nodo unico (pin), non due muri
+    if m["call_wall"] and m["call_wall"] == m["put_wall"]:
+        rows.append((L("Call & put wall (pin strike)", "Call e put wall (strike di pin)"), f(m["call_wall"]),
+                     f'{(m["call_wall"] / m["spot"] - 1) * 100:+.1f}% · ' + L("largest call and put gamma on the same strike",
+                                                                           "massimo gamma call e put sullo stesso strike")))
+    else:
+        rows += [
+            (L("Call wall (resistance)", "Call wall (resistenza)"), f(m["call_wall"]),
+             f'{(m["call_wall"] / m["spot"] - 1) * 100:+.1f}%' if m["call_wall"] else ""),
+            (L("Put wall (support)", "Put wall (supporto)"), f(m["put_wall"]),
+             f'{(m["put_wall"] / m["spot"] - 1) * 100:+.1f}%' if m["put_wall"] else ""),
+        ]
+    rows.append((L("Largest gamma strike", "Strike con più gamma"), f(m["magnet"]), ""))
     if m["em"]:
         rows.append((L("Implied daily move", "Movimento giornaliero implicito"), f'±{f(m["em"]["pts"])}',
                      L(f'30-day ATM IV {m["em"]["iv"] * 100:.1f}%', f'IV ATM a 30 giorni {m["em"]["iv"] * 100:.1f}%')))
-    rows.append((L("0DTE share of gross gamma", "Quota 0DTE del gamma lordo"), f'{m["zdte"] * 100:.0f}%', ""))
+    # 2026-12-04: l'open interest è quello di fine giornata precedente → le 0DTE aperte oggi non ci sono.
+    # È la quota sull'open interest, NON sul volume (le 0DTE sono più di metà del volume SPX).
+    rows.append((L("0DTE share of open-interest gamma", "Quota 0DTE del gamma da open interest"), f'{m["zdte"] * 100:.0f}%',
+                 L("prior-day OI: today's 0DTE trades not included", "OI del giorno prima: le 0DTE aperte oggi non sono incluse")))
     t = f"<table><tr><th>{L('Level', 'Livello')}</th><th>{L('Value', 'Valore')}</th><th></th></tr>"
     for a, v, n in rows:
         t += f'<tr><td>{a}</td><td><b>{v}</b></td><td class="m">{n}</td></tr>'
