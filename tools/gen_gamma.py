@@ -326,7 +326,8 @@ REG = {"pos": ("Positive gamma", "Gamma positivo", "up"),
 
 
 def bn(v):
-    return f"{v / 1e9:+.2f}B"
+    # 2026-12-04: ETF e azioni hanno gamma in milioni: "+0.00B" sarebbe un dato sbagliato a vista
+    return f"{v / 1e9:+.2f}B" if abs(v) >= 1e9 else f"{v / 1e6:+.0f}M"
 
 
 def desk(m, name):
@@ -702,7 +703,7 @@ def main():
             day = now.astimezone(NY).strftime("%Y-%m-%d")
             h = [x for x in hist.get(k, []) if x["date"] != day]
             h.append({"date": day, "spot": round(m["spot"], 2), "zero": round(m["zero"], 2) if m["zero"] else None,
-                      "gex": round(m["total"] / 1e9, 3), "cw": m["call_wall"], "pw": m["put_wall"]})
+                      "gex": round(m["total"] / 1e9, 6), "cw": m["call_wall"], "pw": m["put_wall"]})
             hist[k] = h[-90:]
         except Exception as e:  # noqa: BLE001
             print(f"  ! {k}: {e} — keeping the last good data")
