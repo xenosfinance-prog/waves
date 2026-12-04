@@ -1878,37 +1878,51 @@ function detectPattern(candles, atr, currentPrice) {
     }
   }
 
-  // ── 5. RISING WEDGE (bearish) ────────────────────────────────
-  if (swingH.length >= 3 && swingL.length >= 3) {
+  // ── 5-6. RISING / FALLING WEDGE ─────────────────────────────
+  // Regole (04-12-2026), uguali per i due cunei:
+  //  • 3 massimi e 3 minimi tutti crescenti (rising) / decrescenti (falling), nella stessa finestra
+  //  • il punto centrale di ogni lato sta sulla retta (entro 0,6 ATR)
+  //  • linee convergenti: ampiezza attuale tra 25% e 75% di quella iniziale
+  //  • segnale solo a rottura del lato opposto (rising: chiusura sotto il supporto del cuneo;
+  //    falling: sopra la resistenza) — niente vendite in resistenza a metà struttura
+  const _wedge = (rising) => {
+    if (swingH.length < 3 || swingL.length < 3) return null;
     const rH=swingH.slice(-3), rL=swingL.slice(-3);
-    const hRising=rH[2].price>rH[0].price, lRising=rL[2].price>rL[0].price;
-    const hSlope=(rH[2].price-rH[0].price)/(rH[2].idx-rH[0].idx+1);
-    const lSlope=(rL[2].price-rL[0].price)/(rL[2].idx-rL[0].idx+1);
-    const converging = lSlope > hSlope && Math.abs(lSlope-hSlope) < atr*0.3;
-    if (hRising && lRising && converging) {
+    const mono = arr => rising ? (arr[0].price<arr[1].price && arr[1].price<arr[2].price)
+                               : (arr[0].price>arr[1].price && arr[1].price>arr[2].price);
+    if (!mono(rH) || !mono(rL)) return null;
+    const start=Math.min(rH[0].idx,rL[0].idx), end=Math.max(rH[2].idx,rL[2].idx);
+    if (Math.abs(rH[0].idx-rL[0].idx) > 20 || Math.abs(rH[2].idx-rL[2].idx) > 20 || end-start > 90 || n-1-end > 15) return null;
+    const lineAt = (p0,p2,i) => p0.price + (p2.price-p0.price)*(i-p0.idx)/((p2.idx-p0.idx)||1);
+    if (Math.abs(lineAt(rH[0],rH[2],rH[1].idx)-rH[1].price) > atr*0.6) return null;
+    if (Math.abs(lineAt(rL[0],rL[2],rL[1].idx)-rL[1].price) > atr*0.6) return null;
+    const w0 = lineAt(rH[0],rH[2],start)-lineAt(rL[0],rL[2],start);
+    const wN = lineAt(rH[0],rH[2],n-1)-lineAt(rL[0],rL[2],n-1);
+    if (!(w0 > 0 && wN > 0 && wN/w0 >= 0.25 && wN/w0 <= 0.75)) return null;
+    const upper=lineAt(rH[0],rH[2],n-1), lower=lineAt(rL[0],rL[2],n-1);
+    const broke = rising ? price < lower : price > upper;
+    if (!broke) return null;
+    return { rH, rL, upper, lower, ratio:wN/w0 };
+  };
+
+  { const w = _wedge(true);
+    if (w) {
       const conf=Math.min(86, 62+(rsi>60?8:0)+(trendDown||!trendUp?6:0)+(macdBear?6:0)+(adxTrend?4:0));
       results.push({ pattern:'Rising Wedge', direction:'SELL',
-        entry:price, sl:rH[2].price+atr*(selectedTF==='D1'?1.5:0.8),
-        tp:rL[0].price,
-        confidence:conf, key_sr:{resistance:rH[2].price, support:rL[0].price},
-        evidence:{hSlope,lSlope,converging,rsi} });
+        entry:price, sl:w.rH[2].price+atr*(selectedTF==='D1'?1.5:0.8),
+        tp:w.rL[0].price,
+        confidence:conf, key_sr:{resistance:w.rH[2].price, support:w.rL[0].price},
+        evidence:{breakdown:w.lower, upper:w.upper, convergence:+w.ratio.toFixed(2), rsi} });
     }
   }
-
-  // ── 6. FALLING WEDGE (bullish) ───────────────────────────────
-  if (swingH.length >= 3 && swingL.length >= 3) {
-    const rH=swingH.slice(-3), rL=swingL.slice(-3);
-    const hFalling=rH[2].price<rH[0].price, lFalling=rL[2].price<rL[0].price;
-    const hSlope=(rH[2].price-rH[0].price)/(rH[2].idx-rH[0].idx+1);
-    const lSlope=(rL[2].price-rL[0].price)/(rL[2].idx-rL[0].idx+1);
-    const converging = hSlope < lSlope && Math.abs(lSlope-hSlope) < atr*0.05;
-    if (hFalling && lFalling && converging) {
+  { const w = _wedge(false);
+    if (w) {
       const conf=Math.min(86, 62+(rsi<45?8:0)+(trendUp||!trendDown?6:0)+(macdBull?6:0)+(adxTrend?4:0));
       results.push({ pattern:'Falling Wedge', direction:'BUY',
-        entry:price, sl:rL[2].price-atr*(selectedTF==='D1'?1.5:0.8),
-        tp:rH[0].price,
-        confidence:conf, key_sr:{support:rL[2].price, resistance:rH[0].price},
-        evidence:{hSlope,lSlope,converging,rsi} });
+        entry:price, sl:w.rL[2].price-atr*(selectedTF==='D1'?1.5:0.8),
+        tp:w.rH[0].price,
+        confidence:conf, key_sr:{support:w.rL[2].price, resistance:w.rH[0].price},
+        evidence:{breakout:w.upper, lower:w.lower, convergence:+w.ratio.toFixed(2), rsi} });
     }
   }
 
