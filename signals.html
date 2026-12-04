@@ -1464,7 +1464,7 @@ function rsiState(r) {
   return 'neutral-bearish momentum (30-50, NOT oversold)';
 }
 
-const MIN_RR = 1.5;   // 2026-11-26: R:R minimo dei segnali
+const MIN_RR = 2.0;   // 2026-12-04: R:R minimo dei segnali (era 1.5)
 
 // ── CFD Market Physics Validator ─────────────────────────────
 // Traduzione del framework CFD (Fluidodinamica) in JS su candele reali.
@@ -1734,7 +1734,54 @@ function calcADX(candles, period=14) {
 // Full geometric detection: 20+ patterns with multi-indicator confirmation
 // ══════════════════════════════════════════════════════════════════
 
-function detectPattern(candles, atr, currentPrice) {
+// ══════════════════════════════════════════════════════════════
+// FILTRO UNICO PRE-PUBBLICAZIONE (2026-12-04)
+// Vale per OGNI pattern. Un segnale che non passa viene scartato e il motivo
+// finisce nell'elenco "Scartati" sotto i risultati.
+//  1. contro il trend EMA20/EMA50 dello stesso timeframe
+//  2. contro il bias del conteggio Elliott del motore (se non neutrale)
+//  3. ingresso a metà struttura: né vicino a supporto/resistenza né in rottura
+//  4. prezzo già oltre il livello citato (es. SELL "in resistenza" con prezzo sopra)
+//  5. R:R sotto 1:2
+// ══════════════════════════════════════════════════════════════
+let sigRejected = [];
+// 2026-12-04: pattern spenti dopo il backtest su dati reali (D1, 5 anni, 30 mercati, codice del motore).
+// Fib 61.8% Bounce: 5.137 trade, 19,6% vincenti, media -0,56R → il peggiore (AUDJPY BUY H4 del 04/12).
+const SIG_DISABLED = { 'Fib 61.8% Bounce': 'backtest 5y: -0.56R per trade, 19.6% win' };
+function sigGate(r, ctx) {
+  const { price, atr, ema20, ema50, highs, lows, ew } = ctx;
+  const buy = r.direction === 'BUY';
+  if (SIG_DISABLED[r.pattern]) return 'pattern disattivato (' + SIG_DISABLED[r.pattern] + ')';
+  if (ema20 && ema50) {
+    const up = ema20 > ema50 && price > ema20, dn = ema20 < ema50 && price < ema20;
+    if (buy && dn)  return 'contro il trend (EMA20 < EMA50, prezzo sotto EMA20)';
+    if (!buy && up) return 'contro il trend (EMA20 > EMA50, prezzo sopra EMA20)';
+  }
+  if (ew && ew.bias && ew.bias !== 'neutral') {
+    if (buy && ew.bias === 'bearish')  return 'contro il conteggio Elliott (onda ' + ew.wave + ' ribassista)';
+    if (!buy && ew.bias === 'bullish') return 'contro il conteggio Elliott (onda ' + ew.wave + ' rialzista)';
+  }
+  const n = highs.length, look = Math.min(20, n - 1);
+  if (look >= 10) {
+    const hi = Math.max(...highs.slice(n - 1 - look, n - 1)), lo = Math.min(...lows.slice(n - 1 - look, n - 1));
+    const rng = hi - lo;
+    if (rng > atr * 1.5) {
+      const pos = (price - lo) / rng;
+      const breakout = buy ? price > hi : price < lo;
+      const atEdge = buy ? pos <= 0.35 : pos >= 0.65;
+      if (!breakout && !atEdge)
+        return 'ingresso a metà struttura (' + Math.round(pos * 100) + '% del range 20 candele, nessuna rottura)';
+    }
+  }
+  const ks = r.key_sr || {};
+  if (!buy && ks.resistance != null && price > ks.resistance + atr * 0.1) return 'prezzo già sopra la resistenza citata';
+  if (buy && ks.support != null && price < ks.support - atr * 0.1)      return 'prezzo già sotto il supporto citato';
+  const sd = Math.abs(r.sl - r.entry), td = Math.abs(r.tp - r.entry);
+  if (!(sd > 0) || td / sd < MIN_RR) return 'R:R 1:' + (sd > 0 ? (td / sd).toFixed(1) : '0') + ' sotto 1:' + MIN_RR;
+  return null;
+}
+
+function detectPattern(candles, atr, currentPrice, ctxExtra) {
   if (!candles || candles.length < 10 || !atr) return null;
 
   const closes = candles.map(c=>parseFloat(c.close));
@@ -2330,12 +2377,19 @@ function detectPattern(candles, atr, currentPrice) {
     } catch(e) {}
     validated.push(r);
   }
-  // 2026-11-26: solo setup con R:R >= 1:1.5 (prima vinceva il pattern più "confident" anche a 1:1)
-  const tradable = validated.filter(r => {
-    const sd = Math.abs(r.sl - r.entry), td = Math.abs(r.tp - r.entry);
-    return sd > 0 && td / sd >= MIN_RR;
-  });
-  if (tradable.length === 0) return null;
+  // 2026-12-04: filtro unico pre-pubblicazione (trend, Elliott, metà struttura, livelli, R:R >= 1:2)
+  const gateCtx = { price, atr, ema20, ema50, highs, lows, ew: ctxExtra && ctxExtra.ew };
+  const tradable = [], gateOut = [];
+  for (const r of validated) {
+    const why = sigGate(r, gateCtx);
+    if (ctxExtra && ctxExtra.collect) ctxExtra.collect(r, why);   // usato solo dal backtest
+    if (why) gateOut.push({ pattern: r.pattern, direction: r.direction, why });
+    else tradable.push(r);
+  }
+  if (tradable.length === 0) {
+    if (gateOut.length && ctxExtra && ctxExtra.onReject) ctxExtra.onReject(gateOut);
+    return null;
+  }
   tradable.sort((a,b)=>b.confidence-a.confidence);
   return tradable[0];
 }
@@ -2356,7 +2410,9 @@ async function analyzePair(pair, livePrices) {
   const srZones = findSupportResistance(candles, atr);
   const { highs: swingH, lows: swingL } = findSwingPoints(candles, 4);
 
-  const detected = detectPattern(candles, atr, price);
+  const ew = sigEwRun(candles);   // 2026-12-04: calcolato prima, serve al filtro unico
+  const detected = detectPattern(candles, atr, price, {
+    ew, onReject: list => list.forEach(x => sigRejected.push(Object.assign({ pair }, x))) });
   if (!detected) return null;
 
   // Verifica direzione filtro
@@ -2378,7 +2434,6 @@ async function analyzePair(pair, livePrices) {
 
   // 2026-11-26: stop legato all'invalidazione EW quando il conteggio è allineato e l'invalidazione
   // sta tra entry e stop (GBPNZD: invalidazione 2.3664 ma stop 2.3543 = 120 pip di rischio inutile)
-  const ew = sigEwRun(candles);
   const ewBias = dir === 'BUY' ? 'bullish' : 'bearish';
   if (ew && ew.inval != null && ew.bias === ewBias) {
     const inv = parseFloat(ew.inval);
@@ -2391,7 +2446,7 @@ async function analyzePair(pair, livePrices) {
   const maxSlATR = selectedTF === 'D1' ? 5.0 : selectedTF === 'H4' ? 4.0 : 3.0;
   if (atr && slDist > atr * maxSlATR) return null;
 
-  // ── Minimum RR: 1:1.5 ──
+  // ── Minimum RR: MIN_RR (1:2) ──
   const rawRR = tpDist / slDist;
   if (rawRR < MIN_RR) return null;
 
@@ -2616,6 +2671,7 @@ async function generateSignals() {
     // to 3 data sources) → the Worker's 120 req/min limit returned 429 for
     // many of them and those pairs silently got no candles. Now 6 at a time.
     const analysisResults = [];
+    sigRejected = [];
     for (let i = 0; i < pairs.length; i += 6) {
       const batch = pairs.slice(i, i + 6);
       analysisResults.push(...await Promise.all(batch.map(pair => analyzePair(pair, livePrices).catch(e => {
@@ -2630,6 +2686,7 @@ async function generateSignals() {
       .filter(a => a !== null);
 
     if (validAnalyses.length === 0) {
+      renderRejected();
       clearInterval(loaderInterval);
       showToast('No patterns detected on real candle data — try different filters');
       document.getElementById('empty-state').classList.add('active');
@@ -2751,6 +2808,7 @@ async function generateSignals() {
       .sort((a,b) => b.confidence - a.confidence);
     signals = dedupedSignals;
     renderSignals(dedupedSignals);
+    renderRejected();
     updateStats(dedupedSignals);
     if (deskBlocked.length) showToast('Bloccati (contro la vista swing EW/EWS pubblicata): ' + deskBlocked.join(', '));
 
@@ -2789,6 +2847,25 @@ function parseSignals(raw, minConf, dir) {
   return arr.filter(s => (dir === 'BOTH' || s.direction === dir));
 }
 
+
+// 2026-12-04: elenco dei segnali scartati dal filtro unico, con il motivo
+function renderRejected() {
+  let box = document.getElementById('rejected-list');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'rejected-list';
+    box.style.cssText = 'margin:18px 0;padding:12px 16px;border:1px solid rgba(251,191,36,0.3);border-radius:8px;background:rgba(251,191,36,0.05);font-size:12px;color:#cbd5e1;';
+    const anchor = document.getElementById('signals-list');
+    anchor.parentNode.insertBefore(box, anchor.nextSibling);
+  }
+  if (!sigRejected.length) { box.style.display = 'none'; return; }
+  const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  box.style.display = '';
+  box.innerHTML = '<details><summary style="cursor:pointer;color:#fbbf24;font-weight:600;">Scartati dal filtro: '
+    + sigRejected.length + '</summary><ul style="margin:8px 0 0 16px;padding:0;">'
+    + sigRejected.map(x => '<li style="margin:3px 0;"><b>' + esc(x.pair) + '</b> · ' + esc(x.pattern) + ' ' + esc(x.direction)
+      + ' — ' + esc(x.why) + '</li>').join('') + '</ul></details>';
+}
 
 function renderSignals(list) {
   const container = document.getElementById('signals-list');
