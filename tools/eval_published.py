@@ -95,9 +95,9 @@ for r in json.load(open("data/ews_track.json")):
     except Exception: pass
 for x in json.load(open("ew_signals/signals.json")):
     b = str(x.get("bias", "")).upper()
-    if "BULL" not in b and "BEAR" not in b: continue
+    if not any(w in b for w in ("BULL", "BEAR", "LONG", "SHORT")): continue
     try:
-        SIGS.append({"src": "EW (/elliott)", "y": ysym(x.get("ticker")), "dir": "BUY" if "BULL" in b else "SELL",
+        SIGS.append({"src": "EW (/elliott)", "y": ysym(x.get("ticker")), "dir": "BUY" if ("BULL" in b or "LONG" in b) else "SELL",
                      "entry": float(x["price"]), "sl": float(x["invalidation"]), "tp": float(x["target"]),
                      "ts": ts_of(x["timestamp"]), "days": 10, "tf": x.get("timeframe")})
     except Exception: pass
