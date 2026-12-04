@@ -5095,13 +5095,30 @@ async function ewsSendToTelegram() {
     '🎯 Target: ' + (j.target || '—') + '\n' +
     '⛔ Invalidation: ' + (j.invalidation || '—') + '\n\n' +
     (j.analysis || '') +
-    '\n\nFull chart on @xenoswavefinance';
+    '\n\nInteractive chart: xenosfinance.com/elliottwave';
+
+  // 2026-12-04: grafico del motore + testo in UN solo messaggio (prima usciva solo il testo).
+  // La didascalia di una foto Telegram ha un limite di 1024 caratteri: se il testo è più lungo
+  // l'analisi viene accorciata a frasi intere, i dati del conteggio restano tutti.
+  var png = r.engine && r.engine.png;
+  var caption = text;
+  if (png && caption.length > 1024) {
+    var head = text.slice(0, text.length - (j.analysis || '').length - '\n\nInteractive chart: xenosfinance.com/elliottwave'.length);
+    var tail = '\n\nInteractive chart: xenosfinance.com/elliottwave';
+    var room = 1024 - head.length - tail.length - 1, ana = '';
+    (String(j.analysis || '').match(/[^.!?]+[.!?]+/g) || []).some(function(sn) {
+      if ((ana + sn).length > room) return true; ana += sn; return false;
+    });
+    caption = (head + ana.trim()).trim() + tail;
+    if (caption.length > 1024) caption = caption.slice(0, 1020) + '…';
+  }
 
   try {
     var WORKER = 'https://xenos-ai-proxy.xenosfinance.workers.dev';
     var res = await fetch(WORKER, {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ type:'telegram', text: text.slice(0,4000) })
+      body: JSON.stringify(png ? { type:'telegram_photo', image_base64: png, image_mime: 'image/png', caption: caption }
+                               : { type:'telegram', text: text.slice(0,4000) })
     });
     var raw = await res.text();
     var d = null;
@@ -5111,6 +5128,7 @@ async function ewsSendToTelegram() {
     // wrapper del Worker con dentro un errore Telegram) → "Sent" senza messaggio.
     // Ora serve la conferma di Telegram: ok === true e un message_id.
     var tg = d && d.result && typeof d.result === 'object' && 'ok' in d.result ? d.result : d;
+    if (tg && tg.ok === undefined && tg.data) tg = tg.data;   // risposta di telegram_photo
     var msgId = tg && tg.result && tg.result.message_id;
     if (res.ok && tg && tg.ok === true && msgId) {
       btn.textContent = '✓ Sent';
