@@ -56,10 +56,10 @@ MARKETS = {
             "roots_am": ("NDX",), "short": "NDX"},
     # 2026-12-04: mercati con catene di opzioni liquide su Yahoo (solo ETF/azione, livelli nel loro prezzo).
     # Vanno in pagina SOLO dopo QUALITY_RUNS corse consecutive che superano i controlli di qualità (vedi _quality).
-    "gld":  {"name": ("Gold (GLD)", "Oro (GLD)"), "index": None, "etf": "GLD", "bucket": None, "dec": 2,
-             "roots_am": (), "short": "GLD", "ref": ("GC=F", "gold futures", "future oro")},
-    "uso":  {"name": ("WTI Oil (USO)", "Petrolio WTI (USO)"), "index": None, "etf": "USO", "bucket": None, "dec": 2,
-             "roots_am": (), "short": "USO", "ref": ("CL=F", "WTI futures", "future WTI")},
+    "gld":  {"name": ("Gold", "Oro"), "index": None, "etf": "GLD", "bucket": None, "dec": 2,
+             "roots_am": (), "short": "GLD", "ref": ("GC=F", "gold futures", "future oro"), "volx": "^GVZ"},
+    "uso":  {"name": ("WTI Oil", "Petrolio WTI"), "index": None, "etf": "USO", "bucket": None, "dec": 2,
+             "roots_am": (), "short": "USO", "ref": ("CL=F", "WTI futures", "future WTI"), "volx": "^OVX"},
     "nvda": {"name": ("Nvidia", "Nvidia"), "index": None, "etf": "NVDA", "bucket": None, "dec": 2,
              "roots_am": (), "short": "NVDA"},
     "aapl": {"name": ("Apple", "Apple"), "index": None, "etf": "AAPL", "bucket": None, "dec": 2,
@@ -634,8 +634,12 @@ def _quality(m, last):
         return False, f"open interest {m['oi']:,.0f}"
     if not m["zero"]:
         return False, "no zero gamma within ±8%"
-    if not m["em"] or not (0.05 <= m["em"]["iv"] <= 1.5):
+    if not m["em"] or not (0.05 <= m["em"]["iv"] <= 1.0):
         return False, "implied volatility out of range"
+    # IV calcolata da noi contro l'indice di volatilità ufficiale del CBOE (GVZ oro, OVX petrolio): oltre ±40% di
+    # differenza le quotazioni della catena non sono affidabili
+    if m.get("volx") and abs(m["em"]["iv"] / m["volx"] - 1) > 0.40:
+        return False, f"IV {m['em']['iv']:.0%} vs CBOE index {m['volx']:.0%}"
     if not m["call_wall"] or not m["put_wall"]:
         return False, "no walls"
     if last.get("ok") and last.get("zero") and last.get("spot"):
@@ -689,6 +693,12 @@ def main():
                     m["ref"] = {"px": rp, "ratio": rp / m["spot"], "name_en": cfg["ref"][1], "name_it": cfg["ref"][2]}
                 except Exception as e:  # noqa: BLE001
                     print(f"  ref {cfg['ref'][0]}: {e}")
+            if cfg.get("volx"):
+                try:
+                    import yfinance as yf
+                    m["volx"] = float(yf.Ticker(cfg["volx"]).fast_info["last_price"]) / 100
+                except Exception as e:  # noqa: BLE001
+                    print(f"  volx {cfg['volx']}: {e}")
             if k not in PUBLIC:
                 ok, why = _quality(m, (qual.get(k) or [{}])[-1])
                 ql = (qual.get(k) or []) + [{"t": now.isoformat(), "ok": ok, "why": why, "spot": m["spot"], "zero": m["zero"]}]
