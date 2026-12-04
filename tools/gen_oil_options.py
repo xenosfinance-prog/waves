@@ -497,7 +497,7 @@ def build_page(res, day, now, en, it, bl, bl_it, chg):
     import page_i18n as PI
     Lg = PI.L
     esc = G.esc
-    title = "Crude Oil Implied Volatility Today (OVX) — Options Skew & Open Interest | XenosFinance"
+    title = "Crude Oil Implied Volatility Today (OVX) — Skew & Open Interest"   # 2026-12-04 CTR: <= 65 car.
     title_it = "Oil Options Monitor — Volatilità implicita, skew e open interest sul petrolio | XenosFinance"
     desc = (f"Crude oil implied volatility on {day:%d %B %Y}: OVX {res.get('ovx', '')} vs realised volatility, "
             "put/call skew, open-interest walls and unusual activity in USO options, with WTI-equivalent levels.")

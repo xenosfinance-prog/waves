@@ -502,6 +502,9 @@ function updateArticleSEO(a) {
   var title = a.title + ' — XenosFinance AI Blog';
   var desc = truncate(stripHtml(a.excerpt || a.intro || ''), 160);
   var url = 'https://xenosfinance.com/XenosBlog?slug=' + encodeURIComponent(a.slug);
+  // 2026-12-04 SEO: versione in lingua (?lang=it/es/…) → canonical di se stessa, come fa il server
+  // (functions/XenosBlog.js). Prima il JS lo riportava all'inglese e contraddiceva gli hreflang.
+  try { var _lg = new URLSearchParams(location.search).get('lang'); if (_lg && /^[a-z]{2}$/.test(_lg) && _lg !== 'en' && document.querySelector('link[hreflang="' + _lg + '"]')) url += '&lang=' + _lg; } catch (e) {}
   var img = a.imageUrl || DEFAULT_META.image;
 
   document.title = title;

@@ -496,13 +496,17 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     # per le ricerche "… today" il risultato mostra che l'analisi è di oggi e con il prezzo reale
     day_s = f"{now.day} {now.strftime('%b')}"
     px_s = fmt(d.get("live"), dec) if d.get("live") is not None else ""
-    title = (f"{name} Technical Analysis Today ({day_s}) — {short}" + (f" at {px_s}" if px_s else "")
-             + " · Support & Resistance | XenosFinance")
+    # 2026-12-04 CTR (Search Console nov: 1,5% di clic): titoli da 96 caratteri tagliati da Google a ~60.
+    # Ora keyword + data + "Support & Resistance" (~60 car.); prezzo spostato all'inizio della descrizione.
+    title = f"{name} Technical Analysis Today ({day_s}) — Support & Resistance"
+    if len(title) > 68:
+        title = f"{name} Technical Analysis Today ({day_s}) — Levels"
     title_it = (f"{name_it} analisi tecnica oggi ({now.day} {PI.MONTHS_IT_SHORT[now.month - 1]}) — {short}"
                 + (f" a {px_s}" if px_s else "") + " · supporti e resistenze | XenosFinance")
     s1 = zone_txt(sup[0], dec) if sup else None
     r1 = zone_txt(res[0], dec) if res else None
-    desc = (f"{name} ({short}) technical analysis for {date_h}: {bias_word.lower()} bias on the 1-hour chart"
+    desc = ((f"{short} at {px_s}, {date_h}: " if px_s else f"{name} ({short}), {date_h}: ")
+            + f"{bias_word.lower()} bias on the 1-hour chart"
             + (f", support {s1}" if s1 else "") + (f", resistance {r1}" if r1 else "")
             + ". Elliott Wave and trade scenarios.")   # 2026-11-26: ~160 car., oltre Google taglia
 
