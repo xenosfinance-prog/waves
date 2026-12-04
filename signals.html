@@ -1745,11 +1745,25 @@ function calcADX(candles, period=14) {
 //  5. R:R sotto 1:2
 // ══════════════════════════════════════════════════════════════
 let sigRejected = [];
-// 2026-12-04: pattern spenti dopo il backtest su dati reali (D1, 5 anni, 30 mercati, codice del motore).
-// Fib 61.8% Bounce: 5.137 trade, 19,6% vincenti, media -0,56R → il peggiore (AUDJPY BUY H4 del 04/12).
-const SIG_DISABLED = { 'Fib 61.8% Bounce': 'backtest 5y: -0.56R per trade, 19.6% win',
-  // 2026-12-04: anche con le linee proiettate i canali non hanno vantaggio (Rising -0,28R su 63 trade)
-  'Rising Channel': 'backtest 5y: -0.28R per trade', 'Falling Channel': 'backtest 5y: no edge (-0.01R)' };
+// ══════════════════════════════════════════════════════════════
+// 2026-12-04 — SOLO PATTERN VALIDATI DAL BACKTEST
+// Backtest sul codice vero del motore, dati reali Yahoo, 30 mercati: D1 5 anni, H4/H1 2 anni
+// (tools/backtest_patterns.js, workflow "Pattern backtest"). Ingressi LIMIT conteggiati solo se
+// eseguiti; candela che tocca stop e target = stop. Criteri per entrare qui (tutti):
+//   ≥100 trade · media ≥ +0,15R · almeno +0,15R meglio di ingressi CASUALI con stesso stop/target
+//   · positivo in entrambe le metà del periodo (≥ +0,05R) · ≥20% vincenti.
+// Per ogni pattern le regole del filtro che lo hanno reso positivo (rr, trend, ew, mid, level).
+// Tutto il resto (e ogni pattern su M15, non testato) viene scartato con il motivo.
+// ══════════════════════════════════════════════════════════════
+const SIG_VALIDATED = {
+  D1: { 'Cup & Handle':        { rules: ['rr'],                                bt: 'D1 · 5y · 172 trades · 46.5% win · +0.36R/trade' } },
+  H4: { 'Ichimoku Breakout':   { rules: ['rr', 'trend', 'ew'],                 bt: 'H4 · 2y · 157 trades · 36.9% win · +0.33R/trade' },
+        'Ascending Triangle':  { rules: ['rr', 'trend', 'ew', 'mid', 'level'], bt: 'H4 · 2y · 136 trades · 26.5% win · +0.59R/trade' } },
+  H1: { 'Ascending Triangle':  { rules: ['rr', 'trend', 'ew', 'mid', 'level'], bt: 'H1 · 2y · 561 trades · 23.7% win · +0.36R/trade' },
+        'Descending Triangle': { rules: ['rr', 'trend', 'ew', 'mid', 'level'], bt: 'H1 · 2y · 486 trades · 21.2% win · +0.20R/trade' },
+        'Bear Flag':           { rules: ['rr', 'trend', 'ew', 'mid', 'level'], bt: 'H1 · 2y · 219 trades · 36.5% win · +0.19R/trade' } },
+};
+function sigValidated(pattern) { return (SIG_VALIDATED[selectedTF] || {})[pattern] || null; }
 // 2026-12-04: i controlli separati (il backtest li misura uno per uno); null = superato
 function sigGateChecks(r, ctx) {
   const { price, atr, ema20, ema50, highs, lows, ew } = ctx;
@@ -1783,9 +1797,11 @@ function sigGateChecks(r, ctx) {
   return out;
 }
 function sigGate(r, ctx) {
-  if (SIG_DISABLED[r.pattern]) return 'pattern disattivato (' + SIG_DISABLED[r.pattern] + ')';
+  const v = sigValidated(r.pattern);
+  if (!v) return 'non validato dal backtest su ' + selectedTF;
   const c = sigGateChecks(r, ctx);
-  for (const k of ['trend', 'ew', 'mid', 'level', 'rr']) if (c[k]) return c[k];
+  for (const k of v.rules) if (c[k]) return c[k];
+  if (c.rr) return c.rr;   // R:R minimo sempre
   return null;
 }
 
@@ -2384,6 +2400,7 @@ function detectPattern(candles, atr, currentPrice, ctxExtra) {
     if (gateOut.length && ctxExtra && ctxExtra.onReject) ctxExtra.onReject(gateOut);
     return null;
   }
+  tradable.forEach(r => { const v = sigValidated(r.pattern); if (v) r.backtest = v.bt; });
   tradable.sort((a,b)=>b.confidence-a.confidence);
   return tradable[0];
 }
@@ -2467,6 +2484,7 @@ async function analyzePair(pair, livePrices) {
     cfd:          detected.cfd || null,
     candleCount:  candles.length,
     ew,                                       // 2026-10-28: conteggio del motore EW sulle stesse candele
+    backtest:     detected.backtest || null,  // 2026-12-04: record del backtest del pattern
   };
 }
 
@@ -2512,6 +2530,7 @@ function sigDeskBadges(sig) {
   const b = (txt, col) => '<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 8px;border:1px solid ' + col
     + ';color:' + col + ';font-family:\'IBM Plex Mono\',monospace;font-size:10px;letter-spacing:.5px;">' + txt + '</span>';
   let h = b('⏱ ' + (sig.horizon || sigHorizon(selectedTF)), '#60a5fa');
+  if (sig.backtest) h += b('✓ Backtest ' + sig.backtest, '#34d399');
   const d = sig.desk || {};
   const dirTxt = x => x === 'BUY' ? 'LONG' : 'SHORT';
   if (d.ew === 'aligned') h += b('✓ Aligned with XENOS Wave swing view (' + dirTxt(d.ewInfo.dir) + ')', '#34d399');
@@ -2748,6 +2767,7 @@ async function generateSignals() {
         sig.rr         = algo.rr;
         sig.confidence = algo.confidence;
         sig.cfd        = algo.cfd || null;
+        sig.backtest   = algo.backtest || null;
         sig.atr        = algo.atr;
         // 2026-10-28: Elliott Wave dal motore, mai dall'AI
         sig.ew         = algo.ew || null;
@@ -4091,6 +4111,7 @@ async function doSendToTelegram(idx) {
       `${dir} <b>${t(sig.pair)}</b> — ${t(sig.direction)}`,
       `📐 <b>${t(sig.pattern)}</b>  ·  ${t(selectedTF)}  ·  ${t(sig.confidence)}% confidence`,
       `⏱ <i>${t(sig.horizon || sigHorizon(selectedTF))}</i>`,
+      ...(sig.backtest ? [`📊 <i>Backtest: ${t(sig.backtest)}</i>`] : []),
       ``,
       `<b>Entry:</b>       ${t(fmt(sig.entry, sig.pair))}`,
       `<b>Stop Loss:</b>   ${t(fmt(sig.sl, sig.pair))}`,
@@ -4135,6 +4156,7 @@ async function doSendToTelegram(idx) {
         `${dir} ${t(sig.pair)} — ${t(sig.direction)}`,
         `📐 ${t(sig.pattern)} · ${t(selectedTF)} · ${t(sig.confidence)}% confidence`,
         `⏱ ${t(sig.horizon || sigHorizon(selectedTF))}`,
+        ...(sig.backtest ? [`📊 Backtest: ${t(sig.backtest)}`] : []),
         ``,
         `Entry: ${t(fmt(sig.entry, sig.pair))}`,
         `Stop Loss: ${t(fmt(sig.sl, sig.pair))}`,
