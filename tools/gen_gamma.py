@@ -54,7 +54,36 @@ MARKETS = {
             "roots_am": ("SPX",), "short": "SPX"},
     "ndx": {"name": ("Nasdaq 100", "Nasdaq 100"), "index": "^NDX", "etf": "QQQ", "bucket": 100, "dec": 0,
             "roots_am": ("NDX",), "short": "NDX"},
+    # 2026-12-04: mercati con catene di opzioni liquide su Yahoo (solo ETF/azione, livelli nel loro prezzo).
+    # Vanno in pagina SOLO dopo QUALITY_RUNS corse consecutive che superano i controlli di qualità (vedi _quality).
+    "gld":  {"name": ("Gold", "Oro"), "index": None, "etf": "GLD", "bucket": None, "dec": 2,
+             "roots_am": (), "short": "GLD", "ref": ("GC=F", "gold futures", "future oro"), "volx": "^GVZ"},
+    "uso":  {"name": ("WTI Oil", "Petrolio WTI"), "index": None, "etf": "USO", "bucket": None, "dec": 2,
+             "roots_am": (), "short": "USO", "ref": ("CL=F", "WTI futures", "future WTI"), "volx": "^OVX"},
+    "nvda": {"name": ("Nvidia", "Nvidia"), "index": None, "etf": "NVDA", "bucket": None, "dec": 2,
+             "roots_am": (), "short": "NVDA"},
+    "aapl": {"name": ("Apple", "Apple"), "index": None, "etf": "AAPL", "bucket": None, "dec": 2,
+             "roots_am": (), "short": "AAPL"},
+    "tsla": {"name": ("Tesla", "Tesla"), "index": None, "etf": "TSLA", "bucket": None, "dec": 2,
+             "roots_am": (), "short": "TSLA"},
 }
+CUR_DEC = 0                 # decimali del mercato in corso di rendering
+
+# Controlli di qualità per i mercati nuovi (l'S&P 500 resta sempre pubblico come prima)
+NEVER_AUTO = ("ndx",)       # Nasdaq 100: escluso a mano (non allineato con fonti indipendenti), mai promosso da solo
+QUALITY_RUNS = 3            # corse consecutive buone prima di andare in pagina
+Q_MIN_COVERAGE = 0.80
+Q_MIN_CONTRACTS = 1500
+Q_MIN_OI = 300_000
+Q_MAX_ZERO_JUMP = 0.03      # zero gamma che salta più del 3% del prezzo tra due corse con prezzo fermo (<1%) = instabile
+
+
+def _auto_bucket(S):
+    step = S * 0.005
+    for b in (0.5, 1, 2, 2.5, 5, 10, 25, 50, 100):
+        if b >= step:
+            return b
+    return 100
 
 
 # ───────────────────────────── matematica ─────────────────────────────
@@ -205,13 +234,13 @@ def load_chain(ticker, am_roots, now, r):
 def analyse(key, cfg, now, r):
     legs = []
     S_idx = None
-    for tick in (cfg["index"], cfg["etf"]):
+    for tick in [t for t in (cfg["index"], cfg["etf"]) if t]:
         try:
             S, rows, st = load_chain(tick, cfg["roots_am"], now, r)
             print(f"  {tick}: S {S:.2f}, {st['contracts']} contracts, {st['expiries']} expiries, "
                   f"OI {st['oi']:,.0f}, used {st['oi_used']:,.0f}")
             legs.append((tick, S, rows, st))
-            if tick == cfg["index"]:
+            if tick == (cfg["index"] or cfg["etf"]):
                 S_idx = S
         except Exception as e:  # noqa: BLE001
             print(f"  ! {tick}: {e}")
@@ -247,7 +276,7 @@ def analyse(key, cfg, now, r):
         x0 = GRID[i] - prof[i] * (GRID[i + 1] - GRID[i]) / (prof[i + 1] - prof[i])
         zero = S_idx * (1 + x0)
     # per strike (raggruppati)
-    bw = cfg["bucket"]
+    bw = cfg["bucket"] or _auto_bucket(S_idx)
     bk = np.round(K_ / bw) * bw
     # 2026-12-01: walls e grafico per strike solo sulle scadenze entro NEAR_DAYS (il gamma che i dealer coprono
     # adesso): con tutte le scadenze vinceva lo strike 8000 di SPX (+9%) per l'OI di marzo 2027 e dei LEAPS
@@ -273,7 +302,7 @@ def analyse(key, cfg, now, r):
             atm_iv = float(np.median(IV_[sel]))
             em = {"iv": atm_iv, "pts": S_idx * atm_iv / math.sqrt(252), "days": round(float(t0) * 365)}
     profile = [{"x": float(x), "px": S_idx * (1 + float(x)), "gex": float(v)} for x, v in zip(GRID, prof)]
-    return {"key": key, "spot": S_idx, "zero": zero, "total": total, "call_wall": call_wall, "put_wall": put_wall,
+    return {"key": key, "dec": cfg.get("dec", 0), "spot": S_idx, "zero": zero, "total": total, "call_wall": call_wall, "put_wall": put_wall,
             "magnet": magnet, "zdte": zdte, "em": em, "coverage": cov,
             "contracts": int(sum(st["contracts"] for *_, st in legs)),
             "oi": oi_tot, "legs": [{"ticker": t, "spot": S, "contracts": st["contracts"], "expiries": st["expiries"],
@@ -297,11 +326,12 @@ REG = {"pos": ("Positive gamma", "Gamma positivo", "up"),
 
 
 def bn(v):
-    return f"{v / 1e9:+.2f}B"
+    # 2026-12-04: ETF e azioni hanno gamma in milioni: "+0.00B" sarebbe un dato sbagliato a vista
+    return f"{v / 1e9:+.2f}B" if abs(v) >= 1e9 else f"{v / 1e6:+.0f}M"
 
 
 def desk(m, name):
-    f = lambda v: f"{v:,.0f}"  # noqa: E731
+    f = lambda v: f"{v:,.{CUR_DEC}f}"  # noqa: E731
     rg = regime(m)
     en, it = [], []
     if m["zero"] is not None:
@@ -375,13 +405,13 @@ def svg_strikes(m, w=900, h=260):
         out.append(f'<line x1="{x:.1f}" y1="14" x2="{x:.1f}" y2="{h - 14}" stroke="{col}" stroke-width="1.4" '
                    f'stroke-dasharray="4 3"/>')
         out.append(f'<text x="{x + 4:.1f}" y="{y}" font-family="IBM Plex Mono,monospace" font-size="11" fill="{col}">'
-                   f'{lab} {v:,.0f}</text>')
+                   f'{lab} {v:,.{CUR_DEC}f}</text>')
     vline(m["spot"], "#edf2f8", "Spot", 14)
     vline(m["zero"], "#facc15", "Zero γ", h - 6)
     for i, k in enumerate(ks):
         if i % max(1, len(ks) // 8) == 0:
             out.append(f'<text x="{sx(k):.1f}" y="{h - 20}" text-anchor="middle" font-family="IBM Plex Mono,monospace" '
-                       f'font-size="9" fill="#8aa2bb">{k:,.0f}</text>')
+                       f'font-size="9" fill="#8aa2bb">{k:,.{CUR_DEC}f}</text>')
     return (f'<svg viewBox="0 0 {w} {h}" width="100%" height="{h}" role="img" aria-label="Gamma by strike">'
             + "".join(out) + "</svg>")
 
@@ -401,10 +431,10 @@ def svg_profile(m, w=900, h=220):
         if v is not None and xs[0] <= v <= xs[-1]:
             out.append(f'<line x1="{sx(v):.1f}" y1="10" x2="{sx(v):.1f}" y2="{h - 20}" stroke="{col}" stroke-width="1.3" '
                        f'stroke-dasharray="4 3"/><text x="{sx(v) + 4:.1f}" y="{yy}" font-family="IBM Plex Mono,monospace" '
-                       f'font-size="11" fill="{col}">{lab} {v:,.0f}</text>')
+                       f'font-size="11" fill="{col}">{lab} {v:,.{CUR_DEC}f}</text>')
     for p in (xs[0], xs[len(xs) // 4], xs[len(xs) // 2], xs[3 * len(xs) // 4], xs[-1]):
         out.append(f'<text x="{sx(p):.1f}" y="{h - 22}" text-anchor="middle" font-family="IBM Plex Mono,monospace" '
-                   f'font-size="9" fill="#8aa2bb">{p:,.0f}</text>')
+                   f'font-size="9" fill="#8aa2bb">{p:,.{CUR_DEC}f}</text>')
     # etichette della scala a destra (a sinistra si sovrapponevano ai prezzi dell'asse)
     out.append(f'<text x="44" y="{sy(hi) + 10:.1f}" font-family="IBM Plex Mono,monospace" '
                f'font-size="9" fill="#8aa2bb">{bn(hi)}</text><text x="{w - 44}" y="{sy(lo) - 16:.1f}" text-anchor="end" '
@@ -441,7 +471,7 @@ def panel(key, m, hist):
     cfg = MARKETS[key]
     nm = cfg["name"]
     mono = 'style="font-family:var(--mono);font-size:10px;color:var(--muted)"'
-    f = lambda v: "—" if v is None else f"{v:,.0f}"  # noqa: E731
+    f = lambda v: "—" if v is None else f"{v:,.{CUR_DEC}f}"  # noqa: E731
     rg = regime(m)
     r_en, r_it, cls = REG[rg]
     b = [f'<div class="gpanel" id="g-{key}"{"" if key == "spx" else " hidden"}>']
@@ -450,6 +480,13 @@ def panel(key, m, hist):
         t = datetime.fromtimestamp(m["quote_time"], tz=timezone.utc).astimezone(NY)
         qt = L(f"quotes {t:%d %b %H:%M} New York", f"quotazioni {t.day} {PI.MONTHS_IT[t.month - 1][:3]} {t:%H:%M} New York")
     b.append(f'<div class="px">{L(nm[0], nm[1])} ({cfg["short"]}) <b>{f(m["spot"])}</b> <span {mono}>{qt}</span></div>')
+    rf = m.get("ref")
+    if rf and rf.get("ratio") and m.get("zero"):
+        b.append(f'<p {mono}>' + L(
+            f"Levels in {cfg['short']} price. With {rf['name_en']} at {rf['px']:,.2f}, the zero gamma "
+            f"{f(m['zero'])} ≈ {m['zero'] * rf['ratio']:,.2f} on the future (live price ratio).",
+            f"Livelli nel prezzo di {cfg['short']}. Con il {rf['name_it']} a {rf['px']:,.2f}, la Zero Gamma "
+            f"{f(m['zero'])} ≈ {m['zero'] * rf['ratio']:,.2f} sul future (rapporto dei prezzi live).") + "</p>")
     b.append(f'<div class="bias {"bullish" if cls == "up" else "bearish" if cls == "dn" else "neutral"}">'
              f'<span>{L("Regime", "Regime")}</span><b>{L(r_en, r_it)}</b>'
              f'<span>{L("net gamma", "gamma netto")} {bn(m["total"])} {L("per 1% move", "per movimento dell’1%")}</span></div>')
@@ -523,7 +560,7 @@ def build_page(res, hist, now):
         f'<button class="gtab{" on" if k == "spx" else ""}" data-k="{k}">{L(MARKETS[k]["name"][0], MARKETS[k]["name"][1])}</button>'
         for k in MARKETS if k in res)
     b = [f'<div class="crumb"><a href="/">Home</a> › <a href="/dashboard">Dashboard</a> › Gamma Monitor</div>',
-         f'<h1>{L("Gamma Monitor — S&amp;P 500", "Gamma Monitor — S&amp;P 500")}</h1>',
+         f'<h1>{L("Gamma Monitor — S&amp;P 500", "Gamma Monitor — S&amp;P 500") if len(res) == 1 else "Gamma Monitor"}</h1>',
          "<p>" + L(
              "How option dealers are positioned and what that means for volatility. Above the zero gamma, dealer "
              "hedging dampens moves; below it, hedging amplifies them. Gamma tells you <b>how</b> the market is likely "
@@ -533,10 +570,16 @@ def build_page(res, hist, now):
              "che si muova il mercato, non <b>dove</b>: gamma positivo non vuol dire rialzista e gamma negativo non "
              "vuol dire ribassista.") + "</p>",
          (f'<div class="gtabs" role="tablist">{tabs}</div>' if len(res) > 1 else "")]
+    global CUR_DEC
     for k in MARKETS:
         if k in res:
+            CUR_DEC = res[k].get("dec", MARKETS[k].get("dec", 0))
             b.append(panel(k, res[k], hist.get(k, [])))
+    CUR_DEC = 0
     b.append(f'<div class="box"><p><b>{L("How it is calculated", "Come è calcolato")}</b></p><p>' + L(
+        ("Other markets (gold GLD, oil USO, single stocks) use the option chain of the ETF or stock itself, with levels "
+         "in its own price; each one is published only after several consecutive runs pass our data-quality checks "
+         "(open-interest coverage, liquidity, stable zero gamma). " if len(res) > 1 else "") +
         "Full option chains of the index and its ETF (SPX + SPY; SPY strikes converted to index points). "
         "For every expiry the forward comes from put-call parity; implied volatility is computed by us from the "
         "bid/ask mid of the out-of-the-money option at each strike (Black-76), so stale or broken vendor IVs are not "
@@ -545,6 +588,9 @@ def build_page(res, hist, now):
         "dealers are long calls and short puts — true on average for index options, not on every strike, so treat "
         "the zero gamma as a zone, not a precise line. Open interest is updated by the exchanges once a day; prices "
         "are delayed about 15 minutes. Index levels are cash; ES futures trade at a basis.",
+        ("Gli altri mercati (oro GLD, petrolio USO, singole azioni) usano la catena di opzioni dell'ETF o dell'azione, "
+         "con i livelli nel suo prezzo; ognuno va in pagina solo dopo diverse corse consecutive che superano i nostri "
+         "controlli sulla qualità dei dati (copertura dell'open interest, liquidità, Zero Gamma stabile). " if len(res) > 1 else "") +
         "Catene complete delle opzioni sull'indice e sul suo ETF (SPX + SPY; strike di SPY convertiti "
         "in punti indice). Per ogni scadenza il forward si ricava dalla parità put-call; la volatilità implicita la "
         "calcoliamo noi dal prezzo medio bid/ask dell'opzione OTM di ogni strike (Black-76), così non usiamo IV del "
@@ -578,6 +624,30 @@ def build_page(res, hist, now):
 
 # ───────────────────────────── main ─────────────────────────────
 
+def _quality(m, last):
+    """2026-12-04: (ok, motivo). Un mercato nuovo va in pagina solo se i dati reggono, corsa dopo corsa."""
+    if m["coverage"] < Q_MIN_COVERAGE:
+        return False, f"coverage {m['coverage']:.0%}"
+    if m["contracts"] < Q_MIN_CONTRACTS:
+        return False, f"{m['contracts']} contracts"
+    if m["oi"] < Q_MIN_OI:
+        return False, f"open interest {m['oi']:,.0f}"
+    if not m["zero"]:
+        return False, "no zero gamma within ±8%"
+    if not m["em"] or not (0.05 <= m["em"]["iv"] <= 1.0):
+        return False, "implied volatility out of range"
+    # IV calcolata da noi contro l'indice di volatilità ufficiale del CBOE (GVZ oro, OVX petrolio): oltre ±40% di
+    # differenza le quotazioni della catena non sono affidabili
+    if m.get("volx") and abs(m["em"]["iv"] / m["volx"] - 1) > 0.40:
+        return False, f"IV {m['em']['iv']:.0%} vs CBOE index {m['volx']:.0%}"
+    if not m["call_wall"] or not m["put_wall"]:
+        return False, "no walls"
+    if last.get("ok") and last.get("zero") and last.get("spot"):
+        if abs(m["spot"] / last["spot"] - 1) < 0.01 and abs(m["zero"] - last["zero"]) / m["spot"] > Q_MAX_ZERO_JUMP:
+            return False, "zero gamma unstable between runs"
+    return True, ""
+
+
 def _rate():
     try:
         d = json.load(open(os.path.join(ROOT, "gold-macro", "latest.json"), encoding="utf-8"))
@@ -604,11 +674,36 @@ def main():
         hist = json.load(open(hp, encoding="utf-8"))
     except Exception:  # noqa: BLE001
         pass
+    qp = os.path.join(OUT_DIR, "quality.json")
+    try:
+        qual = json.load(open(qp, encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        qual = {}
+    global CUR_DEC
     res = {}
     for k, cfg in MARKETS.items():
         print(f"→ {cfg['name'][0]}")
         try:
             m = analyse(k, cfg, now, r)
+            CUR_DEC = m["dec"]
+            if cfg.get("ref"):
+                try:
+                    import yfinance as yf
+                    rp = float(yf.Ticker(cfg["ref"][0]).fast_info["last_price"])
+                    m["ref"] = {"px": rp, "ratio": rp / m["spot"], "name_en": cfg["ref"][1], "name_it": cfg["ref"][2]}
+                except Exception as e:  # noqa: BLE001
+                    print(f"  ref {cfg['ref'][0]}: {e}")
+            if cfg.get("volx"):
+                try:
+                    import yfinance as yf
+                    m["volx"] = float(yf.Ticker(cfg["volx"]).fast_info["last_price"]) / 100
+                except Exception as e:  # noqa: BLE001
+                    print(f"  volx {cfg['volx']}: {e}")
+            if k not in PUBLIC:
+                ok, why = _quality(m, (qual.get(k) or [{}])[-1])
+                ql = (qual.get(k) or []) + [{"t": now.isoformat(), "ok": ok, "why": why, "spot": m["spot"], "zero": m["zero"]}]
+                qual[k] = ql[-20:]
+                print(f"  quality: {'OK' if ok else 'FAIL — ' + why}")
             m["desk"] = desk(m, cfg["name"])
             m["regime"] = regime(m)
             m["generated"] = now.isoformat()
@@ -618,13 +713,20 @@ def main():
             day = now.astimezone(NY).strftime("%Y-%m-%d")
             h = [x for x in hist.get(k, []) if x["date"] != day]
             h.append({"date": day, "spot": round(m["spot"], 2), "zero": round(m["zero"], 2) if m["zero"] else None,
-                      "gex": round(m["total"] / 1e9, 3), "cw": m["call_wall"], "pw": m["put_wall"]})
+                      "gex": round(m["total"] / 1e9, 6), "cw": m["call_wall"], "pw": m["put_wall"]})
             hist[k] = h[-90:]
         except Exception as e:  # noqa: BLE001
             print(f"  ! {k}: {e} — keeping the last good data")
-            if k in prev:
+            if k in PUBLIC and k in prev:
                 res[k] = prev[k]
-    for k in [k for k in res if k not in PUBLIC]:
+            elif k not in PUBLIC:
+                qual[k] = ((qual.get(k) or []) + [{"t": now.isoformat(), "ok": False, "why": str(e)[:120]}])[-20:]
+    CUR_DEC = 0
+    json.dump(qual, open(qp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    live = set(PUBLIC) | {k for k, q in qual.items() if k not in NEVER_AUTO
+                          and len(q) >= QUALITY_RUNS and all(x.get("ok") for x in q[-QUALITY_RUNS:])}
+    print("published:", sorted(k for k in res if k in live))
+    for k in [k for k in res if k not in live]:
         sh = res.pop(k)
         json.dump({"generated": now.isoformat(), "market": k, "data": sh},
                   open(os.path.join(OUT_DIR, f"shadow_{k}.json"), "w", encoding="utf-8"), ensure_ascii=False)
