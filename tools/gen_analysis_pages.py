@@ -390,7 +390,7 @@ tr.poor td{color:var(--muted);}
 NAV = [("/", "Home"), ("/market-brief", "Market Brief"), ("/intelligence/", "Intelligence"), ("/dashboard", "Dashboard"),
        ("/analysis/", "Daily Analysis"), ("/cot/", "COT Positioning"), ("/futures-flow/", "Futures Flow"), ("/oil-options/", "Oil Options"), ("/gold-macro/", "Gold Macro"), ("/gamma/", "Gamma Monitor"),
        ("/xenoswaves_charts", "Charts"), ("/workstation", "Workstation"), ("/XenosBlog", "Blog"), ("/trading-ideas", "Trading Ideas"),
-       ("/live-setups", "Live Setups"), ("/portfolio", "Portfolio"), ("/calendar", "Calendar"), ("/elliottwave", "Elliott Wave"),
+       ("/portfolio", "Portfolio"), ("/calendar", "Calendar"), ("/elliottwave", "Elliott Wave"),
        ("/daily-education", "Education"), ("/support", "☕ Support")]   # 2026-12-02: Premium → Support   # 2026-10-28: + Charts, Ideas, Setups, Education   # 2026-10-26: stessi servizi del menu principale del sito
 
 
