@@ -17,6 +17,7 @@
     }
     var ref = '';
     try { if (document.referrer) { var h = new URL(document.referrer).hostname.replace(/^www\./, ''); if (h && h.indexOf('xenosfinance.com') < 0) ref = h; } } catch (e) {}
+    if (/[?&]src=tg\b/.test(location.search)) ref = 'telegram channel';   /* 2026-12-05: pulsanti dei post brevi del canale */
     var URL_P = 'https://waves-production-ddbf.up.railway.app/presence';
     var payload = function () {
       return JSON.stringify({ v: v, p: location.pathname.replace(/\.html$/, '') || '/', l: (navigator.language || '').slice(0, 5),
