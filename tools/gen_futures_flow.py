@@ -208,6 +208,11 @@ def analyse(prod, rows, prev_rows, vol_now, vol_avg):
     prev_map = {r["sym"]: r for r in (prev_rows or [])}
     oi_prev = sum(prev_map[r["sym"]]["oi"] for r in rows if r["sym"] in prev_map) if prev_map else None
     oi_chg = (oi_tot - oi_prev) if oi_prev else None
+    # 2026-12-05: OI identico contratto per contratto alla sessione prima = dato non ancora aggiornato
+    # dalla fonte (energia e metalli il 04/12: "OI 0" su tutti, e il flusso risultava vuoto). Non è una
+    # variazione zero vera: si mostra "n/a" invece di 0.
+    if oi_chg == 0 and prev_map and all(prev_map[r["sym"]]["oi"] == r["oi"] for r in rows if r["sym"] in prev_map):
+        oi_chg = None
     ref = active  # price change measured on the most active month (avoids expiry noise)
     pchg = None
     try:  # 2026-10-14: ultime due chiusure giornaliere reali (previousClose di Yahoo a volte è vecchio)
