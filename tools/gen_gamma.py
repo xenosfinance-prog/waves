@@ -60,13 +60,22 @@ MARKETS = {
              "roots_am": (), "short": "GLD", "ref": ("GC=F", "gold futures", "future oro"), "volx": "^GVZ"},
     "uso":  {"name": ("WTI Oil", "Petrolio WTI"), "index": None, "etf": "USO", "bucket": None, "dec": 2,
              "roots_am": (), "short": "USO", "ref": ("CL=F", "WTI futures", "future WTI"), "volx": "^OVX"},
-    "nvda": {"name": ("Nvidia", "Nvidia"), "index": None, "etf": "NVDA", "bucket": None, "dec": 2,
-             "roots_am": (), "short": "NVDA"},
-    "aapl": {"name": ("Apple", "Apple"), "index": None, "etf": "AAPL", "bucket": None, "dec": 2,
-             "roots_am": (), "short": "AAPL"},
-    "tsla": {"name": ("Tesla", "Tesla"), "index": None, "etf": "TSLA", "bucket": None, "dec": 2,
-             "roots_am": (), "short": "TSLA"},
+    # 2026-12-06: indici al posto delle singole azioni (Nvidia, Apple, Tesla tolte), più argento, Brent e gas.
+    # Russell 2000 e Dow: catena dell'ETF (IWM, DIA) riportata in punti indice con il rapporto dei prezzi live
+    # (su Yahoo le catene di ^RUT e ^DJX hanno troppe poche quotazioni valide). Stessi controlli di qualità.
+    "rut":  {"name": ("Russell 2000", "Russell 2000"), "index": None, "etf": "IWM", "px_index": "^RUT", "bucket": 10,
+             "dec": 0, "roots_am": (), "short": "RUT"},
+    "dji":  {"name": ("Dow Jones", "Dow Jones"), "index": None, "etf": "DIA", "px_index": "^DJI", "bucket": 250,
+             "dec": 0, "roots_am": (), "short": "DJI"},
+    "slv":  {"name": ("Silver", "Argento"), "index": None, "etf": "SLV", "bucket": None, "dec": 2,
+             "roots_am": (), "short": "SLV", "ref": ("SI=F", "silver futures", "future argento"), "volx": "^VXSLV"},
+    "bno":  {"name": ("Brent Oil", "Petrolio Brent"), "index": None, "etf": "BNO", "bucket": None, "dec": 2,
+             "roots_am": (), "short": "BNO", "ref": ("BZ=F", "Brent futures", "future Brent")},
+    "ung":  {"name": ("Natural Gas", "Gas naturale"), "index": None, "etf": "UNG", "bucket": None, "dec": 2,
+             "roots_am": (), "short": "UNG", "ref": ("NG=F", "natural gas futures", "future gas naturale")},
 }
+_ORDER = ("spx", "ndx", "rut", "dji", "gld", "slv", "uso", "bno", "ung")
+MARKETS = {k: MARKETS[k] for k in _ORDER}
 CUR_DEC = 0                 # decimali del mercato in corso di rendering
 
 # Controlli di qualità per i mercati nuovi (l'S&P 500 resta sempre pubblico come prima)
@@ -244,6 +253,10 @@ def analyse(key, cfg, now, r):
                 S_idx = S
         except Exception as e:  # noqa: BLE001
             print(f"  ! {tick}: {e}")
+    if cfg.get("px_index") and legs:
+        # indice senza catena utilizzabile: prezzo dell'indice, strike dell'ETF scalati in punti indice
+        import yfinance as yf
+        S_idx = float(yf.Ticker(cfg["px_index"]).fast_info["last_price"])
     if S_idx is None or not legs:
         raise ValueError("index price unavailable")
     oi_tot = sum(st["oi"] for *_, st in legs)
@@ -302,7 +315,7 @@ def analyse(key, cfg, now, r):
             atm_iv = float(np.median(IV_[sel]))
             em = {"iv": atm_iv, "pts": S_idx * atm_iv / math.sqrt(252), "days": round(float(t0) * 365)}
     profile = [{"x": float(x), "px": S_idx * (1 + float(x)), "gex": float(v)} for x, v in zip(GRID, prof)]
-    return {"key": key, "dec": cfg.get("dec", 0), "spot": S_idx, "zero": zero, "total": total, "call_wall": call_wall, "put_wall": put_wall,
+    return {"key": key, "dec": cfg.get("dec", 0), "bucket": bw, "spot": S_idx, "zero": zero, "total": total, "call_wall": call_wall, "put_wall": put_wall,
             "magnet": magnet, "zdte": zdte, "em": em, "coverage": cov,
             "contracts": int(sum(st["contracts"] for *_, st in legs)),
             "oi": oi_tot, "legs": [{"ticker": t, "spot": S, "contracts": st["contracts"], "expiries": st["expiries"],
@@ -525,11 +538,11 @@ def panel(key, m, hist):
     b.append(f"<h2>{L('Gamma by strike', 'Gamma per strike')}</h2>")
     b.append(svg_strikes(m))
     b.append(f'<p {mono}>' + L(
-        f"Green = call gamma (dealers long), red = put gamma (dealers short), grouped every {cfg['bucket']} points, "
+        f"Green = call gamma (dealers long), red = put gamma (dealers short), grouped every {m.get('bucket') or cfg['bucket'] or 0:g} points, "
         f"±6% from spot, expiries within {NEAR_DAYS} days (the gamma dealers are hedging now; the walls come from "
         "here). Dollar gamma per 1% move.",
         f"Verde = gamma delle call (dealer lunghi), rosso = gamma delle put (dealer corti), raggruppati ogni "
-        f"{cfg['bucket']} punti, ±6% dallo spot, scadenze entro {NEAR_DAYS} giorni (il gamma che i dealer coprono "
+        f"{m.get('bucket') or cfg['bucket'] or 0:g} punti, ±6% dallo spot, scadenze entro {NEAR_DAYS} giorni (il gamma che i dealer coprono "
         "adesso; da qui vengono le wall). Dollar gamma per movimento dell’1%.") + "</p>")
     b.append(f"<h2>{L('Gamma profile', 'Profilo del gamma')}</h2>")
     b.append(svg_profile(m))
@@ -577,8 +590,9 @@ def build_page(res, hist, now):
             b.append(panel(k, res[k], hist.get(k, [])))
     CUR_DEC = 0
     b.append(f'<div class="box"><p><b>{L("How it is calculated", "Come è calcolato")}</b></p><p>' + L(
-        ("Other markets (gold GLD, oil USO, single stocks) use the option chain of the ETF or stock itself, with levels "
-         "in its own price; each one is published only after several consecutive runs pass our data-quality checks "
+        ("Russell 2000 and Dow Jones use the option chain of their ETF (IWM, DIA) converted to index points with the "
+         "live price ratio. Commodities use the option chain of the ETF (gold GLD, silver SLV, WTI USO, Brent BNO, "
+         "natural gas UNG), with levels in the ETF price and the futures equivalent shown; each one is published only after several consecutive runs pass our data-quality checks "
          "(open-interest coverage, liquidity, stable zero gamma). " if len(res) > 1 else "") +
         "Full option chains of the index and its ETF (SPX + SPY; SPY strikes converted to index points). "
         "For every expiry the forward comes from put-call parity; implied volatility is computed by us from the "
@@ -588,8 +602,9 @@ def build_page(res, hist, now):
         "dealers are long calls and short puts — true on average for index options, not on every strike, so treat "
         "the zero gamma as a zone, not a precise line. Open interest is updated by the exchanges once a day; prices "
         "are delayed about 15 minutes. Index levels are cash; ES futures trade at a basis.",
-        ("Gli altri mercati (oro GLD, petrolio USO, singole azioni) usano la catena di opzioni dell'ETF o dell'azione, "
-         "con i livelli nel suo prezzo; ognuno va in pagina solo dopo diverse corse consecutive che superano i nostri "
+        ("Russell 2000 e Dow Jones usano la catena di opzioni del loro ETF (IWM, DIA) riportata in punti indice con "
+         "il rapporto dei prezzi live. Le materie prime usano la catena dell'ETF (oro GLD, argento SLV, WTI USO, "
+         "Brent BNO, gas naturale UNG), con i livelli nel prezzo dell'ETF e l'equivalente sul future; ognuno va in pagina solo dopo diverse corse consecutive che superano i nostri "
          "controlli sulla qualità dei dati (copertura dell'open interest, liquidità, Zero Gamma stabile). " if len(res) > 1 else "") +
         "Catene complete delle opzioni sull'indice e sul suo ETF (SPX + SPY; strike di SPY convertiti "
         "in punti indice). Per ogni scadenza il forward si ricava dalla parità put-call; la volatilità implicita la "
@@ -722,6 +737,7 @@ def main():
             elif k not in PUBLIC:
                 qual[k] = ((qual.get(k) or []) + [{"t": now.isoformat(), "ok": False, "why": str(e)[:120]}])[-20:]
     CUR_DEC = 0
+    qual = {k: v for k, v in qual.items() if k in MARKETS}
     json.dump(qual, open(qp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     live = set(PUBLIC) | {k for k, q in qual.items() if k not in NEVER_AUTO
                           and len(q) >= QUALITY_RUNS and all(x.get("ok") for x in q[-QUALITY_RUNS:])}
