@@ -83,7 +83,7 @@ export const NAV_HTML = `
     <div class="nav-dropdown">
       <a class="nav-btn nav-trig" href="${SITE}/trading-ideas"><span data-i18n="nav_ideas">💡 Trading Ideas</span><span class="nav-caret">▾</span></a>
       <div class="nav-dropdown-menu">
-        <a href="${SITE}/live-setups" data-i18n="nav_signals">📡 Trade Setups</a>
+        <a href="${SITE}/portfolio">📒 Trading Journal</a>
         <a href="${SITE}/portfolio">📈 Portfolio</a>
       </div>
     </div>

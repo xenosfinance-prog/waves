@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XenosFinance · Market Intelligence Brief</title>
+<meta name="description" content="AI-powered daily financial market intelligence brief — Macro, Equities, Commodities, Crypto, Forex. Powered by XenosFinance.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:     #161f36;
+  --bg2:    #1b2841;
+  --bg3:    #223152;
+  --border: #2c4265;
+  --ink:    #d8e8f8;
+  --ink2:   #b0c4d8;
+  --muted:  #6878a0;
+  --gold:   #3b82f6;
+  --gold2:  #60a5fa;
+  --green:  #22c55e;
+  --red:    #ef4444;
+  --yellow: #f0c040;
+  --mono:   'IBM Plex Mono', monospace;
+  --serif:  'Inter',system-ui,sans-serif;
+  --head:   'Playfair Display', Georgia, serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.7;
+}
+a { color: var(--gold2); text-decoration: none; }
+a:hover { color: var(--ink); }
+
+/* ── Masthead ── */
+.masthead {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  padding: 0 24px;
+}
+.masthead-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--muted);
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+}
+.masthead-center {
+  text-align: center;
+  padding: 24px 0 20px;
+}
+.masthead-eyebrow {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 4px;
+  color: var(--gold2);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.masthead-name {
+  font-family: var(--head);
+  font-size: clamp(32px, 5vw, 64px);
+  font-weight: 800;
+  letter-spacing: -1px;
+  color: var(--ink);
+  line-height: 1;
+}
+.masthead-name span { color: var(--gold2); }
+.masthead-sub {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-top: 8px;
+}
+.masthead-nav {
+  display: flex;
+  justify-content: center;
+  gap: 0;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.nav-btn {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 10px 16px;
+  border-right: 1px solid var(--border);
+  transition: color 0.2s;
+}
+.nav-btn:hover { color: var(--gold2); }
+.nav-btn.active { color: var(--gold2); border-bottom: 2px solid var(--gold2); }
+
+/* ── Layout ── */
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px 60px; }
+
+/* ── Sentiment Hero ── */
+.sentiment-hero {
+  text-align: center;
+  padding: 36px 20px 28px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 32px;
+}
+.sentiment-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 4px;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.sentiment-value {
+  font-family: var(--head);
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+.sentiment-stats {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  margin-bottom: 20px;
+  letter-spacing: 1px;
+}
+.sent-bar-wrap { max-width: 500px; margin: 0 auto; }
+.sent-bar-label {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 9px;
+  margin-bottom: 6px;
+}
+.sent-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--bg3);
+}
+.sent-bull { background: #22c55e; }
+.sent-neut { background: #475a76; }
+.sent-bear { background: #ef4444; }
+
+/* ── AI Brief ── */
+.ai-section {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  padding: 28px 32px;
+  margin-bottom: 40px;
+}
+.ai-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.ai-badge {
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  background: rgba(59,130,246,0.15);
+  color: var(--gold2);
+  border: 1px solid rgba(59,130,246,0.3);
+  padding: 3px 10px;
+}
+.ai-title {
+  font-family: var(--head);
+  font-size: 20px;
+  font-weight: 700;
+}
+.brief-section-title {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--gold2);
+  margin: 20px 0 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.brief-p {
+  color: var(--ink2);
+  font-size: 13px;
+  line-height: 1.75;
+  margin-bottom: 4px;
+}
+
+/* ── Category Nav ── */
+.cat-nav {
+  display: flex;
+  gap: 0;
+  border: 1px solid var(--border);
+  margin-bottom: 32px;
+  overflow-x: auto;
+}
+.cat-tab {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 10px 14px;
+  white-space: nowrap;
+  border-right: 1px solid var(--border);
+  transition: all 0.2s;
+}
+.cat-tab:hover { color: var(--gold2); background: var(--bg2); }
+
+/* ── Category Section ── */
+.cat-section { margin-bottom: 48px; }
+.cat-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.cat-label {
+  font-family: var(--head);
+  font-size: 20px;
+  font-weight: 700;
+}
+.cat-sentiment {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.cat-count {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--muted);
+  margin-left: auto;
+}
+
+/* ── Article Cards ── */
+.articles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 1px;
+  background: var(--border);
+}
+.article-card {
+  background: var(--bg2);
+  padding: 16px;
+  transition: background 0.2s;
+}
+.article-card:hover { background: var(--bg3); }
+.article-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.article-cat {
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--gold2);
+}
+.article-source {
+  font-family: var(--mono);
+  font-size: 8px;
+  color: var(--muted);
+}
+.article-date {
+  font-family: var(--mono);
+  font-size: 8px;
+  color: var(--muted);
+  margin-left: auto;
+}
+.article-sent {
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.article-title {
+  display: block;
+  font-family: var(--head);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+  margin-bottom: 8px;
+  transition: color 0.2s;
+}
+.article-title:hover { color: var(--gold2); }
+.article-summary {
+  font-size: 12px;
+  color: var(--ink2);
+  line-height: 1.65;
+}
+
+/* ── Footer ── */
+.page-footer {
+  border-top: 1px solid var(--border);
+  padding: 16px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  margin-top: 40px;
+}
+.footer-links { display: flex; gap: 20px; }
+.footer-links a { color: var(--muted); }
+.footer-links a:hover { color: var(--gold2); }
+
+@media (max-width: 640px) {
+  .articles-grid { grid-template-columns: 1fr; }
+  .cat-header { flex-wrap: wrap; }
+  .sentiment-value { font-size: 32px; }
+  .ai-section { padding: 16px; }
+}
+</style>
+<script src="/i18n.js?v=4"></script>
+<script src="/i18n-engine.js?v=4"></script>
+</head>
+<body>
+
+<!-- Masthead -->
+<div class="masthead">
+  <div class="masthead-top">
+    <span>XenosFinance · Market Intelligence</span>
+    <span>Saturday, 05 December 2026 — 16:00 UTC</span>
+    <span>AI-Powered Brief</span>
+    <div id="xenos-lang-switcher" style="display:inline-block;"></div>
+  </div>
+  <div class="masthead-center">
+    <div class="masthead-eyebrow"><span data-i18n="masthead_eyebrow">Financial Intelligence · Global Markets</span></div>
+    <div class="masthead-name">XENOS<span>FINANCE</span></div>
+    <div class="masthead-sub">Market Intelligence Brief · Powered by AI</div>
+  </div>
+  <nav class="masthead-nav">
+    <a class="nav-btn" href="https://xenosfinance.com"><span data-i18n="nav_news">📰 News</span></a>
+    <a class="nav-btn active" href="https://xenosfinance.com/market-brief"><span data-i18n="nav_brief">🤖 Market Brief</span></a>
+    <a class="nav-btn" href="https://xenosfinance.com/dashboard"><span data-i18n="nav_dashboard">📊 Dashboard</span></a>
+    <a class="nav-btn" href="https://xenosfinance.com/xenoswaves_charts"><span data-i18n="nav_charts">◈ Charts</span></a>
+    <a class="nav-btn" href="https://xenosfinance.com/workstation"><span>🖥 Workstation</span></a>
+    <a class="nav-btn" href="https://xenosfinance.com/XenosBlog"><span data-i18n="nav_blog">✦ AI Blog</span></a>
+    <a class="nav-btn" href="https://xenosfinance.com/live-setups"><span data-i18n="nav_signals">📡 Live Setups</span></a>
+    <a class="nav-btn" href="https://xenosfinance.com/trading-ideas"><span data-i18n="nav_ideas">💡 Trading Ideas</span></a>
+    <a class="nav-btn" href="https://xenosfinance.com/calendar"><span data-i18n="nav_calendar">🗓 Calendar</span></a>
+    <a class="nav-btn" href="https://xenosfinance.com/elliottwave"><span data-i18n="nav_elliott">〜 Elliott Wave</span></a>
+    <a class="nav-btn" href="https://xenosfinance.com/daily-education"><span data-i18n="nav_education">📚 Education</span></a>
+    <a class="nav-btn" href="https://xenosfinance.com/premium-support"><span>✦ Premium</span></a>
+  </nav>
+</div>
+
+<div class="wrap">
+
+  <!-- Sentiment Hero -->
+  <div class="sentiment-hero">
+    <div class="sentiment-label">Overall Market Sentiment</div>
+    <div class="sentiment-value" style="color:#f0c040">MIXED 🟡</div>
+    <div class="sentiment-stats">
+      100 articles analyzed · Saturday, 05 December 2026 — 16:00 UTC
+    </div>
+    
+    <div class="sent-bar-wrap">
+      <div class="sent-bar-label">
+        <span style="color:#22c55e">▲ 9% Bullish</span>
+        <span style="color:#8892a4">● 61% Neutral</span>
+        <span style="color:#ef4444">▼ 30% Bearish</span>
+      </div>
+      <div class="sent-bar">
+        <div class="sent-bull" style="width:9%"></div>
+        <div class="sent-neut" style="width:61%"></div>
+        <div class="sent-bear" style="width:30%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Brief -->
+  <section class="ai-section">
+    <div class="ai-header">
+      <span class="ai-badge">✦ AI Analysis</span>
+      <span class="ai-title">Market Intelligence Brief</span>
+    </div>
+    <div class="ai-content">
+      <h3 class="brief-section-title">EXECUTIVE SUMMARY</h3>
+<p class="brief-p">Markets exhibit a mixed sentiment today driven by a combination of weak macroeconomic employment data and lingering tech sector concerns. The dominant theme centers on the unexpected contraction in U.S. non-farm payrolls and its ripple effects across equities, commodities, and digital assets.</p>
+<br>
+<h3 class="brief-section-title">MACRO & CENTRAL BANKS</h3>
+<p class="brief-p">The U.S. economy unexpectedly lost 6,000 jobs in November compared to expectations of a 90,000 gain, triggering a sharp decline in U.S. Treasury yields. Despite the shock payrolls contraction, traders still price in expectations that the Federal Reserve will raise interest rates next week due to persistent inflation. Concurrently, a Bank for International Settlements paper highlights how stablecoin demand lowers U.S. Treasury yields and lifts the dollar.</p>
+<br>
+<h3 class="brief-section-title">EQUITIES</h3>
+<p class="brief-p">Equities face downward pressure as stocks react to fresh concerns over Nvidia and OpenAI, overshadowing broader market resilience. Nvidia shares tumble alongside broader cybersecurity fluctuations. Meanwhile, analysts and investors reflect on the legacy of Warren Buffett following his passing, evaluating long-term portfolio strategies for Berkshire Hathaway.</p>
+<br>
+<h3 class="brief-section-title">COMMODITIES & ENERGY</h3>
+<p class="brief-p">Oil prices head for a weekly loss of about $5 per barrel as rising U.S. crude inventories and weakening Chinese demand outweigh Middle East risks. WTI and Brent crude fall following the U.S. employment decline and crude inventory builds. U.S. natural gas futures also drop on mild weather forecasts, while the U.S. oil and gas rig count remains steady at 607 active rigs.</p>
+<br>
+<h3 class="brief-section-title">CRYPTO</h3>
+<p class="brief-p">Digital assets experience severe downside volatility with Bitcoin slumping below $49,000 and Ethereum falling 11% in a broader market rout. Crypto-exposed stocks and assets decline amid a combination of AI security fears and macroeconomic headwinds. Ethereum developers also make strategic shifts, putting quantum security first while shelving a centerpiece of its planned 2027 upgrade.</p>
+<br>
+<h3 class="brief-section-title">FOREX & RATES</h3>
+<p class="brief-p">Treasury yields drop significantly following the shock U.S. payrolls contraction. European stocks and currencies draw support from potential bull signals noted by Morgan Stanley. Western allies and the Coalition of the Willing pursue sanctions against tankers supplying fuels to Russia to combat the shadow fleet.</p>
+<br>
+<h3 class="brief-section-title">GEOPOLITICAL RISK</h3>
+<p class="brief-p">NATO remains divided over whether to shoot down Russian missiles heading toward alliance airspace over Ukraine, as foreign ministers meet in Brussels with no current consensus. Qatar's prime minister champions diplomacy as an act of courage requiring continued dialogue during the Doha Forum. Meanwhile, international security concerns and cyber espionage reports involving hacked U.S. agencies add friction to geopolitical stability.</p>
+<br>
+<h3 class="brief-section-title">MARKET OUTLOOK</h3>
+<p class="brief-p">Traders must monitor upcoming Federal Reserve rate decision announcements and ongoing labor market data revisions. Key technical levels to watch include Bitcoin defending the $50,000 threshold and broader equity reactions to tech sector valuations. Energy traders should continue tracking U.S. inventory reports and Middle Eastern supply developments closely.</p>
+    </div>
+  </section>
+
+  <!-- Category Navigation -->
+  <nav class="cat-nav">
+    <a class="cat-tab" href="#cat-macro">Macro & Central Banks</a>
+<a class="cat-tab" href="#cat-equities">Equities</a>
+<a class="cat-tab" href="#cat-commodities">Commodities & Energy</a>
+<a class="cat-tab" href="#cat-crypto">Crypto</a>
+<a class="cat-tab" href="#cat-forex">Forex & Rates</a>
+<a class="cat-tab" href="#cat-geopolitics">Geopolitical Risk</a>
+  </nav>
+
+  <!-- Category Sections -->
+  
+    <section class="cat-section" id="cat-macro">
+      <div class="cat-header">
+        <span class="cat-label">Macro & Central Banks</span>
+        <span class="cat-sentiment" style="color:#f0c040">🟡 MIXED</span>
+        <span class="cat-count">13 articles</span>
+      </div>
+      <div class="articles-grid">
+        
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Macro & Central Banks</span>
+        <span class="article-source">Cointelegraph</span>
+        <span class="article-date">04 Dec 2026 17:18 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://cointelegraph.com/news/us-economy-loses-6000-jobs-november-fed-rate-decision?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound" target="_blank" rel="noopener">US economy loses 6,000 jobs in November ahead of Fed rate decision</a>
+      <p class="article-summary">The US economy lost 6,000 jobs in November, but traders still expect the Federal Reserve to raise interest rates next week as inflation remains high.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Macro & Central Banks</span>
+        <span class="article-source">CoinDesk</span>
+        <span class="article-date">05 Dec 2026 13:00 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.coindesk.com/business/2026/12/03/stablecoin-demand-lowers-u-s-treasury-yields-and-lifts-the-dollar-bis-paper" target="_blank" rel="noopener">Stablecoin demand lowers U.S. Treasury yields and lifts the dollar: BIS paper</a>
+      <p class="article-summary"></p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Macro & Central Banks</span>
+        <span class="article-source">Investing.com Forex</span>
+        <span class="article-date">04 Dec 2026 13:42 UTC</span>
+        <span class="article-sent" style="color:#ef4444">🔴 bearish</span>
+      </div>
+      <a class="article-title" href="https://www.investing.com/news/forex-news/german-bunds-rally-toward-3rd-weekly-gain-on-ai-selloff-payrolls-caution-5066502" target="_blank" rel="noopener">U.S. Treasury yields fall after shock payrolls contraction</a>
+      <p class="article-summary"></p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Macro & Central Banks</span>
+        <span class="article-source">CNBC Economy</span>
+        <span class="article-date">05 Dec 2026 13:54 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.cnbc.com/2026/12/05/baaja-permitting-law-energy-data-centers.html" target="_blank" rel="noopener">Trump just signed a law to speed up energy projects. What it means for customers and businesses</a>
+      <p class="article-summary">A new measure signed into law by President Donald Trump could speed up the federal permitting timeline. These groups are likely to benefit from it.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Macro & Central Banks</span>
+        <span class="article-source">Cointelegraph</span>
+        <span class="article-date">04 Dec 2026 21:48 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://cointelegraph.com/news/fincen-delays-mexc-transfer-ban-30-days-exchange-seeks-resolution?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound" target="_blank" rel="noopener">FinCEN delays MEXC transfer ban by 30 days as exchange seeks resolution</a>
+      <p class="article-summary">The US Treasury’s order restricting transfers involving MEXC will now take effect on Jan. 9, 2027, with all other provisions remaining unchanged.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Macro & Central Banks</span>
+        <span class="article-source">ForexLive</span>
+        <span class="article-date">04 Dec 2026 15:00 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://investinglive.com/news/us-december-umich-prelim-consumer-sentiment-vs-53-0-expected/" target="_blank" rel="noopener">US December UMich prelim consumer sentiment 55.7 vs 53.0 expected</a>
+      <p class="article-summary">Details of the latest consumer sentiment report from the University of Michigan, for the month of December 2026: Final Oct was 51.0 Current conditions 50.8 vs 51.0 prior Expectations 58.8 vs 50.9 prior 1-year inflation 3.5% vs 4.3% prior 5-year inflation 3.2% vs 3.4% prior This is a good set of numbers with improvements on all fronts. I take that more as a sign of the political temperature going…</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Macro & Central Banks</span>
+        <span class="article-source">CoinDesk</span>
+        <span class="article-date">04 Dec 2026 13:32 UTC</span>
+        <span class="article-sent" style="color:#ef4444">🔴 bearish</span>
+      </div>
+      <a class="article-title" href="https://www.coindesk.com/markets/2026/12/04/u-s-lost-6-000-jobs-in-november-even-as-unemployment-rate-dropped-to-4" target="_blank" rel="noopener">U.S. unexpectedly lost 6,000 jobs in November even as unemployment rate dropped to 4%</a>
+      <p class="article-summary"></p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Macro & Central Banks</span>
+        <span class="article-source">ForexLive</span>
+        <span class="article-date">04 Dec 2026 13:32 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://investinglive.com/news/canada-employment-change-for-november-23-9k-vs-20k-estimate/" target="_blank" rel="noopener">Canada Employment change for November 23.9K vs 20K estimate</a>
+      <p class="article-summary">The Canada jobs data for the month of November Unemployment rate 6.4% vs 6.6% expected. Prior 6.7%. Employment change +24.0K vs +20.0K expected. Prior −4.7K. November components compared with October Full-time employment +47.2K vs −18.1K last month. Part-time employment −23.0K vs +13.4K last month. Private-sector employment +70.0K vs −53.0K last month. Public-sector employment −27.0K vs +50.0K.…</p>
+    </div>
+      </div>
+    </section>
+
+    <section class="cat-section" id="cat-equities">
+      <div class="cat-header">
+        <span class="cat-label">Equities</span>
+        <span class="cat-sentiment" style="color:#f0c040">🟡 MIXED</span>
+        <span class="cat-count">14 articles</span>
+      </div>
+      <div class="articles-grid">
+        
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Equities</span>
+        <span class="article-source">MarketWatch</span>
+        <span class="article-date">05 Dec 2026 13:24 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.marketwatch.com/story/heres-what-lies-ahead-for-berkshire-hathaway-after-the-passing-of-warren-buffett-legendary-investor-and-marketwatch-fan-302e0a6f?mod=mw_rss_topstories" target="_blank" rel="noopener">Here’s what lies ahead for Berkshire Hathaway after the passing of Warren Buffett, legendary investor and MarketWatch fan</a>
+      <p class="article-summary">Also in Weekend Reads: What’s ahead for the Nvidia saga, cybersecurity ups and downs, and advice from the Moneyist.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Equities</span>
+        <span class="article-source">Cointelegraph</span>
+        <span class="article-date">04 Dec 2026 22:46 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://cointelegraph.com/news/why-metaplanet-might-sell-bitcoin-to-buy-back-its-stock?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound" target="_blank" rel="noopener">Why Metaplanet might sell Bitcoin to buy back its stock</a>
+      <p class="article-summary">Buying back discounted shares could leave Metaplanet with fewer coins in its treasury but more Bitcoin behind each remaining share.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Equities</span>
+        <span class="article-source">Cointelegraph</span>
+        <span class="article-date">04 Dec 2026 17:02 UTC</span>
+        <span class="article-sent" style="color:#ef4444">🔴 bearish</span>
+      </div>
+      <a class="article-title" href="https://cointelegraph.com/markets/bitcoin-defends-50k-stocks-us-jobs-miss-nvidia-woes?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound" target="_blank" rel="noopener">Bitcoin defends $50K as stocks ignore US jobs miss over Nvidia woes</a>
+      <p class="article-summary">Bitcoin avoided further downside at Friday’s Wall Street open as stocks fell on fresh concerns over Nvidia and OpenAI.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Equities</span>
+        <span class="article-source">MarketWatch</span>
+        <span class="article-date">05 Dec 2026 13:14 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.marketwatch.com/story/how-to-invest-your-retirement-account-like-warren-buffett-f8b1f469?mod=mw_rss_topstories" target="_blank" rel="noopener">How to invest your retirement account like Warren Buffett</a>
+      <p class="article-summary">These three principles don’t have much to do with stock picking or market timing.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Equities</span>
+        <span class="article-source">MarketWatch</span>
+        <span class="article-date">05 Dec 2026 13:14 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.marketwatch.com/story/why-has-the-stock-markets-most-famous-predictor-failed-3c45cd0e?mod=mw_rss_topstories" target="_blank" rel="noopener">Why has the stock market’s most famous predictor failed?</a>
+      <p class="article-summary">The market might not be as overvalued as we thought, but it’s not all good news</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Equities</span>
+        <span class="article-source">MarketWatch</span>
+        <span class="article-date">05 Dec 2026 13:31 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.marketwatch.com/story/tired-of-ai-whiplash-buy-these-4-chokepoint-stocks-instead-according-to-one-fund-manager-49d48298?mod=mw_rss_topstories" target="_blank" rel="noopener">Tired of AI whiplash? Buy these 4 ‘chokepoint’ stocks instead, according to one fund manager.</a>
+      <p class="article-summary">From TSMC to two under-the-radar Japanese robotics companies, here is how one money manager is playing the physical AI buildout.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Equities</span>
+        <span class="article-source">Investing.com Forex</span>
+        <span class="article-date">05 Dec 2026 13:18 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.investing.com/news/forex-news/bitcoin-down-138-at-41399-5068949" target="_blank" rel="noopener">Bitcoin down 13.8% at $41,399</a>
+      <p class="article-summary"></p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Equities</span>
+        <span class="article-source">Investing.com Stocks</span>
+        <span class="article-date">05 Dec 2026 12:14 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.investing.com/news/stock-market-news/when-will-ai-break-todays-encryption-analyst-shares-his-forecast-5068910" target="_blank" rel="noopener">When will AI break today’s encryption? Analyst shares his forecast</a>
+      <p class="article-summary"></p>
+    </div>
+      </div>
+    </section>
+
+    <section class="cat-section" id="cat-commodities">
+      <div class="cat-header">
+        <span class="cat-label">Commodities & Energy</span>
+        <span class="cat-sentiment" style="color:#f0c040">🟡 MIXED</span>
+        <span class="cat-count">21 articles</span>
+      </div>
+      <div class="articles-grid">
+        
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Commodities & Energy</span>
+        <span class="article-source">ForexLive</span>
+        <span class="article-date">04 Dec 2026 20:56 UTC</span>
+        <span class="article-sent" style="color:#ef4444">🔴 bearish</span>
+      </div>
+      <a class="article-title" href="https://investinglive.com/news/investinglive-americas-market-news-wrap-non-farm-payrolls-miss-estimates/" target="_blank" rel="noopener">investingLive Americas market news wrap: Non-farm payrolls miss estimates</a>
+      <p class="article-summary">US November non-farm payrolls -6K vs +90K expected Canada Employment change for November 23.9K vs 20K estimate US December UMich prelim consumer sentiment 55.7 vs 53.0 expected China said to have hacked several US agencies - report Nvidia shares tumble on a report they will delay 10-Q filing Markets: US 10-year yields down 6 bps to 5.01% WTI crude oil down $1.19 to $83.17 Gold up $54 to $3787 S P…</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Commodities & Energy</span>
+        <span class="article-source">OilPrice.com</span>
+        <span class="article-date">04 Dec 2026 16:44 UTC</span>
+        <span class="article-sent" style="color:#ef4444">🔴 bearish</span>
+      </div>
+      <a class="article-title" href="https://oilprice.com/Energy/Crude-Oil/Oil-Prices-Tumble-as-Demand-Fears-Overshadow-Hormuz-Risks.html" target="_blank" rel="noopener">Oil Prices Tumble as Demand Fears Overshadow Hormuz Risks</a>
+      <p class="article-summary">Oil prices head for a $5 weekly loss as rising U.S. inventories and weakening Chinese demand outweigh persistent Middle East risks. Friday, December 04, 2026 Oil prices are set for a hefty $5 per barrel loss this week as rising US crude and product inventories, thin trading activity after weeks of profit-taking and weakening Chinese demand have all joined forces, pushing ICE Brent down to $90 per…</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Commodities & Energy</span>
+        <span class="article-source">OilPrice.com</span>
+        <span class="article-date">04 Dec 2026 23:00 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://oilprice.com/Metals/Commodities/MIT-Lithium-Method-Tops-95-Extraction-Across-17-Rock-Types.html" target="_blank" rel="noopener">MIT Lithium Method Tops 95% Extraction Across 17 Rock Types</a>
+      <p class="article-summary">The production of lithium underpins the entire clean energy transition. The ‘white gold’ is essential in a wide range of clean energy tech components, but most critically is an essential ingredient in the batteries that are enabling the advance of electrification at a global scale. Lithium-ion batteries power electric vehicles, grid-scale energy storage, and smaller solar-plus-battery energy…</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Commodities & Energy</span>
+        <span class="article-source">OilPrice.com</span>
+        <span class="article-date">04 Dec 2026 21:00 UTC</span>
+        <span class="article-sent" style="color:#22c55e">🟢 bullish</span>
+      </div>
+      <a class="article-title" href="https://oilprice.com/Metals/Commodities/Earths-Ores-Beat-Most-Asteroids-a-New-Space-Mining-Report-Finds.html" target="_blank" rel="noopener">Earth’s Ores Beat Most Asteroids, a New Space Mining Report Finds</a>
+      <p class="article-summary">Interlune, a Seattle startup that has yet to land anything on the Moon, says it holds nearly $500 million in binding agreements to sell helium-3, an isotope it plans to scoop out of lunar soil. Most of the buyers, according to the company's July release, make the refrigerators that keep quantum computers cold. Asteroid mining, by contrast, has yet to reach commercial production, and a report this…</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Commodities & Energy</span>
+        <span class="article-source">Investing.com Commodities</span>
+        <span class="article-date">04 Dec 2026 20:18 UTC</span>
+        <span class="article-sent" style="color:#ef4444">🔴 bearish</span>
+      </div>
+      <a class="article-title" href="https://www.investing.com/news/commodities-news/oil-inches-up-after-more-than-2-drop-investors-eye-middle-east-disruptions-5065931" target="_blank" rel="noopener">Oil falls after US employment declines, crude inventories build</a>
+      <p class="article-summary"></p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Commodities & Energy</span>
+        <span class="article-source">OilPrice.com</span>
+        <span class="article-date">04 Dec 2026 18:32 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://oilprice.com/Energy/Crude-Oil/US-Oil-Gas-Rig-Count-Still-Stuck-in-the-Mud.html" target="_blank" rel="noopener">U.S. Oil, Gas Rig Count Still Stuck in the Mud</a>
+      <p class="article-summary">The total number of active drilling rigs for oil and gas in the United States stayed the same for the second week in a row, according to new data that Baker Hughes published Friday. The total rig count in the US remains at 607, up 58 from this same time last year. The number of active oil rigs stayed at 470 during the latest reporting period, according to the data. This is 57 above this same time…</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Commodities & Energy</span>
+        <span class="article-source">OilPrice.com</span>
+        <span class="article-date">04 Dec 2026 17:00 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://oilprice.com/Energy/Energy-General/Britains-Biggest-Undeveloped-Oilfield-Faces-Fresh-Delays.html" target="_blank" rel="noopener">Britain’s Biggest Undeveloped Oilfield Faces Fresh Delays</a>
+      <p class="article-summary">Andy Burnham has been warned that opposing an oil drilling project at Rosebank in the North Sea would constitute “gesture politics” as a decision is set to be pushed back into the new year. Reports on Wednesday suggested that energy secretary Miatta Fahnbulleh will not make an announcement on Rosebank until 2027. The government has been warned that the failure to sign off on the major drilling…</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Commodities & Energy</span>
+        <span class="article-source">Investing.com Commodities</span>
+        <span class="article-date">04 Dec 2026 15:44 UTC</span>
+        <span class="article-sent" style="color:#ef4444">🔴 bearish</span>
+      </div>
+      <a class="article-title" href="https://www.investing.com/news/commodities-news/us-natural-gas-futures-fall-on-mild-weather-forecast-93CH-5067664" target="_blank" rel="noopener">US natural gas futures fall on mild weather forecast</a>
+      <p class="article-summary"></p>
+    </div>
+      </div>
+    </section>
+
+    <section class="cat-section" id="cat-crypto">
+      <div class="cat-header">
+        <span class="cat-label">Crypto</span>
+        <span class="cat-sentiment" style="color:#f0c040">🟡 MIXED</span>
+        <span class="cat-count">29 articles</span>
+      </div>
+      <div class="articles-grid">
+        
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Crypto</span>
+        <span class="article-source">Cointelegraph</span>
+        <span class="article-date">05 Dec 2026 14:31 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://cointelegraph.com/news/what-happened-in-crypto-today?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound" target="_blank" rel="noopener">Here’s what happened in crypto today</a>
+      <p class="article-summary">Need to know what happened in crypto today? Here is the latest news on daily trends and events impacting Bitcoin price, blockchain, DeFi, Web3 and crypto regulation.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Crypto</span>
+        <span class="article-source">Cointelegraph</span>
+        <span class="article-date">04 Dec 2026 20:39 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://cointelegraph.com/interview/memecoins-had-to-walk-so-tokenized-rwas-could-run-solana-exec?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound" target="_blank" rel="noopener">‘Memecoins had to walk’ so tokenized RWAs could run: Solana exec</a>
+      <p class="article-summary">Memecoin trading proved Solana could support institutional-scale activity, helping attract financial firms, says the Solana Foundation’s Nick Ducoff.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Crypto</span>
+        <span class="article-source">Cointelegraph</span>
+        <span class="article-date">05 Dec 2026 14:23 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://cointelegraph.com/news/binance-announces-post-quantum-upgrade-for-blockchain-security?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound" target="_blank" rel="noopener">Binance announces post-quantum upgrade for blockchain security</a>
+      <p class="article-summary">The plan includes a cold-wallet migration and at least $10 million for blockchain security work.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Crypto</span>
+        <span class="article-source">Cointelegraph</span>
+        <span class="article-date">05 Dec 2026 10:23 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://cointelegraph.com/news/bronx-man-charged-with-6m-crypto-theft-in-coinbase-impersonation-fraud?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound" target="_blank" rel="noopener">Bronx man charged with $6M crypto theft in Coinbase impersonation fraud</a>
+      <p class="article-summary">The suspect and his co-conspirators allegedly stole crypto from more than 50 Coinbase customers by impersonating support staff, federal prosecutors said.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Crypto</span>
+        <span class="article-source">CoinDesk</span>
+        <span class="article-date">05 Dec 2026 09:00 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.coindesk.com/business/2026/12/05/lottura-unveils-blockchain-based-transparent-global-lottery-powered-by-crypto" target="_blank" rel="noopener">Lottura unveils blockchain-based transparent global lottery powered by crypto</a>
+      <p class="article-summary"></p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Crypto</span>
+        <span class="article-source">Investing.com Politics</span>
+        <span class="article-date">04 Dec 2026 22:47 UTC</span>
+        <span class="article-sent" style="color:#ef4444">🔴 bearish</span>
+      </div>
+      <a class="article-title" href="https://www.investing.com/news/cryptocurrency-news/ethereum-falls-11-in-rout-5068257" target="_blank" rel="noopener">Ethereum Falls 11% In Rout</a>
+      <p class="article-summary"></p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Crypto</span>
+        <span class="article-source">Investing.com Politics</span>
+        <span class="article-date">04 Dec 2026 22:00 UTC</span>
+        <span class="article-sent" style="color:#ef4444">🔴 bearish</span>
+      </div>
+      <a class="article-title" href="https://www.investing.com/news/cryptocurrency-news/bitcoin-slumps-to-28mth-low-as-ai-security-risks-rate-fears-weigh-5066163" target="_blank" rel="noopener">Bitcoin slumps below $49k, crypto-exposed stocks fall amid AI security fears</a>
+      <p class="article-summary"></p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Crypto</span>
+        <span class="article-source">Cointelegraph</span>
+        <span class="article-date">04 Dec 2026 19:52 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://cointelegraph.com/news/token-terminal-acquire-artemis-crypto-data-business?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound" target="_blank" rel="noopener">Token Terminal to acquire Artemis’ crypto data business</a>
+      <p class="article-summary">Artemis will focus on AI-powered investment research across asset classes, with its crypto data customers moving to Token Terminal.</p>
+    </div>
+      </div>
+    </section>
+
+    <section class="cat-section" id="cat-forex">
+      <div class="cat-header">
+        <span class="cat-label">Forex & Rates</span>
+        <span class="cat-sentiment" style="color:#22c55e">🟢 BULLISH</span>
+        <span class="cat-count">3 articles</span>
+      </div>
+      <div class="articles-grid">
+        
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Forex & Rates</span>
+        <span class="article-source">Investing.com Stocks</span>
+        <span class="article-date">05 Dec 2026 14:07 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.investing.com/news/stock-market-news/morgan-stanleys-bull-signal-why-european-stocks-could-be-set-for-a-rebound-5068969" target="_blank" rel="noopener">Morgan Stanley’s bull signal: Why European stocks could be set for a rebound</a>
+      <p class="article-summary"></p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Forex & Rates</span>
+        <span class="article-source">OilPrice.com</span>
+        <span class="article-date">04 Dec 2026 14:30 UTC</span>
+        <span class="article-sent" style="color:#22c55e">🟢 bullish</span>
+      </div>
+      <a class="article-title" href="https://oilprice.com/Latest-Energy-News/World-News/Europe-Targets-Fuel-Supply-to-Russia-in-Meeting-on-Shadow-Fleet-Deterrence.html" target="_blank" rel="noopener">Europe Targets Fuel Supply to Russia in Meeting on Shadow Fleet Deterrence</a>
+      <p class="article-summary">Western countries and allies led by the UK and France are discussing plans for sanctions against tankers supplying fuels to Russia in a summit in Paris on Friday centered on combating the shadow fleet. About 40 countries of the so-called Coalition of the Willing are taking part in the summit, aimed at discussing plans to further hit the shadow fleets that help Russia export and receive oil…</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Forex & Rates</span>
+        <span class="article-source">Investing.com Forex</span>
+        <span class="article-date">04 Dec 2026 22:08 UTC</span>
+        <span class="article-sent" style="color:#22c55e">🟢 bullish</span>
+      </div>
+      <a class="article-title" href="https://www.investing.com/news/forex-news/dollar-at-20mth-high-ahead-of-payrolls-test-asia-fx-falls-on-rate-hike-jitters-5066151" target="_blank" rel="noopener">Dollar retreats after US jobs data but gained for sixth straight week</a>
+      <p class="article-summary"></p>
+    </div>
+      </div>
+    </section>
+
+    <section class="cat-section" id="cat-geopolitics">
+      <div class="cat-header">
+        <span class="cat-label">Geopolitical Risk</span>
+        <span class="cat-sentiment" style="color:#f0c040">🟡 MIXED</span>
+        <span class="cat-count">20 articles</span>
+      </div>
+      <div class="articles-grid">
+        
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Geopolitical Risk</span>
+        <span class="article-source">OilPrice.com</span>
+        <span class="article-date">04 Dec 2026 15:00 UTC</span>
+        <span class="article-sent" style="color:#ef4444">🔴 bearish</span>
+      </div>
+      <a class="article-title" href="https://oilprice.com/Geopolitics/Europe/NATO-Divided-Over-Shooting-Down-Russian-Missiles-Over-Ukraine.html" target="_blank" rel="noopener">NATO Divided Over Shooting Down Russian Missiles Over Ukraine</a>
+      <p class="article-summary">NATO Secretary-General Mark Rutte said that there was "no consensus" within the military alliance on whether to shoot down Russian missiles heading toward the alliance in Ukrainian airspace, as the foreign ministers of member states met in Brussels on December 2. US Secretary of State Marco Rubio, who also attended the meeting, warned that Moscow's all-out war against Ukraine risked drawing other…</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Geopolitical Risk</span>
+        <span class="article-source">Al Jazeera</span>
+        <span class="article-date">05 Dec 2026 12:44 UTC</span>
+        <span class="article-sent" style="color:#ef4444">🔴 bearish</span>
+      </div>
+      <a class="article-title" href="https://www.aljazeera.com/video/newsfeed/2026/12/5/qatars-pm-says-diplomacy-requires-courage-not-weakness-at-doha-forum?traffic_source=rss" target="_blank" rel="noopener">Qatar’s PM says diplomacy requires courage not weakness at Doha Forum</a>
+      <p class="article-summary">Qatar’s prime minister has defended diplomacy as an act of courage, urging continued dialogue to resolve conflicts.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Geopolitical Risk</span>
+        <span class="article-source">MarketWatch</span>
+        <span class="article-date">05 Dec 2026 13:08 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.marketwatch.com/story/what-warren-buffett-can-teach-families-about-estate-planning-c5c5fe17?mod=mw_rss_topstories" target="_blank" rel="noopener">What Warren Buffett can teach families about estate planning</a>
+      <p class="article-summary">As people mourn the iconic investor, they should also heed his estate-planning wisdom.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Geopolitical Risk</span>
+        <span class="article-source">Al Jazeera</span>
+        <span class="article-date">05 Dec 2026 15:20 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.aljazeera.com/news/2026/12/5/irans-araghchi-says-us-war-goals-have-failed-urges-negotiated-solution?traffic_source=rss" target="_blank" rel="noopener">Iran’s Araghchi says US war goals have failed, urges negotiated solution</a>
+      <p class="article-summary">Foreign minister says Tehran has the right to defend itself by carrying out strikes on US targets in the region.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Geopolitical Risk</span>
+        <span class="article-source">Al Jazeera</span>
+        <span class="article-date">05 Dec 2026 14:15 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.aljazeera.com/news/2026/12/5/how-are-ships-getting-through-bab-al-mandeb-despite-houthi-threat?traffic_source=rss" target="_blank" rel="noopener">How are ships getting through Bab al-Mandeb despite Houthi threat?</a>
+      <p class="article-summary">Shipping through the Bab al-Mandeb strait at its highest point since December 2023 despite continued conflict in Yemen</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Geopolitical Risk</span>
+        <span class="article-source">Al Jazeera</span>
+        <span class="article-date">05 Dec 2026 12:31 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.aljazeera.com/news/2026/12/5/red-sea-port-targeted-by-houthis-as-fighting-continues-with-saudi-coalition?traffic_source=rss" target="_blank" rel="noopener">Yemen’s Houthis attack Saudi Arabia’s Red Sea port as coalition bombs Sanaa</a>
+      <p class="article-summary">The Saudi-led coalition said it intercepted and destroyed several drones launched by the Houthis towards the kingdom.</p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Geopolitical Risk</span>
+        <span class="article-source">Investing.com Stocks</span>
+        <span class="article-date">05 Dec 2026 11:18 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.investing.com/news/stock-market-news/anthropic-and-openai-systems-vulnerable-to-chinese-state-hackers-ft-reports-5067924" target="_blank" rel="noopener">China-linked hackers behind AI-powered breaches at US agencies, NYT reports</a>
+      <p class="article-summary"></p>
+    </div>
+
+    <div class="article-card">
+      <div class="article-meta">
+        <span class="article-cat">Geopolitical Risk</span>
+        <span class="article-source">Investing.com Commodities</span>
+        <span class="article-date">04 Dec 2026 20:42 UTC</span>
+        <span class="article-sent" style="color:#8892a4">⚪ neutral</span>
+      </div>
+      <a class="article-title" href="https://www.investing.com/news/commodities-news/qatars-emir-trump-discuss-regional-diplomacy-maritime-security-and-gaza-5067958" target="_blank" rel="noopener">Qatar’s emir, Trump discuss regional diplomacy, maritime security and Gaza</a>
+      <p class="article-summary"></p>
+    </div>
+      </div>
+    </section>
+
+  <!-- Footer -->
+  <footer class="page-footer">
+    <span>© XenosFinance 2026</span>
+    <div class="footer-links">
+      <a href="https://xenosfinance.com">Home</a>
+      <a href="https://xenosfinance.com/dashboard">Dashboard</a>
+      <a href="https://t.me/xenosfin" target="_blank">Telegram</a>
+      <a href="https://xenosfinance.com/premium-support">Premium</a>
+    </div>
+    <span>⚠ Not investment advice</span>
+  </footer>
+
+</div>
+</body>
+</html>

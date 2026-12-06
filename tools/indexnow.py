@@ -29,7 +29,7 @@ LANGS = ("it", "es", "ru", "uk")
 
 STATIC = ["/", "/dashboard", "/calendar", "/elliottwave", "/XenosBlog", "/daily-education", "/analysis/",
           "/analysis/oil-market", "/cot/", "/futures-flow/", "/oil-options/", "/gold-macro/", "/gamma/", "/intelligence/", "/market-brief",
-          "/trading-ideas", "/live-setups", "/xenoswaves_charts", "/topics", "/support", "/llms.txt"]
+          "/trading-ideas", "/technical-summary", "/xenoswaves_charts", "/topics", "/support", "/llms.txt"]
 
 
 def key():
