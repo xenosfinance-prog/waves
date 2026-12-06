@@ -4205,15 +4205,24 @@ async function saveSignal(event, idx, signalType) {
   const filename = `${dateStr}_${sig.pair}_${selectedTF}_${sig.direction}_${timeStr}.json`;
   const path = `${folder}/${filename}`;
 
+  // 2026-12-06 checkup: prezzi salvati con max 5 decimali (prima entry/sl/tp/atr finivano
+  // nel JSON a 15-16 decimali, es. AUDJPY entry 105.94830374145508)
+  const px5 = v => { const n = parseFloat(v); return isFinite(n) ? Number(n.toFixed(5)) : v; };
   const payload = {
     ...sig,
     timeframe: selectedTF,
     signal_type: signalType,
     saved_at: now.toISOString(),
-    entry:  parseFloat(sig.entry),
-    sl:     parseFloat(sig.sl),
-    tp:     parseFloat(sig.tp),
+    entry:  px5(sig.entry),
+    sl:     px5(sig.sl),
+    tp:     px5(sig.tp),
   };
+  if (sig.atr != null) payload.atr = px5(sig.atr);
+  if (sig.ew && typeof sig.ew === 'object') {
+    payload.ew = { ...sig.ew };
+    if (sig.ew.target != null) payload.ew.target = px5(sig.ew.target);
+    if (sig.ew.inval  != null) payload.ew.inval  = px5(sig.ew.inval);
+  }
 
   try {
     // Check if file exists first
