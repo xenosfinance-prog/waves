@@ -2029,6 +2029,14 @@ Be concise, professional, data-driven. Use the actual numbers provided. No discl
     // Parse sections from AI response
     const sections = {};
     const sectionNames = ['RISK SENTIMENT','DOLLAR & FOREX','COMMODITIES','EQUITIES & BONDS','CRYPTO','INTERMARKET CONCLUSION'];
+    // 2026-12-06: l'AI a volte scrive i titoli come "## RISK SENTIMENT", "**RISK SENTIMENT —**" o
+    // "**1. Risk Sentiment**": nessuna sezione veniva riconosciuta e il pannello restava vuoto (solo la barra).
+    // Titoli normalizzati in "**NOME**" prima del parsing.
+    const _canon = (x) => String(x).toUpperCase().replace(/\bAND\b/g, '&').replace(/[^A-Z&]/g, '');
+    const _alt = sectionNames.map(n => n.replace(/&/g, '(?:&|and)').replace(/ /g, '\\s*')).join('|');
+    // titolo = riga che inizia con #, ** o "1." oppure seguita da trattino/due punti/fine riga
+    const _secRe = new RegExp('^[ \\t>]*(?:(?:#+|\\*\\*|__)[ \\t]*(?:\\d+[.)][ \\t]*)?(' + _alt + ')[ \\t*_]*[-–—:]?|(?:\\d+[.)][ \\t]*)?(' + _alt + ')[ \\t*_]*(?:[-–—:]|$))[ \\t*_]*', 'gim');
+    text = text.replace(_secRe, (m0, a, b) => { const k = sectionNames.find(n => _canon(n) === _canon(a || b)); return k ? '\n**' + k + '** ' : m0; });
     sectionNames.forEach((name, i) => {
       const next = sectionNames[i+1];
       const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -2082,6 +2090,8 @@ Be concise, professional, data-driven. Use the actual numbers provided. No discl
     }).join('');
 
     const cryptoTxt = (sections['CRYPTO']||'').replace(/\n/g,' ').trim();
+    // 2026-12-06: se non si riconosce nessuna sezione si mostra il testo intero invece di un pannello vuoto
+    const _noSec = !sectionNames.some(n => sections[n]);
     const conclusionTxt = (sections['INTERMARKET CONCLUSION']||'').replace(/\n/g,' ').trim();
 
     _lastIntermarketAnalysis = { sections, sentimentLabel, hm };
@@ -2108,7 +2118,7 @@ Be concise, professional, data-driven. Use the actual numbers provided. No discl
         ${imDataLine ? `<div style="font-size:8px;color:var(--muted);letter-spacing:.5px;margin-top:6px;">${imDataLine}</div>` : ''}
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border);margin-bottom:1px;">${cards}</div>
+      ${_noSec ? `<div style="font-size:11px;color:var(--ink2);line-height:1.7;">${html}</div>` : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border);margin-bottom:1px;">${cards}</div>`}
 
       ${cryptoTxt ? `<div style="background:var(--bg2);padding:12px 14px;margin-top:1px;">
         <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
