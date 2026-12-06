@@ -1757,8 +1757,18 @@ function _lang() { return localStorage.getItem('xenos_lang') || 'en'; }
 const IM_FF_URL = 'https://waves-production-ddbf.up.railway.app/ff-calendar?weeks=thisweek';
 const IM_TREND_SYMS = {
   'DX-Y.NYB':'DXY', '^GSPC':'S&P 500', '^NDX':'NASDAQ 100', '^VIX':'VIX', '^TNX':'US 10Y',
-  'GC=F':'GOLD', 'CL=F':'OIL WTI', 'HG=F':'COPPER', 'USDJPY=X':'USD/JPY', 'EURUSD=X':'EUR/USD', 'BTC-USD':'BTC'
+  'GC=F':'GOLD', 'CL=F':'OIL WTI', 'HG=F':'COPPER', 'USDJPY=X':'USD/JPY', 'EURUSD=X':'EUR/USD', 'BTC-USD':'BTC',
+  // 2026-12-06: quadro intermarket completo (azioni, bond, materie prime, dollaro) come i market summary pro
+  '^RUT':'RUSSELL 2000', 'TLT':'TLT 20Y+ TREASURIES', 'SI=F':'SILVER', 'DBC':'COMMODITY INDEX (DBC)'
 };
+// 2026-12-06: tabella per classe di attivo (ultimo, 1D, 5D, 1M) dalle chiusure giornaliere reali
+const IM_BOARD = [
+  ['Equities', [['^GSPC', 'S&P 500'], ['^NDX', 'NDX'], ['^RUT', 'Russell 2000']]],
+  ['Bonds', [['^TNX', 'US 10Y yield', 'y'], ['TLT', 'TLT 20Y+ Treasuries']]],
+  ['Commodities', [['DBC', 'Commodity index (DBC)'], ['GC=F', 'Gold'], ['SI=F', 'Silver'], ['CL=F', 'WTI crude'], ['HG=F', 'Copper']]],
+  ['Dollar & FX', [['DX-Y.NYB', 'Dollar index (DXY)'], ['EURUSD=X', 'EUR/USD'], ['USDJPY=X', 'USD/JPY']]],
+  ['Volatility & crypto', [['^VIX', 'VIX'], ['BTC-USD', 'Bitcoin']]],
+];
 window._imCandleCache = window._imCandleCache || {};
 
 async function imFetchDaily(sym) {
@@ -1873,7 +1883,13 @@ async function imContext() {
     ? Math.round(50 + 50 * parts.reduce((s, [, v]) => s + v, 0) / parts.length)
     : null;
 
-  return {trend, corrs, score, parts, vixLast, events};
+  const board = IM_BOARD.map(([grp, items]) => [grp, items.filter(([s]) => C[s]).map(([s, name, kind]) => {
+    const c = C[s], n = c.length, last = c[n - 1].c;
+    const ch = (b) => n > b ? (kind === 'y' ? (last - c[n - 1 - b].c) * 100 : (last / c[n - 1 - b].c - 1) * 100) : null;
+    return {name: s === '^NDX' ? imNasLabel.replace('NASDAQ', 'Nasdaq') : name, last, kind, d1: ch(1), d5: ch(5), m1: ch(21), date: c[n - 1].d};
+  })]).filter(([, rows]) => rows.length);
+
+  return {trend, corrs, score, parts, vixLast, events, board};
 }
 
 function imContextText(ctx) {
@@ -2080,6 +2096,21 @@ FORMAT (strict): each heading exactly as **NAME** on its own line, then 2–3 sh
       </div>`).join('');
     const conclusionTxt = sections['INTERMARKET CONCLUSION'] || '';
     const _noSec = !_secHtml && !conclusionTxt;
+    // 2026-12-06: quadro dei mercati per classe di attivo (dati reali, non AI)
+    const _bLast = (r) => r.kind === 'y' ? r.last.toFixed(3) + '%' : r.last >= 1000 ? r.last.toLocaleString('en-US', {maximumFractionDigits: 0})
+      : r.last.toFixed(r.last < 10 ? 4 : 2);
+    const _bCh = (v, kind) => v == null ? '<span style="color:var(--muted)">—</span>'
+      : `<span style="color:${v > 0 ? 'var(--green2)' : v < 0 ? 'var(--red2)' : 'var(--ink2)'};">${v > 0 ? '+' : ''}${kind === 'y' ? Math.round(v) + ' bp' : v.toFixed(2) + '%'}</span>`;
+    const _th = 'font-size:8px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;font-weight:400;padding:6px 10px;';
+    const _boardHtml = ctx && ctx.board && ctx.board.length ? `
+      <div style="margin:4px 0 12px;border:1px solid var(--border);font-family:var(--mono);overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:11px;">
+          <tr style="background:var(--bg2);"><th style="${_th}text-align:left;">Market</th><th style="${_th}text-align:right;">Last</th><th style="${_th}text-align:right;">1D</th><th style="${_th}text-align:right;">5D</th><th style="${_th}text-align:right;">1M</th></tr>
+          ${ctx.board.map(([grp, rows]) => `<tr><td colspan="5" style="padding:8px 10px 4px;font-size:9px;letter-spacing:2px;color:var(--gold);text-transform:uppercase;border-top:1px solid var(--border);">${grp}</td></tr>` +
+            rows.map(r => `<tr><td style="padding:4px 10px;color:var(--ink2);">${r.name}</td><td style="padding:4px 10px;text-align:right;color:var(--ink);">${_bLast(r)}</td><td style="padding:4px 10px;text-align:right;">${_bCh(r.d1, r.kind)}</td><td style="padding:4px 10px;text-align:right;">${_bCh(r.d5, r.kind)}</td><td style="padding:4px 10px;text-align:right;">${_bCh(r.m1, r.kind)}</td></tr>`).join('')).join('')}
+        </table>
+        <div style="padding:6px 10px;font-size:8px;letter-spacing:.5px;color:var(--muted);border-top:1px solid var(--border);">Daily closes · 10Y yield change in basis points · 1M = 21 sessions</div>
+      </div>` : '';
 
     _lastIntermarketAnalysis = { sections, sentimentLabel, hm };
 
@@ -2104,6 +2135,8 @@ FORMAT (strict): each heading exactly as **NAME** on its own line, then 2–3 sh
         </div>
         ${imDataLine ? `<div style="font-size:8px;color:var(--muted);letter-spacing:.5px;margin-top:6px;">${imDataLine}</div>` : ''}
       </div>
+
+      ${_boardHtml}
 
       ${_noSec ? `<div style="font-size:11px;color:var(--ink2);line-height:1.7;">${html}</div>` : `
       <div style="background:var(--bg3);border-left:3px solid var(--gold);padding:14px 18px;font-family:var(--mono);font-size:11px;line-height:1.75;">
