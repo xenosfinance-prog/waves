@@ -1745,23 +1745,37 @@ function calcADX(candles, period=14) {
 //  5. R:R sotto 1:2
 // ══════════════════════════════════════════════════════════════
 let sigRejected = [];
-// 2026-12-04: pattern spenti dopo il backtest su dati reali (D1, 5 anni, 30 mercati, codice del motore).
-// Fib 61.8% Bounce: 5.137 trade, 19,6% vincenti, media -0,56R → il peggiore (AUDJPY BUY H4 del 04/12).
-const SIG_DISABLED = { 'Fib 61.8% Bounce': 'backtest 5y: -0.56R per trade, 19.6% win',
-  // 2026-12-04: anche con le linee proiettate i canali non hanno vantaggio (Rising -0,28R su 63 trade)
-  'Rising Channel': 'backtest 5y: -0.28R per trade', 'Falling Channel': 'backtest 5y: no edge (-0.01R)' };
-function sigGate(r, ctx) {
+// ══════════════════════════════════════════════════════════════
+// 2026-12-04 — SOLO PATTERN VALIDATI DAL BACKTEST
+// Backtest sul codice vero del motore, dati reali Yahoo, 30 mercati: D1 5 anni, H4/H1 2 anni
+// (tools/backtest_patterns.js, workflow "Pattern backtest"). Ingressi LIMIT conteggiati solo se
+// eseguiti; candela che tocca stop e target = stop. Criteri per entrare qui (tutti):
+//   ≥100 trade · media ≥ +0,15R · almeno +0,15R meglio di ingressi CASUALI con stesso stop/target
+//   · positivo in entrambe le metà del periodo (≥ +0,05R) · ≥20% vincenti.
+// Per ogni pattern le regole del filtro che lo hanno reso positivo (rr, trend, ew, mid, level).
+// Tutto il resto (e ogni pattern su M15, non testato) viene scartato con il motivo.
+// ══════════════════════════════════════════════════════════════
+const SIG_VALIDATED = {
+  D1: { 'Cup & Handle':        { rules: ['rr'],                                bt: 'D1 · 5y · 172 trades · 46.5% win · +0.36R/trade' } },
+  H4: { 'Ichimoku Breakout':   { rules: ['rr', 'trend', 'ew'],                 bt: 'H4 · 2y · 157 trades · 36.9% win · +0.33R/trade' },
+        'Ascending Triangle':  { rules: ['rr', 'trend', 'ew', 'mid', 'level'], bt: 'H4 · 2y · 136 trades · 26.5% win · +0.59R/trade' } },
+  H1: { 'Ascending Triangle':  { rules: ['rr', 'trend', 'ew', 'mid', 'level'], bt: 'H1 · 2y · 561 trades · 23.7% win · +0.36R/trade' },
+        'Descending Triangle': { rules: ['rr', 'trend', 'ew', 'mid', 'level'], bt: 'H1 · 2y · 486 trades · 21.2% win · +0.20R/trade' },
+        'Bear Flag':           { rules: ['rr', 'trend', 'ew', 'mid', 'level'], bt: 'H1 · 2y · 219 trades · 36.5% win · +0.19R/trade' } },
+};
+function sigValidated(pattern) { return (SIG_VALIDATED[selectedTF] || {})[pattern] || null; }
+// 2026-12-04: i controlli separati (il backtest li misura uno per uno); null = superato
+function sigGateChecks(r, ctx) {
   const { price, atr, ema20, ema50, highs, lows, ew } = ctx;
-  const buy = r.direction === 'BUY';
-  if (SIG_DISABLED[r.pattern]) return 'pattern disattivato (' + SIG_DISABLED[r.pattern] + ')';
+  const buy = r.direction === 'BUY', out = { trend: null, ew: null, mid: null, level: null, rr: null };
   if (ema20 && ema50) {
     const up = ema20 > ema50 && price > ema20, dn = ema20 < ema50 && price < ema20;
-    if (buy && dn)  return 'contro il trend (EMA20 < EMA50, prezzo sotto EMA20)';
-    if (!buy && up) return 'contro il trend (EMA20 > EMA50, prezzo sopra EMA20)';
+    if (buy && dn)  out.trend = 'contro il trend (EMA20 < EMA50, prezzo sotto EMA20)';
+    if (!buy && up) out.trend = 'contro il trend (EMA20 > EMA50, prezzo sopra EMA20)';
   }
   if (ew && ew.bias && ew.bias !== 'neutral') {
-    if (buy && ew.bias === 'bearish')  return 'contro il conteggio Elliott (onda ' + ew.wave + ' ribassista)';
-    if (!buy && ew.bias === 'bullish') return 'contro il conteggio Elliott (onda ' + ew.wave + ' rialzista)';
+    if (buy && ew.bias === 'bearish')  out.ew = 'contro il conteggio Elliott (onda ' + ew.wave + ' ribassista)';
+    if (!buy && ew.bias === 'bullish') out.ew = 'contro il conteggio Elliott (onda ' + ew.wave + ' rialzista)';
   }
   const n = highs.length, look = Math.min(20, n - 1);
   if (look >= 10) {
@@ -1772,14 +1786,22 @@ function sigGate(r, ctx) {
       const breakout = buy ? price > hi : price < lo;
       const atEdge = buy ? pos <= 0.35 : pos >= 0.65;
       if (!breakout && !atEdge)
-        return 'ingresso a metà struttura (' + Math.round(pos * 100) + '% del range 20 candele, nessuna rottura)';
+        out.mid = 'ingresso a metà struttura (' + Math.round(pos * 100) + '% del range 20 candele, nessuna rottura)';
     }
   }
   const ks = r.key_sr || {};
-  if (!buy && ks.resistance != null && price > ks.resistance + atr * 0.1) return 'prezzo già sopra la resistenza citata';
-  if (buy && ks.support != null && price < ks.support - atr * 0.1)      return 'prezzo già sotto il supporto citato';
+  if (!buy && ks.resistance != null && price > ks.resistance + atr * 0.1) out.level = 'prezzo già sopra la resistenza citata';
+  if (buy && ks.support != null && price < ks.support - atr * 0.1)      out.level = 'prezzo già sotto il supporto citato';
   const sd = Math.abs(r.sl - r.entry), td = Math.abs(r.tp - r.entry);
-  if (!(sd > 0) || td / sd < MIN_RR) return 'R:R 1:' + (sd > 0 ? (td / sd).toFixed(1) : '0') + ' sotto 1:' + MIN_RR;
+  if (!(sd > 0) || td / sd < MIN_RR) out.rr = 'R:R 1:' + (sd > 0 ? (td / sd).toFixed(1) : '0') + ' sotto 1:' + MIN_RR;
+  return out;
+}
+function sigGate(r, ctx) {
+  const v = sigValidated(r.pattern);
+  if (!v) return 'non validato dal backtest su ' + selectedTF;
+  const c = sigGateChecks(r, ctx);
+  for (const k of v.rules) if (c[k]) return c[k];
+  if (c.rr) return c.rr;   // R:R minimo sempre
   return null;
 }
 
@@ -2370,7 +2392,7 @@ function detectPattern(candles, atr, currentPrice, ctxExtra) {
   const tradable = [], gateOut = [];
   for (const r of validated) {
     const why = sigGate(r, gateCtx);
-    if (ctxExtra && ctxExtra.collect) ctxExtra.collect(r, why);   // usato solo dal backtest
+    if (ctxExtra && ctxExtra.collect) ctxExtra.collect(r, why, sigGateChecks(r, gateCtx));   // usato solo dal backtest
     if (why) gateOut.push({ pattern: r.pattern, direction: r.direction, why });
     else tradable.push(r);
   }
@@ -2378,6 +2400,7 @@ function detectPattern(candles, atr, currentPrice, ctxExtra) {
     if (gateOut.length && ctxExtra && ctxExtra.onReject) ctxExtra.onReject(gateOut);
     return null;
   }
+  tradable.forEach(r => { const v = sigValidated(r.pattern); if (v) r.backtest = v.bt; });
   tradable.sort((a,b)=>b.confidence-a.confidence);
   return tradable[0];
 }
@@ -2461,6 +2484,7 @@ async function analyzePair(pair, livePrices) {
     cfd:          detected.cfd || null,
     candleCount:  candles.length,
     ew,                                       // 2026-10-28: conteggio del motore EW sulle stesse candele
+    backtest:     detected.backtest || null,  // 2026-12-04: record del backtest del pattern
   };
 }
 
@@ -2506,6 +2530,7 @@ function sigDeskBadges(sig) {
   const b = (txt, col) => '<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 8px;border:1px solid ' + col
     + ';color:' + col + ';font-family:\'IBM Plex Mono\',monospace;font-size:10px;letter-spacing:.5px;">' + txt + '</span>';
   let h = b('⏱ ' + (sig.horizon || sigHorizon(selectedTF)), '#60a5fa');
+  if (sig.backtest) h += b('✓ Backtest ' + sig.backtest, '#34d399');
   const d = sig.desk || {};
   const dirTxt = x => x === 'BUY' ? 'LONG' : 'SHORT';
   if (d.ew === 'aligned') h += b('✓ Aligned with XENOS Wave swing view (' + dirTxt(d.ewInfo.dir) + ')', '#34d399');
@@ -2742,6 +2767,7 @@ async function generateSignals() {
         sig.rr         = algo.rr;
         sig.confidence = algo.confidence;
         sig.cfd        = algo.cfd || null;
+        sig.backtest   = algo.backtest || null;
         sig.atr        = algo.atr;
         // 2026-10-28: Elliott Wave dal motore, mai dall'AI
         sig.ew         = algo.ew || null;
@@ -4085,6 +4111,7 @@ async function doSendToTelegram(idx) {
       `${dir} <b>${t(sig.pair)}</b> — ${t(sig.direction)}`,
       `📐 <b>${t(sig.pattern)}</b>  ·  ${t(selectedTF)}  ·  ${t(sig.confidence)}% confidence`,
       `⏱ <i>${t(sig.horizon || sigHorizon(selectedTF))}</i>`,
+      ...(sig.backtest ? [`📊 <i>Backtest: ${t(sig.backtest)}</i>`] : []),
       ``,
       `<b>Entry:</b>       ${t(fmt(sig.entry, sig.pair))}`,
       `<b>Stop Loss:</b>   ${t(fmt(sig.sl, sig.pair))}`,
@@ -4129,6 +4156,7 @@ async function doSendToTelegram(idx) {
         `${dir} ${t(sig.pair)} — ${t(sig.direction)}`,
         `📐 ${t(sig.pattern)} · ${t(selectedTF)} · ${t(sig.confidence)}% confidence`,
         `⏱ ${t(sig.horizon || sigHorizon(selectedTF))}`,
+        ...(sig.backtest ? [`📊 Backtest: ${t(sig.backtest)}`] : []),
         ``,
         `Entry: ${t(fmt(sig.entry, sig.pair))}`,
         `Stop Loss: ${t(fmt(sig.sl, sig.pair))}`,
