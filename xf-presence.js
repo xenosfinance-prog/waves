@@ -3,6 +3,14 @@
    Ogni 60 s solo mentre la scheda è visibile. Le visite dell'admin non vengono contate. */
 (function () {
   try {
+    /* 2026-12-06: l'indirizzo tecnico di Cloudflare (copia del sito) porta su xenosfinance.com;
+       anteprime delle PR (*.waves-2qc.pages.dev) e localhost non vengono contate nelle statistiche */
+    var host = location.hostname;
+    if (host === 'waves-2qc.pages.dev') {
+      location.replace('https://xenosfinance.com' + location.pathname + location.search + location.hash);
+      return;
+    }
+    if (!/(^|\.)xenosfinance\.com$/.test(host)) return;
     if (window.__xfPresenceOn) return;
     window.__xfPresenceOn = true;
     if (navigator.webdriver) return;
