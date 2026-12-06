@@ -589,32 +589,51 @@ def build_page(res, hist, now):
             CUR_DEC = res[k].get("dec", MARKETS[k].get("dec", 0))
             b.append(panel(k, res[k], hist.get(k, [])))
     CUR_DEC = 0
-    b.append(f'<div class="box"><p><b>{L("How it is calculated", "Come è calcolato")}</b></p><p>' + L(
-        ("Russell 2000 and Dow Jones use the option chain of their ETF (IWM, DIA) converted to index points with the "
-         "live price ratio. Commodities use the option chain of the ETF (gold GLD, silver SLV, WTI USO, Brent BNO, "
-         "natural gas UNG), with levels in the ETF price and the futures equivalent shown; each one is published only after several consecutive runs pass our data-quality checks "
-         "(open-interest coverage, liquidity, stable zero gamma). " if len(res) > 1 else "") +
-        "Full option chains of the index and its ETF (SPX + SPY; SPY strikes converted to index points). "
-        "For every expiry the forward comes from put-call parity; implied volatility is computed by us from the "
-        "bid/ask mid of the out-of-the-money option at each strike (Black-76), so stale or broken vendor IVs are not "
-        "used. Gamma × open interest × 100 gives each contract's dollar gamma per 1% move. Zero gamma and the "
-        f"profile use every expiry; call and put walls use expiries within {NEAR_DAYS} days. Standard convention: "
-        "dealers are long calls and short puts — true on average for index options, not on every strike, so treat "
-        "the zero gamma as a zone, not a precise line. Open interest is updated by the exchanges once a day; prices "
-        "are delayed about 15 minutes. Index levels are cash; ES futures trade at a basis.",
-        ("Russell 2000 e Dow Jones usano la catena di opzioni del loro ETF (IWM, DIA) riportata in punti indice con "
-         "il rapporto dei prezzi live. Le materie prime usano la catena dell'ETF (oro GLD, argento SLV, WTI USO, "
-         "Brent BNO, gas naturale UNG), con i livelli nel prezzo dell'ETF e l'equivalente sul future; ognuno va in pagina solo dopo diverse corse consecutive che superano i nostri "
-         "controlli sulla qualità dei dati (copertura dell'open interest, liquidità, Zero Gamma stabile). " if len(res) > 1 else "") +
-        "Catene complete delle opzioni sull'indice e sul suo ETF (SPX + SPY; strike di SPY convertiti "
-        "in punti indice). Per ogni scadenza il forward si ricava dalla parità put-call; la volatilità implicita la "
-        "calcoliamo noi dal prezzo medio bid/ask dell'opzione OTM di ogni strike (Black-76), così non usiamo IV del "
-        "fornitore vecchie o errate. Gamma × open interest × 100 dà il dollar gamma di ogni contratto per un "
-        "movimento dell'1%. Zero Gamma e profilo usano tutte le scadenze; call e put wall le scadenze entro "
-        f"{NEAR_DAYS} giorni. Convenzione standard: dealer lunghi le call e corti le put — vero in media sulle opzioni "
-        "su indici, non su ogni strike, quindi la Zero Gamma va letta come una zona, non come una linea precisa. "
-        "L'open interest viene aggiornato dalle borse una volta al giorno; i prezzi hanno circa 15 minuti di ritardo. "
-        "I livelli sono dell'indice cash; i futures ES quotano con una base.") + "</p>"
+    # 2026-12-06: metodo in punti brevi (prima un unico blocco di testo, con mercati non in pagina come BNO e UNG)
+    idx_on = [MARKETS[k]["name"][0] for k in ("rut", "dji") if k in res]
+    _cn = {"gld": ("gold", "oro"), "slv": ("silver", "argento"), "uso": ("WTI", "WTI"), "bno": ("Brent", "Brent"),
+           "ung": ("natural gas", "gas naturale")}
+    com_on = [(_cn[k], MARKETS[k]["short"]) for k in ("gld", "slv", "uso", "bno", "ung") if k in res]
+    pts = [
+        (("Data", "Dati"),
+         ("Full option chains of SPX and SPY for the S&P 500 (SPY strikes converted to index points)"
+          + (f"; {' and '.join(idx_on)} from the option chain of their ETF (IWM, DIA), converted to index points"
+             if idx_on else "")
+          + (f"; commodities from the ETF chain ({', '.join(f'{n[0]} {t}' for n, t in com_on)}), levels in the "
+             "ETF price with the futures equivalent shown" if com_on else "") + ".",
+          "Catene complete delle opzioni SPX e SPY per l'S&P 500 (strike di SPY convertiti in punti indice)"
+          + (f"; {' e '.join(idx_on)} dalla catena del loro ETF (IWM, DIA), convertita in punti indice" if idx_on else "")
+          + (f"; materie prime dalla catena dell'ETF ({', '.join(f'{n[1]} {t}' for n, t in com_on)}), livelli "
+             "nel prezzo dell'ETF con l'equivalente sul future" if com_on else "") + ".")),
+        (("Volatility", "Volatilità"),
+         ("Computed by us from the bid/ask mid of the out-of-the-money option at each strike (Black-76), with the "
+          "forward from put-call parity. Vendor IVs are not used.",
+          "Calcolata da noi dal prezzo medio bid/ask dell'opzione OTM di ogni strike (Black-76), con il forward dalla "
+          "parità put-call. Le IV del fornitore non vengono usate.")),
+        (("Gamma", "Gamma"),
+         (f"Gamma × open interest × 100 = dollar gamma per 1% move. Zero gamma and profile use every expiry; call "
+          f"and put walls use expiries within {NEAR_DAYS} days.",
+          f"Gamma × open interest × 100 = dollar gamma per movimento dell'1%. Zero Gamma e profilo usano tutte le "
+          f"scadenze; call e put wall le scadenze entro {NEAR_DAYS} giorni.")),
+        (("Convention", "Convenzione"),
+         ("Dealers long calls and short puts: true on average for index options, not on every strike. Read the "
+          "zero gamma as a zone, not a precise line.",
+          "Dealer lunghi le call e corti le put: vero in media sulle opzioni su indici, non su ogni strike. La Zero "
+          "Gamma va letta come una zona, non come una linea precisa.")),
+        (("Timing", "Tempi"),
+         ("Open interest is updated by the exchanges once a day; prices are delayed about 15 minutes. Index levels "
+          "are cash: futures trade at a basis.",
+          "L'open interest viene aggiornato dalle borse una volta al giorno; i prezzi hanno circa 15 minuti di "
+          "ritardo. I livelli sono dell'indice cash: i futures quotano con una base.")),
+        (("Quality", "Qualità"),
+         ("A market appears only after several consecutive runs pass our checks (open-interest coverage, "
+          "liquidity, stable zero gamma); otherwise it stays off the page.",
+          "Un mercato compare solo dopo diverse corse consecutive che superano i nostri controlli (copertura "
+          "dell'open interest, liquidità, Zero Gamma stabile); altrimenti resta fuori dalla pagina.")),
+    ]
+    li = "".join(f'<li style="margin:0 0 8px"><b>{L(h[0], h[1])}</b> — {L(t[0], t[1])}</li>' for h, t in pts)
+    b.append(f'<div class="box"><p><b>{L("How it is calculated", "Come è calcolato")}</b></p>'
+             f'<ul style="margin:6px 0 14px;padding-left:18px;line-height:1.65">{li}</ul>'
         f'<div class="cta"><a href="/analysis/sp500">{L("S&amp;P 500 analysis", "Analisi S&amp;P 500")}</a>'
         f'<a href="/cot/">{L("COT positioning", "Posizionamento COT")}</a>'
         f'<a href="/elliottwave">{L("Elliott Wave", "Onde di Elliott")}</a></div></div>')
