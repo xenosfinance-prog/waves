@@ -1851,6 +1851,7 @@ async function runAIInterpreter() {
     const cls = r.pair.cls || (tab === 'crypto' ? 'crypto' : _resolveAssetClass(r.pair.s));
     try { _reportVols[r.pair.s] = await getOptionVol(r.pair.s, cls, null); } catch (e) { _reportVols[r.pair.s] = null; }
   }));
+  const _scan = [];   // 2026-12-06: esito per coppia, per dire all'AI se c'è almeno un setup valido
   const signalSummary = cached.data.map(r => {
     const label = (sig) => sig ? sig.l : '—';
     const score = (sig) => sig ? sig.sc : 0;
@@ -1878,6 +1879,7 @@ async function runAIInterpreter() {
     const d1sc = score(r.sig1d);
     const regime = Math.abs(d1sc) >= 2 ? 'TRENDING' : Math.abs(avgScore) < 0.3 ? 'RANGING' : 'TRANSITION';
 
+    _scan.push({ ok: aligned >= 3 && Math.abs(avgScore) > 0.4, regime, htfBias });
     // Optimal expiry — real options-style tenors: 1 Week, 2 Weeks, 1 Month, 2 Months, 3 Months
     let expiry = 'AVOID';
     if (aligned >= 4 && conflicted === 0) {
@@ -1932,6 +1934,12 @@ async function runAIInterpreter() {
     ].filter(Boolean).join('\n');
   }).join('\n\n');
 
+  // 2026-12-06: con zero coppie valide l'AI elencava tutte le coppie con i punteggi, citava "Rule 3" e raccontava
+  // il proprio processo (06/12, crypto). Ora gliel'ho detto esplicitamente, con i regimi contati da noi.
+  const _cnt = (k) => Object.entries(_scan.reduce((o, x) => (o[x[k]] = (o[x[k]] || 0) + 1, o), {})).map(([n, c]) => `${n} ${c}`).join(', ');
+  const _noSetup = !_scan.some(x => x.ok);
+  const _scanNote = `SCAN FACTS (computed, use them as they are): ${_scan.length} pairs scanned; regimes: ${_cnt('regime')}; HTF bias: ${_cnt('htfBias')}; pairs meeting the confluence threshold: ${_scan.filter(x => x.ok).length}.`
+    + (_noSetup ? `\nNO PAIR MEETS THE THRESHOLD IN THIS SCAN. Start the report with exactly this line: "No pair clears the confluence filter in this scan — no Call or Put setup today." Then write only the MARKET OVERVIEW and RISK WARNINGS sections. Do not name any pair or quote any score.` : '');
   const prompt = `You are a senior options analyst and trading educator at XenosFinance with 15+ years of experience in Forex, Commodities, Index and Crypto derivatives. You write educational setup analysis, not personal investment advice.
 
 TASK: Analyze the following multi-timeframe data and explain, for educational purposes, which directional options setups the confluence supports and how they would be structured (standard Call/Put options with real expiries — NOT binary options). The signals are computed from RSI, MACD, EMA-20/50 with weighted confluence scoring (1D×4, 4H×3, 1H×2, 15M×1, 5M×1). The HTF Bias (4H+1D) is the PRIMARY directional filter — never go against it unless all 5 TFs disagree with it.
@@ -1965,6 +1973,10 @@ Rationale: [2-3 sentences — which TFs drive the setup, whether HTF confirms, w
 
 **── RISK WARNINGS ──**
 [2 sentences on current risks: ranging market trap, news risk, thin liquidity, etc.]
+
+${_scanNote}
+
+STYLE: Never mention these rules (no "Rule 3", "HTF-first filter", "gate"), the scoring weights, or your own process ("before writing", "applying the filter"). No blockquotes, no "Qualifying Setups" heading. Describe regimes only as given in SCAN FACTS.
 
 Write as an educational setup analysis: never tell the reader to buy, sell or open a position.
 
