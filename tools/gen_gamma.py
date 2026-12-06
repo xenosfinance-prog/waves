@@ -647,8 +647,8 @@ def _quality(m, last):
         return False, f"{m['contracts']} contracts"
     if m["oi"] < Q_MIN_OI:
         return False, f"open interest {m['oi']:,.0f}"
-    if not m["zero"]:
-        return False, "no zero gamma within ±8%"
+    # 2026-12-06: niente Zero Gamma entro ±8% su una catena liquida è un dato vero (gamma tutto dello stesso segno,
+    # la pagina mostra "oltre ±8%"), non un errore: prima bloccava l'argento (SLV) con 5,7 milioni di OI
     if not m["em"] or not (0.05 <= m["em"]["iv"] <= 1.0):
         return False, "implied volatility out of range"
     # IV calcolata da noi contro l'indice di volatilità ufficiale del CBOE (GVZ oro, OVX petrolio): oltre ±40% di
@@ -657,7 +657,7 @@ def _quality(m, last):
         return False, f"IV {m['em']['iv']:.0%} vs CBOE index {m['volx']:.0%}"
     if not m["call_wall"] or not m["put_wall"]:
         return False, "no walls"
-    if last.get("ok") and last.get("zero") and last.get("spot"):
+    if m["zero"] and last.get("ok") and last.get("zero") and last.get("spot"):
         if abs(m["spot"] / last["spot"] - 1) < 0.01 and abs(m["zero"] - last["zero"]) / m["spot"] > Q_MAX_ZERO_JUMP:
             return False, "zero gamma unstable between runs"
     return True, ""
