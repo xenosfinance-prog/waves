@@ -1984,7 +1984,9 @@ Write a structured analysis with these exact sections:
 
 **INTERMARKET CONCLUSION** — 3-4 sentences: the dominant macro theme, the most important correlation in play today, and one key level or asset to watch.
 
-Be concise, professional, data-driven. Use the actual numbers provided. No disclaimers.`;
+Be concise, professional, data-driven. Use the actual numbers provided. No disclaimers.
+
+FORMAT (strict): each heading exactly as **NAME** on its own line, then 2–3 short sentences of plain text. No other bold or italics, no bullet points, no '---' separators, no tables. At most 3 numbers per section, written like +1.4% or 104.90.`;
 
     const _useFree = !isPremium() && isFreeUnlocked();
     const aiRes = await fetch(WORKER_URL, {
@@ -1996,7 +1998,7 @@ Be concise, professional, data-driven. Use the actual numbers provided. No discl
         message: prompt
       } : {
         model: 'claude-sonnet-4-6',
-        max_tokens: 900,
+        max_tokens: 1300,
         messages: [{role: 'user', content: prompt}]
       }),
       signal: AbortSignal.timeout(35000)
@@ -2047,6 +2049,8 @@ Be concise, professional, data-driven. Use the actual numbers provided. No discl
       sections[name] = m ? m[1].trim() : '';
     });
 
+    // 2026-12-06: testo pulito — niente asterischi, "---" o spazi doppi (si vedevano a schermo e sul canale)
+    sectionNames.forEach(n => { sections[n] = (sections[n] || '').replace(/\s*-{3,}\s*/g, ' ').replace(/[*_]{1,3}/g, '').replace(/\s+/g, ' ').trim(); });
     const sentimentText = sections['RISK SENTIMENT'] || '';
     const isRiskOn = /risk.on|bullish|appetite|rally/i.test(sentimentText);
     const isRiskOff = /risk.off|bearish|safe.haven|flight/i.test(sentimentText);
@@ -2063,36 +2067,19 @@ Be concise, professional, data-driven. Use the actual numbers provided. No discl
       ...ctx.corrs.slice(0, 3).map(c => `${c.label.replace(' yield', '')} ρ20 ${c.v >= 0 ? '+' : ''}${c.v.toFixed(2)}`)
     ].filter(Boolean).join(' · ') : '';
 
-    const cardData = [
-      { key:'RISK SENTIMENT',    color:'#f59e0b', icon:'🛡' },
-      { key:'DOLLAR & FOREX',    color:'#ef4444', icon:'💵' },
-      { key:'COMMODITIES',       color:'#22c55e', icon:'🪙' },
-      { key:'EQUITIES & BONDS',  color:'#3b82f6', icon:'📈' },
-    ];
-
-    const cards = cardData.map(({key,color,icon}) => {
-      const txt = (sections[key]||'').replace(/\n/g,' ').trim();
-      if(!txt) return '';
-      const words = txt.split(' ');
-      const badges = words.filter(w => /[+\-]\d/.test(w) || /\$[\d,]+/.test(w)).slice(0,3);
-      const badgeHtml = badges.map(b => {
-        const col = b.includes('-') ? '#ef4444' : b.includes('+') ? '#22c55e' : '#3b82f6';
-        return `<span style="font-size:8px;background:#283851;color:${col};padding:2px 6px;border-radius:3px;">${b}</span>`;
-      }).join('');
-      return `<div style="background:var(--bg2);padding:12px 14px;display:flex;flex-direction:column;gap:6px;">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <span style="font-size:13px;">${icon}</span>
-          <span style="font-family:var(--mono);font-size:8px;letter-spacing:1.5px;color:${color};">${key}</span>
-        </div>
-        <p style="margin:0;font-size:10px;color:var(--ink2);line-height:1.6;">${txt}</p>
-        ${badgeHtml ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">${badgeHtml}</div>` : ''}
-      </div>`;
-    }).join('');
-
-    const cryptoTxt = (sections['CRYPTO']||'').replace(/\n/g,' ').trim();
-    // 2026-12-06: se non si riconosce nessuna sezione si mostra il testo intero invece di un pannello vuoto
-    const _noSec = !sectionNames.some(n => sections[n]);
-    const conclusionTxt = (sections['INTERMARKET CONCLUSION']||'').replace(/\n/g,' ').trim();
+    // 2026-12-06: layout come l'AI del calendario — sezioni a tutta larghezza con titolo oro, testo leggibile,
+    // variazioni colorate nel testo (prima: due schede strette con asterischi e badge rotti).
+    const _esc = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const _fmt = (t) => _esc(t)
+      .replace(/([+\-−]\d[\d,]*(?:\.\d+)?%)/g, (m) => `<span style="color:${/^\+/.test(m) ? 'var(--green2)' : 'var(--red2)'};">${m}</span>`);
+    const _secMeta = [['RISK SENTIMENT', '🛡'], ['DOLLAR & FOREX', '💵'], ['COMMODITIES', '🪙'], ['EQUITIES & BONDS', '📈'], ['CRYPTO', '₿']];
+    const _secHtml = _secMeta.filter(([k]) => sections[k]).map(([k, ic], i) => `
+      <div style="${i ? 'margin-top:14px;padding-top:12px;border-top:1px solid var(--border);' : ''}">
+        <div style="font-size:9px;letter-spacing:2px;color:var(--gold);text-transform:uppercase;margin-bottom:5px;">${ic} ${k}</div>
+        <div style="color:var(--ink2);">${_fmt(sections[k])}</div>
+      </div>`).join('');
+    const conclusionTxt = sections['INTERMARKET CONCLUSION'] || '';
+    const _noSec = !_secHtml && !conclusionTxt;
 
     _lastIntermarketAnalysis = { sections, sentimentLabel, hm };
 
@@ -2118,19 +2105,14 @@ Be concise, professional, data-driven. Use the actual numbers provided. No discl
         ${imDataLine ? `<div style="font-size:8px;color:var(--muted);letter-spacing:.5px;margin-top:6px;">${imDataLine}</div>` : ''}
       </div>
 
-      ${_noSec ? `<div style="font-size:11px;color:var(--ink2);line-height:1.7;">${html}</div>` : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border);margin-bottom:1px;">${cards}</div>`}
+      ${_noSec ? `<div style="font-size:11px;color:var(--ink2);line-height:1.7;">${html}</div>` : `
+      <div style="background:var(--bg3);border-left:3px solid var(--gold);padding:14px 18px;font-family:var(--mono);font-size:11px;line-height:1.75;">
+        ${_secHtml}
+      </div>`}
 
-      ${cryptoTxt ? `<div style="background:var(--bg2);padding:12px 14px;margin-top:1px;">
-        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-          <span style="font-size:13px;">₿</span>
-          <span style="font-family:var(--mono);font-size:8px;letter-spacing:1.5px;color:var(--muted);">CRYPTO</span>
-        </div>
-        <p style="margin:0;font-size:10px;color:var(--ink2);line-height:1.6;">${cryptoTxt}</p>
-      </div>` : ''}
-
-      ${conclusionTxt ? `<div style="margin-top:12px;padding:12px 14px;border-left:2px solid var(--gold);background:rgba(59,130,246,0.04);">
-        <div style="font-family:var(--mono);font-size:8px;letter-spacing:1.5px;color:var(--gold);margin-bottom:6px;"><span data-i18n="label_intermarket_conclusion">INTERMARKET CONCLUSION</span></div>
-        <p style="margin:0;font-size:11px;color:var(--ink);line-height:1.7;">${conclusionTxt}</p>
+      ${conclusionTxt ? `<div style="margin-top:12px;padding:14px 18px;border:1px solid var(--border2);background:rgba(59,130,246,0.05);font-family:var(--mono);">
+        <div style="font-size:9px;letter-spacing:2px;color:var(--gold);text-transform:uppercase;margin-bottom:6px;">✦ <span data-i18n="label_intermarket_conclusion">INTERMARKET CONCLUSION</span></div>
+        <div style="font-size:12px;color:var(--ink);line-height:1.75;">${_fmt(conclusionTxt)}</div>
       </div>` : ''}
 
       <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
