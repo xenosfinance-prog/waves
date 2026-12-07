@@ -413,7 +413,7 @@ def build_page(res, report_date, release_date, now, desk=None, oil=None, bias=No
         f'<a href="/elliottwave">{L("Elliott Wave", "Onde di Elliott")}</a>'
         f'<a href="https://t.me/xenoswavefinance">{L("Telegram channel", "Canale Telegram")}</a></div></div>')
     jsonld = [{"@context": "https://schema.org", "@type": "Article", "headline": title, "description": desc,
-               "dateModified": now.isoformat(), "author": {"@type": "Organization", "name": "XenosFinance"},
+               "dateModified": now.isoformat(), "author": {"@type": "Person", "@id": f"{SITE}/about#founder", "name": "Manolis Evlogimenos", "url": f"{SITE}/about"},
                "publisher": {"@type": "Organization", "name": "XenosFinance"}, "mainEntityOfPage": f"{SITE}/cot/"}]
     return G.page_shell(title, desc, f"{SITE}/cot/", "\n".join(b), jsonld,
                         "COT report, commitments of traders, managed money, hedge fund positioning, oil positioning, "
