@@ -613,13 +613,17 @@ async function loadIdeas(force=false){
   btn.classList.remove('spinning');
 }
 
+// 2026-12-07: in pagina solo le idee degli ultimi 15 giorni (in modalità admin si vedono tutte, per gestirle)
+const IDEAS_MAX_DAYS=15;
 function renderGrid(){
   const grid=document.getElementById('ideas-grid');
+  const cutoff=Date.now()-IDEAS_MAX_DAYS*86400000;
+  const recent=isAdmin ? allIdeas : allIdeas.filter(i=>{const t=Date.parse(i.timestamp);return isNaN(t)||t>=cutoff;});
   const ideas=activeFilter==='all'
-    ? allIdeas
-    : allIdeas.filter(i=>getCategory(i.ticker, i)===activeFilter);
+    ? recent
+    : recent.filter(i=>getCategory(i.ticker, i)===activeFilter);
   document.getElementById('ideas-count').textContent=
-    ideas.length+' idea'+(ideas.length!==1?'s':'');
+    ideas.length+' idea'+(ideas.length!==1?'s':'')+(isAdmin?'':' · last '+IDEAS_MAX_DAYS+' days');
   if(!ideas.length){
     grid.innerHTML=`<div class="state-box">
       <p style="font-size:13px">No trading ideas found${activeFilter!=='all'?' in: '+activeFilter:''}.</p>
@@ -860,6 +864,7 @@ async function toggleAdmin(){
     isAdmin=false;
     document.getElementById('admin-btn').classList.remove('admin-active');
     document.getElementById('ideas-grid').classList.remove('admin-mode');
+    renderGrid();
     return;
   }
   const pwd=await tiModalPrompt('Admin password:','Password');
@@ -869,6 +874,7 @@ async function toggleAdmin(){
   isAdmin=true;
   document.getElementById('admin-btn').classList.add('admin-active');
   document.getElementById('ideas-grid').classList.add('admin-mode');
+  renderGrid();
 }
 
 async function deleteIdea(ideaId,e){
