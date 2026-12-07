@@ -537,13 +537,16 @@ def panel(key, m, hist):
     b.append(f"<p>{L(esc(m['desk'][0]), esc(m['desk'][1]))}</p>")
     b.append(f"<h2>{L('Gamma by strike', 'Gamma per strike')}</h2>")
     b.append(svg_strikes(m))
+    _bw = m.get('bucket') or cfg['bucket'] or 0
+    _isx = bool(cfg.get('index') or cfg.get('px_index'))
+    _bwe, _bwi = (f"{_bw:g} points", f"{_bw:g} punti") if _isx else (f"${_bw:g}", f"{_bw:g} $")
     b.append(f'<p {mono}>' + L(
-        f"Green = call gamma (dealers long), red = put gamma (dealers short), grouped every {m.get('bucket') or cfg['bucket'] or 0:g} points, "
-        f"±6% from spot, expiries within {NEAR_DAYS} days (the gamma dealers are hedging now; the walls come from "
-        "here). Dollar gamma per 1% move.",
-        f"Verde = gamma delle call (dealer lunghi), rosso = gamma delle put (dealer corti), raggruppati ogni "
-        f"{m.get('bucket') or cfg['bucket'] or 0:g} punti, ±6% dallo spot, scadenze entro {NEAR_DAYS} giorni (il gamma che i dealer coprono "
-        "adesso; da qui vengono le wall). Dollar gamma per movimento dell’1%.") + "</p>")
+        f"Green = call gamma (dealers long) · red = put gamma (dealers short) · strikes grouped every {_bwe}, "
+        f"±6% from spot · expiries within {NEAR_DAYS} days (what dealers are hedging now; the walls come from here) · "
+        "dollar gamma per 1% move.",
+        f"Verde = gamma delle call (dealer lunghi) · rosso = gamma delle put (dealer corti) · strike raggruppati ogni "
+        f"{_bwi}, ±6% dallo spot · scadenze entro {NEAR_DAYS} giorni (quello che i dealer coprono adesso; da qui "
+        "vengono le wall) · dollar gamma per movimento dell’1%.") + "</p>")
     b.append(f"<h2>{L('Gamma profile', 'Profilo del gamma')}</h2>")
     b.append(svg_profile(m))
     b.append(f'<p {mono}>' + L(
