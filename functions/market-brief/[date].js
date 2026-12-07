@@ -68,7 +68,7 @@ ${newer ? `<a href="/market-brief/${newer}" style="color:var(--gold2,#60a5fa);te
       .on('nav.masthead-nav', new SetInner(NAV_HTML))
       .on('nav.masthead-nav', new AppendHtml(navDays))
       .on('body', new AppendHtml(NAV_JS))
-      .on('body', new AppendHtml('<script src="/tg-banner.js?v=1" defer></script>'))
+      .on('body', new AppendHtml('<script src="/tg-banner.js?v=2" defer></script>'))
       .on('body', new AppendHtml('<script src="/xf-translate.js?v=1" defer></script><script src="/mb-it.js?v=1" defer></script>'))
       .on('.ai-title', new ToH1(`Overnight Market Moves — US, Europe & Asia · ${label}`))
       .on('body', new AppendHtml(archiveLinks(dates, iso)))
