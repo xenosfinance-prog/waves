@@ -543,6 +543,9 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     b = [f'<div class="crumb"><a href="/">Home</a> › <a href="/analysis/">{L("Daily Analysis", "Analisi giornaliera")}</a> › '
          f'{L(esc(name), esc(name_it))}</div>',
          f"<h1>{L(esc(name) + ' Technical Analysis Today', esc(name_it) + ' — analisi tecnica di oggi')}</h1>",
+         # 2026-12-07 SEO (E-E-A-T): autore visibile, come nello schema Article
+         f'<p class="byline" style="font-size:12px;color:var(--muted,#8a9bb5);margin:-6px 0 14px">'
+         f'{L("By", "Di")} <a href="/about" rel="author">Manolis Evlogimenos</a> · {esc(date_h)}</p>',
          '<div id="lv-upd" hidden></div>',   # 2026-10-28: niente scritte su aggiornamenti/orari
          # 2026-10-16: configurazione per /analysis/live.js (numeri aggiornati dal vivo)
          f'<div id="lv-cfg" hidden data-yf="{esc(yf)}" data-dec="{dec}" data-short="{esc(short)}" data-name="{esc(name)}"'
@@ -773,7 +776,7 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     jsonld = [
         {"@context": "https://schema.org", "@type": "Article", "headline": f"{name} Technical Analysis Today",
          "description": desc, "datePublished": iso, "dateModified": iso, "mainEntityOfPage": url,
-         "author": {"@type": "Organization", "name": "XenosFinance", "url": SITE},
+         "author": {"@type": "Person", "@id": f"{SITE}/about#founder", "name": "Manolis Evlogimenos", "url": f"{SITE}/about"},
          "publisher": {"@type": "Organization", "name": "XenosFinance", "logo": {"@type": "ImageObject", "url": f"{SITE}/favicon-192.png"}}},
         {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
             {"@type": "ListItem", "position": 1, "name": "Home", "item": SITE},
