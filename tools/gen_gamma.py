@@ -348,7 +348,9 @@ def desk(m, name):
     rg = regime(m)
     en, it = [], []
     if m["zero"] is not None:
-        d = (m["spot"] / m["zero"] - 1) * 100
+        # 2026-12-07: stessa percentuale della tabella (zero rispetto allo spot): prima Russell 2000 dava
+        # "+4.9% from spot" in tabella e "4.7% below the zero gamma" qui
+        d = -(m["zero"] / m["spot"] - 1) * 100
         if abs(d) < 0.05:
             en.append(f"{name[0]} at {f(m['spot'])}, right on the zero gamma ({f(m['zero'])}).")
             it.append(f"{name[1]} a {f(m['spot'])}, proprio sulla Zero Gamma ({f(m['zero'])}).")
@@ -357,6 +359,10 @@ def desk(m, name):
                       f"({f(m['zero'])}).")
             it.append(f"{name[1]} a {f(m['spot'])}, {abs(d):.1f}% {'sopra' if d > 0 else 'sotto'} la Zero Gamma "
                       f"({f(m['zero'])}).")
+    else:
+        # 2026-12-07: senza Zero Gamma entro ±8% (es. argento) il testo partiva da "Positive gamma:" senza prezzo
+        en.append(f"{name[0]} at {f(m['spot'])}, no zero gamma within ±8%: dealer gamma has the same sign across the range.")
+        it.append(f"{name[1]} a {f(m['spot'])}, nessuna Zero Gamma entro ±8%: il gamma dei dealer ha lo stesso segno su tutto l'intervallo.")
     if rg == "pos":
         en.append("Positive gamma: dealer hedging works against the move (they sell rallies and buy dips), so swings "
                   "tend to be damped and price gravitates toward the large strikes.")
@@ -381,8 +387,12 @@ def desk(m, name):
         it.append(f"Call wall {f(m['call_wall'])}, put wall {f(m['put_wall'])}: gli strike con più gamma sopra e "
                   "sotto, spesso resistenza e supporto.")
     if m["em"]:
-        en.append(f"Options imply a daily move of about ±{f(m['em']['pts'])} points (30-day ATM IV {m['em']['iv'] * 100:.1f}%).")
-        it.append(f"Le opzioni implicano un movimento giornaliero di circa ±{f(m['em']['pts'])} punti "
+        # 2026-12-07: per gli ETF (GLD, SLV, USO…) il movimento è in dollari, non in punti
+        _cfg = MARKETS.get(m.get("key"), {})
+        _pts = _cfg.get("index") or _cfg.get("px_index")
+        en.append(f"Options imply a daily move of about ±{'' if _pts else '$'}{f(m['em']['pts'])}{' points' if _pts else ''} "
+                  f"(30-day ATM IV {m['em']['iv'] * 100:.1f}%).")
+        it.append(f"Le opzioni implicano un movimento giornaliero di circa ±{'' if _pts else '$'}{f(m['em']['pts'])}{' punti' if _pts else ''} "
                   f"(IV ATM a 30 giorni {m['em']['iv'] * 100:.1f}%).")
     if m["zdte"] >= 0.25:
         en.append(f"0DTE options carry {m['zdte'] * 100:.0f}% of the gross gamma: levels can shift during the session.")
@@ -679,10 +689,39 @@ def _quality(m, last):
         return False, f"IV {m['em']['iv']:.0%} vs CBOE index {m['volx']:.0%}"
     if not m["call_wall"] or not m["put_wall"]:
         return False, "no walls"
+    bad = _inconsistent(m)
+    if bad:
+        return False, bad
     if m["zero"] and last.get("ok") and last.get("zero") and last.get("spot"):
         if abs(m["spot"] / last["spot"] - 1) < 0.01 and abs(m["zero"] - last["zero"]) / m["spot"] > Q_MAX_ZERO_JUMP:
             return False, "zero gamma unstable between runs"
     return True, ""
+
+
+def _inconsistent(m):
+    """2026-12-07: controlli di coerenza validi anche per i mercati sempre in pagina (SPX).
+    Lunedì 05:40 UTC (catena Yahoo di domenica notte, bid/ask vuoti) l'S&P 500 è uscito con call wall 6,975
+    sotto il prezzo, put wall 7,950 sopra, "Negative gamma" con net gamma +14M e senza IV ATM."""
+    if not m.get("em") or not (0.05 <= m["em"]["iv"] <= 1.0):
+        return "implied volatility missing or out of range"
+    if m.get("zero"):
+        d = m["spot"] / m["zero"] - 1
+        # sopra la Zero Gamma il gamma totale è positivo, sotto è negativo: il contrario = profilo capovolto
+        if abs(d) >= 0.003 and (d > 0) != (m["total"] > 0):
+            return "gamma profile inverted (regime vs net gamma)"
+    if m.get("call_wall") and m.get("put_wall") and m["call_wall"] < m["spot"] < m["put_wall"]:
+        return "call wall below spot and put wall above spot"
+    return ""
+
+
+def _us_options_session(now):
+    """Catene di opzioni USA affidabili solo a mercato aperto (più l'ora dopo la chiusura delle 16:15).
+    Fuori orario Yahoo dà bid/ask vuoti o vecchi e la IV non si calcola."""
+    ny = now.astimezone(NY)
+    if ny.weekday() >= 5:
+        return False
+    hm = ny.hour * 60 + ny.minute
+    return 9 * 60 + 30 <= hm <= 17 * 60 + 30
 
 
 def _rate():
@@ -717,6 +756,20 @@ def main():
     except Exception:  # noqa: BLE001
         qual = {}
     global CUR_DEC
+    # 2026-12-07: fuori dalla sessione USA niente ricalcolo (dati notturni sbagliati, vedi _inconsistent):
+    # la pagina viene solo ricostruita con l'ultimo dato buono, così le modifiche al testo vanno comunque online.
+    if not _us_options_session(now) and os.environ.get("GAMMA_FORCE") != "1":
+        print("Outside the US options session — data not recomputed, page rebuilt from the last good data.")
+        if not prev:
+            print("No previous data — page left unchanged.")
+            return 0
+        for k, m in prev.items():
+            if k in MARKETS:
+                CUR_DEC = m.get("dec", MARKETS[k].get("dec", 0))
+                m["desk"] = desk(m, MARKETS[k]["name"])   # testo con le regole attuali, numeri dell'ultimo dato buono
+        CUR_DEC = 0
+        open(os.path.join(OUT_DIR, "index.html"), "w", encoding="utf-8").write(build_page(prev, hist, now))
+        return 0
     res = {}
     for k, cfg in MARKETS.items():
         print(f"→ {cfg['name'][0]}")
@@ -741,6 +794,10 @@ def main():
                 ql = (qual.get(k) or []) + [{"t": now.isoformat(), "ok": ok, "why": why, "spot": m["spot"], "zero": m["zero"]}]
                 qual[k] = ql[-20:]
                 print(f"  quality: {'OK' if ok else 'FAIL — ' + why}")
+            if k in PUBLIC:
+                bad = _inconsistent(m)
+                if bad:
+                    raise ValueError(f"inconsistent data: {bad}")
             m["desk"] = desk(m, cfg["name"])
             m["regime"] = regime(m)
             m["generated"] = now.isoformat()
