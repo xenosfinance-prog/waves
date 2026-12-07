@@ -246,6 +246,11 @@ def analyse(prod, rows, prev_rows, vol_now, vol_avg):
             if p:
                 by_oi_chg.append((r["oi"] - p["oi"], r["sym"]))
     top_oi = max(by_oi_chg, key=lambda t: abs(t[0])) if by_oi_chg else None
+    # 2026-12-07: con l'OI non aggiornato dalla fonte (oi_chg None) o senza nessuna variazione il "movimento
+    # più grande" è 0: in pagina usciva "largest OI change CLF27 0" e, se quel contratto era in scadenza,
+    # "Expiry roll" su oro, argento e rame il 04/12 senza alcun roll reale
+    if oi_chg is None or (top_oi and top_oi[0] == 0):
+        top_oi = None
     m1 = rows[i0]
     m2 = rows[i0 + 1] if i0 + 1 < len(rows) else rows[-1]
     m6 = rows[i0 + 5] if len(rows) > i0 + 5 else rows[-1]

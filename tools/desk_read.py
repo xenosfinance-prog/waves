@@ -40,6 +40,17 @@ def numbers_ok(text, facts):
     return not bad, bad
 
 
+_DOWN_W = r"fell|falling|dropped|dropping|declined|declining|slipped|slipping|slid|sliding|lost|losing|eased|easing|decreased|decreasing|shed|shedding|down"
+_UP_W = r"rose|rising|gained|gaining|climbed|climbing|advanced|advancing|added|adding|increased|increasing|up"
+
+
+def _no_double_sign(txt):
+    """2026-12-07: l'AI copia il segno dai fatti dopo un verbo che dice già la direzione
+    ("Nasdaq 100 dropping -2.60 percent", "Brent fell -1.64%"): il segno si toglie, il numero resta uguale."""
+    txt = re.sub(rf"\b({_DOWN_W})(\s+by)?\s+-(?=\d)", r"\1\2 ", txt, flags=re.I)
+    return re.sub(rf"\b({_UP_W})(\s+by)?\s+\+(?=\d)", r"\1\2 ", txt, flags=re.I)
+
+
 def ai_read(kind, facts, n_sentences="4-5"):
     """kind: 'cot' | 'flow'. Ritorna (testo, None) oppure (None, motivo)."""
     if not free_llm.available():
@@ -74,6 +85,7 @@ STRICT RULES:
         return None, f"AI error: {e}"
     if len(txt) < 80:
         return None, "AI text too short"
+    txt = _no_double_sign(txt)
     ok, bad = numbers_ok(txt, facts)
     if not ok:
         return None, f"AI used numbers not in the facts: {bad}"
@@ -530,6 +542,7 @@ STRICT RULES:
     txt = re.sub(r"^\s*\**\s*bias\s*(?:&|and)\s*trend read\s*\**[:\-—\s]*", "", txt, flags=re.I).strip()
     if len(txt) < 80:
         return None, "AI text too short"
+    txt = _no_double_sign(txt)
     ok, bad = numbers_ok(txt, facts)
     if not ok:
         return None, f"AI used numbers not in the facts: {bad}"
