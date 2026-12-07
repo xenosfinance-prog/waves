@@ -436,7 +436,7 @@ def page_shell(title, desc, canonical, body, jsonld, keywords, active="/analysis
     tag = PI.L("Market analysis &amp; trading education", PI.TAG_IT)
     disc = PI.L(DISC_EN, PI.DISC_IT)
     js = '<script src="/xf-page-i18n.js?v=1" defer></script>\n'
-    js += '<script src="/tg-banner.js?v=1" defer></script>\n'  # 2026-10-27: banner canale Telegram
+    js += '<script src="/tg-banner.js?v=2" defer></script>\n'  # 2026-10-27: banner canale Telegram
     # 2026-11-30: immagine di anteprima (Telegram/social) — dedicata per le pagine del petrolio
     og_img = f"{SITE}/og-image.png"
     if any(canonical.rstrip("/").endswith(x) for x in ("/oil-market", "/wti-crude-oil", "/brent-crude-oil", "/oil-options")):
