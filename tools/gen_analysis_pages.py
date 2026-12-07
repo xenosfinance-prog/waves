@@ -247,6 +247,19 @@ def _sig_counts(d):
     return v.count(1), v.count(-1), v.count(0)
 
 
+_AI_NUM_RE = re.compile(r"(?<![\d.,])(\d{4,})\.(\d+)(?!\d|[.,]\d)")
+
+
+def _fmt_ai_numbers(text):
+    """Numeri con decimali e >= 4 cifre intere nel testo AI → stesso formato delle tabelle:
+    separatore delle migliaia e niente ".0" finale (47811.0 → 47,811; 25940.45 → 25,940.45).
+    Il valore non cambia: si toglie solo un decimale tutto a zero, gli altri decimali restano uguali."""
+    def _r(m):
+        ip, dp = m.group(1), m.group(2)
+        return f"{int(ip):,}" + ("" if dp.strip("0") == "" else f".{dp}")
+    return _AI_NUM_RE.sub(_r, text)
+
+
 def _fix_ai(ai, d, group, name, dec=5):
     """Controlli deterministici sul testo AI: verbo del titolo proporzionato al movimento,
     onda citata nel titolo ⇒ onda e invalidazione anche nel sommario."""
@@ -290,6 +303,9 @@ def _fix_ai(ai, d, group, name, dec=5):
     for k in list(ai.keys()):
         if isinstance(ai[k], str):
             ai[k] = re.sub(r"\b([Ww]ave)\s+([^\x00-\x7F]+)", _wv, ai[k])
+            # 2026-12-07: l'AI copia i numeri grezzi del motore ("Bitcoin trades at 47811.0",
+            # "resistance at 25940.45") mentre tabelle e titolo usano 47,811 / 25,940.45
+            ai[k] = _fmt_ai_numbers(ai[k])
     hl = ai.get("headline", hl)
     if hl and re.search(r"\bwave\b", hl, re.I):
         if not ew:
