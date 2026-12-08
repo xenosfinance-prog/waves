@@ -39,8 +39,10 @@ jobs:
           if [ "${{ github.event.inputs.all }}" = "true" ]; then
             python tools/indexnow.py --all
           else
-            last=$(gh run list -R "${{ github.repository }}" --workflow indexnow.yml --status success -L 1 \
-                     --json createdAt -q '.[0].createdAt' 2>/dev/null || true)
+            # 2026-12-08: niente filtro --status success: l'indice "success" di GitHub a volte salta run riuscite
+            # (8/12 05:23 ha ripreso dal 7/12 03:46 ignorando la run delle 16:07 → URL reinviati due volte).
+            last=$(gh run list -R "${{ github.repository }}" --workflow indexnow.yml -L 20 \
+                     --json createdAt,conclusion -q '[.[] | select(.conclusion == "success")][0].createdAt' 2>/dev/null || true)
             if [ -n "$last" ]; then
               since=$(date -u -d "$last - 15 minutes" '+%Y-%m-%dT%H:%M:%SZ')
               floor=$(date -u -d '3 days ago' '+%Y-%m-%dT%H:%M:%SZ')
