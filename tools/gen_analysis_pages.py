@@ -65,6 +65,10 @@ OUT_DIR = os.path.join(ROOT, "analysis")
 SITEMAP = os.path.join(ROOT, "sitemap.xml")
 MODEL = "gemini (free_llm)"   # 2026-10-26: niente più Claude a pagamento
 
+# 2026-12-08: ticker da mettere nel titolo SEO (solo dove è una ricerca reale diversa dal nome)
+_TITLE_TICKERS = {"gold": ("XAU/USD",), "silver": ("XAG/USD",), "bitcoin": ("BTC/USD",),
+                  "ethereum": ("ETH/USD",), "sp500": ("SPX",), "nasdaq": ("NAS100",)}
+
 INSTRUMENTS = [
     # slug, yfinance, display name, short label, decimals, group, search terms
     ("gold",            "GC=F",     "Gold",            "XAU/USD",  2, "Commodities", "gold price, XAU/USD"),
@@ -528,8 +532,14 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     px_s = fmt(d.get("live"), dec) if d.get("live") is not None else ""
     # 2026-12-04 CTR (Search Console nov: 1,5% di clic): titoli da 96 caratteri tagliati da Google a ~60.
     # Ora keyword + data + "Support & Resistance" (~60 car.); prezzo spostato all'inizio della descrizione.
-    title = f"{name} Technical Analysis Today ({day_s}) — Support & Resistance"
-    if len(title) > 68:
+    # 2026-12-08 (Search Console nov: le query con clic sono "xauusd support and resistance today",
+    # "xauusd technical analysis today"): ticker cercato nel titolo dove aggiunge una keyword (XAU/USD,
+    # BTC/USD…) e "Support & Resistance" tenuto anche su WTI/Brent, che prima ricadevano su "— Levels".
+    tk = f" ({short})" if short in _TITLE_TICKERS.get(slug, ()) else ""
+    title = f"{name}{tk} Technical Analysis Today, {day_s}: Support & Resistance"
+    if len(title) > 72:
+        title = f"{name} Technical Analysis Today, {day_s}: Support & Resistance"
+    if len(title) > 72:
         title = f"{name} Technical Analysis Today ({day_s}) — Levels"
     title_it = (f"{name_it} analisi tecnica oggi ({now.day} {PI.MONTHS_IT_SHORT[now.month - 1]}) — {short}"
                 + (f" a {px_s}" if px_s else "") + " · supporti e resistenze | XenosFinance")
