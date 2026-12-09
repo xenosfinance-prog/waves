@@ -108,6 +108,8 @@ WHY_RULES = [
      lambda m: "liquidazione long (posizioni in chiusura, meno durevole)"),
     (r"^price (up|down) without an open-interest reading$",
      lambda m: f"prezzo {'in salita' if m[1] == 'up' else 'in discesa'} senza dato di open interest"),
+    (r"^price (up|down) with open interest little changed$",
+     lambda m: f"prezzo {'in salita' if m[1] == 'up' else 'in discesa'} con open interest quasi invariato"),
     (r"^volume ([\d.]+)x the 20-day average \(conviction\)$",
      lambda m: f"volume {m[1]}x la media a 20 sedute (convinzione)"),
     (r"^light volume ([\d.]+)x the 20-day average$",

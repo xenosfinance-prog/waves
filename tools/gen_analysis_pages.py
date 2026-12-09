@@ -329,6 +329,33 @@ def _fix_ai(ai, d, group, name, dec=5):
     return ai
 
 
+def _num_norm(n):
+    """'25,834.20' → '25834.2' (senza virgole né zeri decimali finali)."""
+    n = n.replace(",", "")
+    return n.rstrip("0").rstrip(".") if "." in n else n
+
+
+def _rounded_variants(nums):
+    """Arrotondamenti a meno decimali e parte intera dei numeri dei dati (es. 1.08672 → 1.0867,
+    1.087, 1.09, 1; 10951.55 → 10951.5, 10952, 10951)."""
+    out = set()
+    for n in nums:
+        if "." not in n:
+            continue
+        try:
+            x = float(n)
+        except ValueError:
+            continue
+        nd = len(n.split(".")[1])
+        out.add(n.split(".")[0])                       # parte intera (troncata)
+        for k in range(0, nd):
+            r = f"{round(x, k):.{k}f}"
+            out.add(r)
+            if "." in r:
+                out.add(r.rstrip("0").rstrip("."))
+    return out
+
+
 def ai_commentary(name, data):
     if not free_llm.available():
         return None
@@ -363,10 +390,17 @@ STRICT RULES:
         # numeri inventati viene tolta (meglio una sezione in meno che un livello sbagliato)
         allowed = {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", json.dumps(data))}
         allowed |= {"1", "2", "3", "4", "5", "7", "14", "20", "50", "100", "200", "0"}
+        # 2026-12-09: i numeri del nome ("S&P 500", "DAX 40", "FTSE 100") e i valori dei dati solo
+        # arrotondati/troncati (1.0867 per 1.08672, 10951 per 10,951.55) non sono numeri inventati:
+        # prima facevano sparire sommario e titolo di EUR/USD, S&P 500, DAX e FTSE
+        allowed |= set(re.findall(r"\d+", str(name)))
+        allowed |= _rounded_variants(allowed)
+        allowed |= {_num_norm(n) for n in allowed}      # 25834.20 == 25834.2 (zeri finali)
         for k in list(out.keys()):
             v = out.get(k)
             if isinstance(v, str):
-                bad = [n for n in re.findall(r"\d[\d,]*(?:\.\d+)?", v) if n.replace(",", "") not in allowed]
+                bad = [n for n in re.findall(r"\d[\d,]*(?:\.\d+)?", v)
+                       if n.replace(",", "") not in allowed and _num_norm(n) not in allowed]
                 if bad:
                     print(f"  ! AI section '{k}' dropped: numbers not in data {bad[:4]}")
                     out[k] = ""
