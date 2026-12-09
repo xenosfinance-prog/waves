@@ -484,6 +484,7 @@ var XF=(function(){
     </button>
     <span class="gen-status" id="genStatus"></span>
   </div>
+  <div id="genWarn" style="font-family:'IBM Plex Mono',monospace;font-size:10px;line-height:1.6;margin-top:10px;"></div>
   </div><!-- /mode-ai -->
 
   <!-- MANUAL MODE -->
@@ -1033,7 +1034,7 @@ function conclusionLabel(lang) {
   return labels[lang] || '// Conclusion';
 }
 
-function buildPrompt(lang, market, tech, tone, length, topic, pasteText, asset) {
+function buildPrompt(lang, market, tech, tone, length, topic, pasteText, asset, eiaBlock) {
   var langInstr = { russo:'russo (termini tecnici finanziari in inglese)', italiano:'italiano professionale', inglese:'English (professional financial tone)' };
   var marketDesc = { forex:'Forex — EUR/USD, GBP/USD, USD/JPY, ecc.', commodities:'Commodities — oro, petrolio WTI, gas naturale, argento', equity:'Mercati azionari — S&P 500, Nasdaq, Dow Jones', crypto:'Criptovalute — Bitcoin, Ethereum', macro:'Macroeconomia — banche centrali, tassi, inflazione', geopolitics:'Geopolitica e impatto sui mercati finanziari', multi:'Overview globale multi-mercato' };
   var techDesc = { elliott:'Elliott Wave Theory — onde impulsive e correttive, conteggio, target, invalidazione', technical:'Analisi Tecnica — supporti, resistenze, pattern, RSI, MACD, medie mobili', orderflow:'Order Flow e Volume Profile — volumi, liquidità, delta, imbalance', macro_analysis:'Analisi Macroeconomica — dati economici, banche centrali, correlazioni', sentiment:'Sentiment e posizionamento istituzionale — COT, fear&greed', educational:'Articolo educativo — spiega concetti in modo chiaro', outlook:'Outlook e scenari direzionali con probabilità e catalizzatori' };
@@ -1042,24 +1043,142 @@ function buildPrompt(lang, market, tech, tone, length, topic, pasteText, asset) 
   var baseInstr = 'Sei un analista finanziario senior di livello istituzionale per XenosFinance. Scrivi un articolo in lingua ' + langInstr[lang] + ' sul mercato: ' + marketDesc[market] + '. Tecnica: ' + techDesc[tech] + '. Stile: ' + tone + ', professionale come Bloomberg o Il Sole 24 Ore. Lunghezza: ' + lengthDesc[length] + '.';
 
   var assetLine = (asset && asset.trim()) ? '\n\nFocus esclusivo su: ' + asset.trim() + '. L\'intero articolo deve ruotare attorno a questo specifico asset o report.' : '';
+  // 2026-12-09: il topic scritto dall'autore valeva solo senza testo incollato (con il testo veniva
+  // ignorato) ed era una riga debole. Ora è sempre un vincolo esplicito su titolo e sezioni.
+  var topicInstr = (topic && topic.trim()) ? '\n\nARGOMENTO OBBLIGATORIO scelto dall\'autore: "' + topic.trim() + '". Il titolo deve riguardare esattamente questo argomento, l\'intro deve introdurlo e ogni sezione deve svilupparlo. Non cambiare argomento, non allargarlo ad altri temi e non sostituirlo con un argomento più generale.' : '';
+  // 2026-12-09: articoli API/EIA con numeri mescolati (produzione e SPR attribuiti all'API, dati EIA di
+  // una settimana non ancora pubblicata, "48M in 34 settimane" inventato). Dati EIA ufficiali dal sito.
+  var dataInstr = eiaBlock ? '\n\n' + eiaBlock + '\n\nREGOLE SUI DATI PETROLIFERI:\n- I dati sopra sono EIA: se li usi, citali come EIA con la loro settimana, MAI come dati API.\n- Il report API (American Petroleum Institute) contiene SOLO scorte di greggio, benzina, distillati e Cushing (con attese e settimana precedente). Produzione, SPR, utilizzo delle raffinerie, import ed export NON sono dati API.\n- Se l\'articolo riguarda una settimana più recente di quella EIA sopra, i dati EIA di quella settimana non sono ancora pubblicati: non inventarli e non stimarli.\n- Non scrivere trend su più settimane ("X settimane consecutive", "Y milioni in Z settimane", "da inizio anno", record consecutivi) se non sono scritti nei dati sopra o nel testo dell\'autore.' : '';
 
   var contentInstr;
   var groundingInstr = '';
   if (pasteText && pasteText.trim().length > 20) {
     contentInstr = '\n\nHai ricevuto il seguente testo grezzo dall\'autore — riscrivilo e strutturalo professionalmente mantenendo TUTTI i dati e le idee originali senza aggiungere informazioni non presenti, rispettando lo stile XenosFinance' + (asset && asset.trim() ? ' e mantenendo il focus su ' + asset.trim() : '') + ':\n\n"""\n' + pasteText.trim() + '\n"""';
+    groundingInstr = '\n\nREGOLA DI ONESTÀ DEI DATI: ogni numero dell\'articolo (prezzi, variazioni, livelli, statistiche) deve essere scritto nel testo dell\'autore' + (eiaBlock ? ' o nei DATI EIA forniti' : '') + '. Non aggiungere numeri, confronti storici o statistiche che non sono lì.';
   } else {
-    var topicLine = topic ? 'Argomento specifico: "' + topic + '"' : (asset && asset.trim() ? 'Scrivi un\'analisi completa su ' + asset.trim() : 'Scegli un argomento attuale su ' + marketDesc[market]);
-    contentInstr = '\n\n' + topicLine + '.';
+    // il topic dell'autore è già in topicInstr (vincolo forte): qui solo asset o argomento libero
+    var topicLine = topic ? '' : (asset && asset.trim() ? 'Scrivi un\'analisi completa su ' + asset.trim() : 'Scegli un argomento attuale su ' + marketDesc[market]);
+    contentInstr = topicLine ? '\n\n' + topicLine + '.' : '';
     // No real market data is supplied in this branch (no pasted source
     // text) — only a topic label. Without this, the model tends to
     // invent specific-sounding numbers (prices, volumes, order-flow
     // delta/imbalance, statistics) to sound authoritative, which are
     // fabricated, not real analysis. Published to subscribers as
     // professional analysis, this must stay honest about what it is.
-    groundingInstr = '\n\nREGOLA DI ONESTÀ DEI DATI: non ti è stato fornito nessun dato di mercato reale e aggiornato (prezzi, volumi, livelli, statistiche, delta di order flow) — solo un argomento. NON inventare numeri specifici, prezzi, percentuali, livelli tecnici o statistiche presentandoli come dati attuali: darebbero l\'impressione di un\'analisi live che non è. Scrivi invece in modo concettuale/didattico — spiega framework, logica, cosa guardare e perché — restando generico dove servirebbe un dato reale che non hai. Se il tipo di analisi richiesto (es. Order Flow, Volume Profile) richiede intrinsecamente dati che non possiedi, dillo implicitamente restando sul piano teorico/metodologico invece di simularli.';
+    groundingInstr = (eiaBlock ? '\n\nREGOLA DI ONESTÀ DEI DATI: gli unici dati reali che hai sono i DATI EIA forniti sopra; usa solo quelli e non aggiungere altri numeri.' : '') + (eiaBlock ? '' : '\n\nREGOLA DI ONESTÀ DEI DATI: non ti è stato fornito nessun dato di mercato reale e aggiornato (prezzi, volumi, livelli, statistiche, delta di order flow) — solo un argomento. NON inventare numeri specifici, prezzi, percentuali, livelli tecnici o statistiche presentandoli come dati attuali: darebbero l\'impressione di un\'analisi live che non è. Scrivi invece in modo concettuale/didattico — spiega framework, logica, cosa guardare e perché — restando generico dove servirebbe un dato reale che non hai. Se il tipo di analisi richiesto (es. Order Flow, Volume Profile) richiede intrinsecamente dati che non possiedi, dillo implicitamente restando sul piano teorico/metodologico invece di simularli.');
   }
 
-  return baseInstr + assetLine + contentInstr + groundingInstr + '\n\nRispondi SOLO con JSON valido, senza markdown, senza testo fuori dal JSON.\n\n{"title":"titolo","readTime":"X min lettura","intro":"paragrafo intro","sections":[{"heading":"Sezione 1","content":"testo 1"},{"heading":"Sezione 2","content":"testo 2"},{"heading":"Sezione 3","content":"testo 3"}],"quote":"citazione o statistica","conclusion":"conclusione con outlook","excerpt":"riassunto 15-20 parole"}';
+  return baseInstr + assetLine + topicInstr + contentInstr + dataInstr + groundingInstr + '\n\nRispondi SOLO con JSON valido, senza markdown, senza testo fuori dal JSON.\n\n{"title":"titolo","readTime":"X min lettura","intro":"paragrafo intro","sections":[{"heading":"Sezione 1","content":"testo 1"},{"heading":"Sezione 2","content":"testo 2"},{"heading":"Sezione 3","content":"testo 3"}],"quote":"citazione o statistica","conclusion":"conclusione con outlook","excerpt":"riassunto 15-20 parole"}';
+}
+
+// ── 2026-12-09: DATI EIA UFFICIALI + CONTROLLO NUMERI ──
+// Gli articoli su petrolio/API/EIA ricevono l'ultimo report EIA salvato dal bot (data/eia_wpsr_last.json)
+// e dopo la generazione ogni numero del testo viene confrontato con le fonti (testo incollato, topic,
+// dati EIA): quelli che non compaiono vengono segnalati prima della pubblicazione.
+var OIL_RE = /\b(api|eia|crude|oil|wti|brent|petrol\w*|greggio|scorte|inventor\w*|cushing|spr|gasoline|benzina|distillat\w*|wpsr|opec\w*)\b/i;
+
+function _m(k) { return k / 1000; }   // kbbl → milioni di barili
+function _sgn(v, d) { return (v >= 0 ? '+' : '') + v.toFixed(d); }
+
+function buildEiaBlock(j) {
+  var rep = j && j.rep, st = rep && rep.stats;
+  if (!st || !st.crude) return null;
+  var L = [];
+  var wk = rep.week_ending || st.crude.period;
+  var posted = (j.posted_at || '').slice(0, 10);
+  L.push('DATI UFFICIALI EIA — Weekly Petroleum Status Report, settimana al ' + wk + (posted ? ' (pubblicato il ' + posted + ')' : '') + ':');
+  function stock(key, label) {
+    var x = st[key]; if (!x) return;
+    var line = '- ' + label + ': ' + _m(x.value).toFixed(1) + ' milioni di barili, variazione ' + _sgn(_m(x.change), 2) + ' milioni sulla settimana';
+    if (typeof x.vs_5y_pct === 'number' && key !== 'spr') line += ', ' + _sgn(x.vs_5y_pct, 1) + '% rispetto alla media a 5 anni del periodo';
+    L.push(line);
+  }
+  stock('crude', 'Scorte commerciali di greggio (esclusa SPR)');
+  stock('gasoline', 'Benzina');
+  stock('distillate', 'Distillati');
+  stock('cushing', 'Cushing (Oklahoma)');
+  stock('spr', 'Riserva strategica (SPR)');
+  if (st.production) L.push('- Produzione USA di greggio: ' + (st.production.value / 1000).toFixed(3) + ' milioni di barili al giorno (' + _sgn(st.production.change, 0) + ' mila b/g sulla settimana)');
+  if (st.refutil) L.push('- Utilizzo delle raffinerie: ' + st.refutil.value.toFixed(1) + '%');
+  if (st.imports) L.push('- Import di greggio: ' + (st.imports.value / 1000).toFixed(2) + ' milioni b/g; export: ' + (st.exports ? (st.exports.value / 1000).toFixed(2) : 'n/d') + ' milioni b/g');
+  var h = rep.crude_history || [];
+  if (h.length > 4) {
+    var last = h[h.length - 1], yr = String(last.period).slice(0, 4);
+    var first = h.find(function (r) { return String(r.period).slice(0, 4) === yr; });
+    if (first && first !== last) L.push('- Scorte di greggio dall\'inizio dell\'anno: da ' + _m(first.value).toFixed(1) + ' milioni (' + first.period + ') a ' + _m(last.value).toFixed(1) + ' milioni (' + last.period + '), ' + _sgn(_m(last.value - first.value), 1) + ' milioni');
+    var lo = h.slice(-26).reduce(function (a, r) { return r.value < a.value ? r : a; });
+    var hi = h.slice(-26).reduce(function (a, r) { return r.value > a.value ? r : a; });
+    L.push('- Ultime 26 settimane: minimo ' + _m(lo.value).toFixed(1) + ' milioni (' + lo.period + '), massimo ' + _m(hi.value).toFixed(1) + ' milioni (' + hi.period + ')');
+    var streak = 0, dir = 0;
+    for (var i = h.length - 1; i > 0; i--) {
+      var d = Math.sign(h[i].value - h[i - 1].value);
+      if (!dir) dir = d;
+      if (d !== dir || !d) break;
+      streak++;
+    }
+    if (streak) L.push('- Settimane consecutive di ' + (dir > 0 ? 'aumento' : 'calo') + ' delle scorte di greggio: ' + streak);
+  }
+  if (st.natgas) L.push('- Stoccaggi di gas naturale (settimana al ' + st.natgas.period + '): ' + st.natgas.value + ' bcf, ' + _sgn(st.natgas.change, 0) + ' bcf');
+  return L.join('\n');
+}
+
+async function loadEiaBlock() {
+  try {
+    var r = await fetch('/data/eia_wpsr_last.json?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    return buildEiaBlock(await r.json());
+  } catch (e) { console.warn('EIA data:', e); return null; }
+}
+
+function _numNorm(n) {
+  n = String(n).replace(/,/g, '');
+  return n.indexOf('.') >= 0 ? n.replace(/0+$/, '').replace(/\.$/, '') : n;
+}
+function _numsIn(t) { return (String(t || '').match(/\d[\d,]*(?:\.\d+)?/g) || []); }
+
+// numeri delle fonti + arrotondamenti/troncamenti (1.08672 → 1.0867, 1.09, 1) + valori in migliaia (2,231,000 → 2.231)
+function sourceNumbers(texts) {
+  var set = {};
+  texts.forEach(function (t) {
+    // "420k" / "2.231M" / "1.5 mln" → anche il valore pieno (420000, 2231000)
+    String(t || '').replace(/(\d+(?:\.\d+)?)\s*(k|K|M|mln|million|milioni|bn|B)\b/g, function (_, v, u) {
+      var f = /^(k|K)$/.test(u) ? 1e3 : /^(bn|B)$/.test(u) ? 1e9 : 1e6;
+      set[_numNorm(String(Math.round(parseFloat(v) * f)))] = 1;
+      return _;
+    });
+    _numsIn(t).forEach(function (n) {
+      var c = n.replace(/,/g, ''), x = parseFloat(c);
+      if (isNaN(x)) return;
+      set[_numNorm(c)] = 1;
+      set[String(Math.trunc(x))] = 1;
+      var nd = c.indexOf('.') >= 0 ? c.split('.')[1].length : 0;
+      for (var k = 0; k < Math.max(nd, 3); k++) set[_numNorm(x.toFixed(k))] = 1;
+      [1e3, 1e6].forEach(function (f) {
+        if (Math.abs(x) >= f) for (var k2 = 0; k2 <= 3; k2++) set[_numNorm((x / f).toFixed(k2))] = 1;
+      });
+    });
+  });
+  return set;
+}
+
+function unsupportedNumbers(article, sources) {
+  var allowed = sourceNumbers(sources);
+  var parts = [article.title, article.intro, article.quote, article.conclusion, article.excerpt]
+    .concat((article.sections || []).map(function (s) { return s.heading + ' ' + s.content; }));
+  var months = /(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|genn|febb|magg|giu|lug|ago|sett|ott|dic)/i;
+  var bad = {};
+  parts.forEach(function (t) {
+    t = String(t || '');
+    var re = /\d[\d,]*(?:\.\d+)?/g, m;
+    while ((m = re.exec(t))) {
+      var n = m[0].replace(/,$/, ''), x = parseFloat(n.replace(/,/g, ''));
+      if (/^(19|20)\d\d$/.test(n)) continue;                              // anni
+      if (/^\d{1,2}$/.test(n) && x <= 31 && months.test(t.slice(Math.max(0, m.index - 12), m.index + n.length + 12))) continue;  // date
+      if (/^\d$/.test(n)) continue;                                        // cifre singole (es. "3 sezioni")
+      if (!allowed[_numNorm(n)]) bad[n] = 1;
+    }
+  });
+  return Object.keys(bad);
 }
 
 // ── GENERA ──
@@ -1088,10 +1207,11 @@ async function generateArticle() {
   var techLabels   = { elliott:'ELLIOTT WAVE', technical:'ANALISI TECNICA', orderflow:'ORDER FLOW', macro_analysis:'MACRO', sentiment:'SENTIMENT', educational:'EDUCATIVO', outlook:'OUTLOOK' };
 
   try {
+    var eiaBlock = OIL_RE.test([topic, asset, pasteText].join(' ')) ? await loadEiaBlock() : null;
     var response = await fetch(WORKER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 4096, messages: [{ role: 'user', content: buildPrompt(lang,market,tech,tone,length,topic,pasteText,asset) }] })
+      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 4096, messages: [{ role: 'user', content: buildPrompt(lang,market,tech,tone,length,topic,pasteText,asset,eiaBlock) }] })
     });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     var data = await response.json();
@@ -1115,6 +1235,15 @@ async function generateArticle() {
       categoryLabel: marketLabels[market] + ' · ' + techLabels[tech],
       market: market, tech: tech, lang: lang, date: new Date().toISOString()
     });
+    // 2026-12-09: numeri che non compaiono in nessuna fonte → avviso fisso prima di pubblicare
+    var unsupported = unsupportedNumbers(article, [pasteText, topic, asset, eiaBlock || '']);
+    var warnEl = document.getElementById('genWarn');
+    if (warnEl) {
+      warnEl.textContent = unsupported.length
+        ? '⚠ Numeri non presenti nelle fonti (testo incollato, topic' + (eiaBlock ? ', dati EIA' : '') + '): ' + unsupported.slice(0, 15).join(', ') + (unsupported.length > 15 ? '…' : '') + ' — controllali prima di pubblicare.'
+        : (eiaBlock ? '✓ Dati EIA del sito usati come contesto; tutti i numeri trovano riscontro nelle fonti.' : '');
+      warnEl.style.color = unsupported.length ? '#f59e0b' : 'var(--muted)';
+    }
 
     // ── Set metadata immediately (title, category, date) ──
     document.getElementById('artCategory').textContent  = currentArticle.categoryLabel;
