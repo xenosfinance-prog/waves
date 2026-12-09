@@ -356,6 +356,32 @@ def _rounded_variants(nums):
     return out
 
 
+ROLL_DIFF_PCT = 2.0   # 2026-12-09: scarto Brent/WTI oltre il quale la variazione % è sospetta (roll Yahoo)
+
+
+def _roll_check(slug, d, built):
+    """2026-12-09: il 9/12 la pagina Brent titolava "Brent Crude Tumbles 2.33%" (88.56) mentre il WTI
+    faceva +0.38%: BZ=F di Yahoo era passato al contratto successivo (ew_server: "$BZ=F: possibly
+    delisted" alle 23:51) e la variazione confrontava due scadenze diverse (spread da 8.5 a 6.1 $ in una
+    notte). Se Brent e WTI divergono di oltre ROLL_DIFF_PCT punti, la variazione del più anomalo non è
+    affidabile: tolta da pagina e prompt AI, con una nota, e titolo senza verbi forti."""
+    if slug not in ("wti-crude-oil", "brent-crude-oil"):
+        return
+    other = "brent-crude-oil" if slug == "wti-crude-oil" else "wti-crude-oil"
+    od = next((x[1] for x in built if x[0][0] == other), None)
+    if not od:
+        return
+    a, b = d.get("change_pct_day"), od.get("change_pct_day")
+    if a is None or b is None or abs(a - b) < ROLL_DIFF_PCT:
+        return
+    tgt, oai = (d, None) if abs(a) >= abs(b) else (od, next((x[2] for x in built if x[0][0] == other), None))
+    print(f"  ~ possible contract roll: {slug} {a:+.2f}% vs {other} {b:+.2f}% → daily change hidden on the outlier")
+    tgt["roll_suspect"] = tgt.get("change_pct_day")
+    tgt["change_pct_day"] = None
+    if oai and oai.get("headline") and _STRONG_RE.search(oai["headline"]):
+        oai["headline"] = _STRONG_RE.sub(lambda m: "Moves", oai["headline"])
+
+
 def ai_commentary(name, data):
     if not free_llm.available():
         return None
@@ -614,6 +640,12 @@ def build_instrument_page(inst, d, ai, now, all_rows):
                 "Prezzo e livelli qui sotto potrebbero non riflettere il mercato attuale.") + '</div>')
     if slug in ("wti-crude-oil", "brent-crude-oil"):
         b.append(spread_html())
+        if d.get("roll_suspect") is not None:      # 2026-12-09: vedi _roll_check
+            b.append('<div class="stale">' + L(
+                "Daily change not shown: the futures price feed appears to have switched to the next contract "
+                "month, so the change versus the previous close would compare two different contracts.",
+                "Variazione giornaliera non mostrata: il prezzo dei futures sembra passato alla scadenza "
+                "successiva, quindi il confronto con la chiusura precedente metterebbe a confronto due contratti diversi.") + '</div>')
     if MARKET_CLOCKS.get(slug):          # 2026-11-30: orologi (gas naturale, oro, argento)
         b.append(MARKET_CLOCKS[slug])
     if ai and ai.get("headline"):
@@ -1002,6 +1034,7 @@ def main():
             print(f"  ! compute failed, keeping previous page: {e}")
             continue
         _CUR_GROUP["g"] = group
+        _roll_check(slug, d, built)
         ai = _fix_ai(ai_commentary(name, d), d, group, name, dec)
         sup, res = d["zones"]["supports"], d["zones"]["resistances"]
         rows.append((slug, yf, name, short, dec, group, d["bias"]["direction"], fmt(d["live"], dec),
