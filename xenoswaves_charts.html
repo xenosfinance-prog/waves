@@ -196,6 +196,30 @@ body { background: var(--bg); color: var(--ink); font-family: var(--mono); min-h
 .footer-links a:hover { color: var(--gold); }
 /* FIX 2026-10-28: mobile — masthead title and footer wider than the screen */
 @media(max-width:768px){.masthead-name{font-size:34px;letter-spacing:-1px;}.masthead-nav{flex-wrap:wrap;overflow-x:visible;justify-content:center;}.masthead-nav .nav-dropdown.open{flex-basis:100%;text-align:center;}.page-footer{flex-direction:column;align-items:center;text-align:center;gap:10px;padding:20px 16px;letter-spacing:1px;}.page-footer > div{flex-wrap:wrap;justify-content:center;gap:10px 18px !important;}}
+/* 2026-12-09 Currency Strength Meter */
+.cs-body{padding:14px 16px 12px}
+.cs-tfs{display:flex;gap:6px;margin-bottom:12px}
+.cs-tf{flex:1;background:var(--bg);border:1px solid var(--border2);color:var(--muted);font-family:var(--mono);font-size:11px;letter-spacing:2px;padding:7px 0;cursor:pointer;border-radius:3px}
+.cs-tf.active{background:var(--gold);border-color:var(--gold);color:#fff}
+.cs-watch{font-family:var(--mono);font-size:12px;color:var(--text);margin-bottom:12px;min-height:16px;letter-spacing:.5px}
+.cs-watch b{color:#fff}
+.cs-row{display:grid;grid-template-columns:44px 1fr 1fr 64px;align-items:center;gap:0;height:26px}
+.cs-ccy{font-family:var(--mono);font-size:12px;font-weight:600;color:#fff;letter-spacing:1px}
+.cs-half{height:14px;position:relative}
+.cs-half.l{border-right:1px solid var(--border2)}
+.cs-bar{position:absolute;top:0;height:100%;border-radius:2px;transition:width .4s}
+.cs-half.l .cs-bar{right:0;background:linear-gradient(90deg,rgba(239,68,68,.35),var(--red))}
+.cs-half.r .cs-bar{left:0;background:linear-gradient(90deg,var(--green),rgba(16,185,129,.35))}
+.cs-val{font-family:var(--mono);font-size:11px;text-align:right}
+.cs-msg{font-family:var(--mono);font-size:11px;color:var(--muted);padding:12px 0;text-align:center}
+.cs-mx-wrap{overflow-x:auto;margin-top:14px}
+.cs-mx{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
+.cs-mx th{color:var(--muted);font-weight:400;letter-spacing:2px;padding:6px 4px;border-bottom:1px solid var(--border);text-align:center}
+.cs-mx td{padding:6px 4px;text-align:center;border-bottom:1px solid rgba(46,69,112,.5)}
+.cs-mx td.c{color:#fff;font-weight:600;text-align:left}
+.cs-al{color:var(--gold);margin-left:4px}
+.cs-note{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:10px;line-height:1.5}
+
 </style>
 
 <script src="/xf-free-access.js?v=3"></script>
@@ -368,6 +392,19 @@ body { background: var(--bg); color: var(--ink); font-family: var(--mono); min-h
         {"width":"100%","height":"100%","currencies":["EUR","USD","GBP","JPY","CHF","AUD","CAD","NZD"],"isTransparent":false,"colorTheme":"dark","locale":"en"}
         </script>
       </div>
+    </div>
+  </div>
+  <!-- 2026-12-09: Currency Strength Meter intraday (dati reali, server waves /currency-strength) -->
+  <div class="chart-card" id="cs-card" style="margin-bottom:20px">
+    <div class="chart-card-header"><span class="chart-card-title" data-i18n="cs_title">⚡ Currency Strength — Intraday</span><span class="chart-card-sub" id="cs-asof">—</span></div>
+    <div class="cs-body">
+      <div class="cs-tfs" id="cs-tfs">
+        <button class="cs-tf" data-tf="15m">15M</button><button class="cs-tf active" data-tf="1h">1H</button><button class="cs-tf" data-tf="4h">4H</button><button class="cs-tf" data-tf="24h">24H</button>
+      </div>
+      <div class="cs-watch" id="cs-watch"></div>
+      <div class="cs-bars" id="cs-bars"><div class="cs-msg">Loading…</div></div>
+      <div class="cs-mx-wrap"><table class="cs-mx" id="cs-mx"></table></div>
+      <div class="cs-note" data-i18n="cs_note">Score = average % move of each currency against the other 7 majors over the window. ● = same direction on all four timeframes. Updated every minute.</div>
     </div>
   </div>
   <div class="chart-grid-3">
@@ -1060,6 +1097,67 @@ function renderRegime() {
   }
 }
 
+// ── CURRENCY STRENGTH METER (2026-12-09) ─────────────────────
+// Dati reali: server waves /currency-strength (candele 5m delle 7 major).
+const CS_URL = 'https://waves-production-ddbf.up.railway.app/currency-strength';
+const CS_TFS = ['15m','1h','4h','24h'];
+let csData = null, csTf = '1h', csBusy = false;
+function csT(k,f){ try { const v = window.t ? window.t(k) : k; return (v && v !== k) ? v : f; } catch(e){ return f; } }
+function csFmt(v){ return (v>=0?'+':'') + v.toFixed(2) + '%'; }
+function csCol(v,max){ const a = Math.min(1, Math.abs(v)/(max||1)); return v>=0 ? `rgba(16,185,129,${0.12+0.5*a})` : `rgba(239,68,68,${0.12+0.5*a})`; }
+async function loadCurrencyStrength(){
+  if (csBusy) return; csBusy = true;
+  try {
+    const r = await fetch(CS_URL, {cache:'no-store', signal: AbortSignal.timeout(30000)});
+    const d = await r.json();
+    if (d && d.ok) { csData = d; renderCurrencyStrength(); }
+    else if (!csData) document.getElementById('cs-bars').innerHTML = '<div class="cs-msg">'+csT('cs_unavail','Data temporarily unavailable')+'</div>';
+  } catch(e) {
+    if (!csData) document.getElementById('cs-bars').innerHTML = '<div class="cs-msg">'+csT('cs_unavail','Data temporarily unavailable')+'</div>';
+  } finally { csBusy = false; }
+}
+function renderCurrencyStrength(){
+  const d = csData; if (!d) return;
+  const tf = d.timeframes[csTf] ? csTf : Object.keys(d.timeframes)[0];
+  const t = d.timeframes[tf];
+  const max = Math.max(...Object.values(t.scores).map(Math.abs), 0.0001);
+  document.getElementById('cs-bars').innerHTML = t.ranked.map(c => {
+    const v = t.scores[c], w = (Math.abs(v)/max*100).toFixed(1);
+    return `<div class="cs-row"><span class="cs-ccy">${c}</span>`
+      + `<div class="cs-half l">${v<0?`<div class="cs-bar" style="width:${w}%"></div>`:''}</div>`
+      + `<div class="cs-half r">${v>=0?`<div class="cs-bar" style="width:${w}%"></div>`:''}</div>`
+      + `<span class="cs-val" style="color:${v>=0?'var(--green2)':'var(--red2)'}">${csFmt(v)}</span></div>`;
+  }).join('');
+  const arrow = t.top_bias === 'up' ? '▲' : '▼', mv = t.top_bias === 'up' ? t.spread : -t.spread;
+  document.getElementById('cs-watch').innerHTML =
+    `${csT('cs_strongest','Strongest')} <b>${t.ranked[0]}</b> · ${csT('cs_weakest','Weakest')} <b>${t.ranked[t.ranked.length-1]}</b> → `
+    + `${csT('cs_watch','Pair to watch')} <b style="color:${t.top_bias==='up'?'var(--green2)':'var(--red2)'}">${t.top_pair} ${arrow} ${csFmt(mv)}</b>`;
+  // matrice valute × timeframe
+  const tfs = CS_TFS.filter(k => d.timeframes[k]);
+  const mx = {}; tfs.forEach(k => mx[k] = Math.max(...Object.values(d.timeframes[k].scores).map(Math.abs), 0.0001));
+  let h = '<tr><th></th>' + tfs.map(k => `<th>${k.toUpperCase()}</th>`).join('') + '</tr>';
+  t.ranked.forEach(c => {
+    const vals = tfs.map(k => d.timeframes[k].scores[c]);
+    const aligned = vals.length === 4 && (vals.every(v => v > 0) || vals.every(v => v < 0));
+    h += `<tr><td class="c">${c}${aligned ? '<span class="cs-al" title="Aligned on all timeframes">●</span>' : ''}</td>`
+      + tfs.map((k,i) => `<td style="background:${csCol(vals[i], mx[k])};color:#fff">${csFmt(vals[i])}</td>`).join('') + '</tr>';
+  });
+  document.getElementById('cs-mx').innerHTML = h;
+  const dt = new Date(d.as_of);
+  const hhmm = dt.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  document.getElementById('cs-asof').textContent = d.stale ? `${csT('cs_closed','FX closed · last data')} ${dt.toLocaleDateString()} ${hhmm}` : `Live · ${hhmm}`;
+}
+document.getElementById('cs-tfs').addEventListener('click', e => {
+  const b = e.target.closest('.cs-tf'); if (!b) return;
+  csTf = b.dataset.tf;
+  document.querySelectorAll('#cs-tfs .cs-tf').forEach(x => x.classList.toggle('active', x === b));
+  renderCurrencyStrength();
+});
+setInterval(() => {
+  if (document.getElementById('panel-forex')?.classList.contains('active') && !document.hidden) loadCurrencyStrength();
+}, 60000);
+if (document.getElementById('panel-forex')?.classList.contains('active')) loadCurrencyStrength();
+
 function switchTab(name, btn) {
   document.querySelectorAll('.chart-panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -1067,6 +1165,7 @@ function switchTab(name, btn) {
   if (btn) btn.classList.add('active');
   window.scrollTo({top: 160, behavior: 'smooth'});
   if (name === 'macro' && !Object.keys(macroCache).length) fetchMacroData();
+  if (name === 'forex') loadCurrencyStrength();
   if (name === 'etf') { loadETFHeatmap(); loadTopETFs(); loadThemesPrices(); }
 }
 
