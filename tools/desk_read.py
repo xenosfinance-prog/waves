@@ -253,10 +253,14 @@ def rule_flow(res):
     if by:
         new = len(by.get("New longs", [])) + len(by.get("New shorts", []))
         close = len(by.get("Short covering", [])) + len(by.get("Long liquidation", []))
-        theme = ("fresh positions were opened" if new > close else
-                 "the session was driven by positions being closed" if close > new else
+        # 2026-12-09: "Overall fresh positions were opened: short covering in WTI…" si contraddiceva
+        # (la ricopertura chiude posizioni): ora il tema dice chi prevale e l'elenco parte da quello
+        theme = ("fresh positions outweighed closures" if new > close else
+                 "closing positions outweighed fresh ones" if close > new else
                  "new positions and closures were balanced")
-        s.append(f"Overall {theme}: " + "; ".join(f"{k.lower()} in {', '.join(v)}" for k, v in by.items()) + ".")
+        _first = ("New longs", "New shorts") if new > close else ("Short covering", "Long liquidation")
+        items = sorted(by.items(), key=lambda kv: 0 if kv[0] in _first else 1)
+        s.append(f"Overall {theme}: " + "; ".join(f"{k.lower()} in {', '.join(v)}" for k, v in items) + ".")
     strong = [r for r in res if r.get("oi_chg") and r["oi_chg"] > 0 and r.get("vol_ratio") and r["vol_ratio"] >= 1.2]
     if strong:
         s.append("Moves with conviction (open interest and volume both up): " + "; ".join(
@@ -473,7 +477,11 @@ def bias_flow(r):
         why.append((_sg(pts), fl.lower() + (" (fresh positions)" if abs(pts) == 2 else " (positions closing, less durable)")))
     elif pc is not None and abs(pc) >= 0.5:
         score += _sg(pc)
-        why.append((_sg(pc), f"price {'up' if pc > 0 else 'down'} without an open-interest reading"))
+        # 2026-12-09: con OI disponibile ma variazione sotto soglia (NG −6.3k su 1.37M) la frase
+        # "without an open-interest reading" contraddiceva la tabella, che mostra il dato
+        _oi = r.get("oi_chg")
+        why.append((_sg(pc), f"price {'up' if pc > 0 else 'down'} " + (
+            "with open interest little changed" if _oi not in (None, 0) else "without an open-interest reading")))
     vr = r.get("vol_ratio")
     dirn = _sg(score)
     if vr and dirn:
