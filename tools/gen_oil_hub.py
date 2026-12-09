@@ -41,6 +41,40 @@ def _esc(t):
     return html.escape(str(t if t is not None else ""), quote=True)
 
 
+def _ew_dir(d):
+    """+1 / -1 dal conteggio Elliott 4H della pagina /analysis (invalidazione sotto/sopra il prezzo)."""
+    ew, live = (d or {}).get("elliott") or {}, (d or {}).get("live")
+    inv = ew.get("invalidation")
+    if not ew.get("wave") or inv is None or live is None or inv == live:
+        return 0
+    return 1 if inv < live else -1
+
+
+def _ew_split_note(by, fmt):
+    """2026-12-09: il 9/12 gli orologi dicevano "WTI onda C al rialzo" e "Brent onda C al ribasso" uno
+    sotto l'altro, senza spiegazione. I due conteggi sono calcolati separatamente sul 4H di ciascun
+    contratto: quando vanno in versi opposti lo si dice, con il livello che decide per ciascuno."""
+    w, b = by.get("wti-crude-oil"), by.get("brent-crude-oil")
+    if not w or not b:
+        return ""
+    dw, db = _ew_dir(w[1]), _ew_dir(b[1])
+    if not dw or not db or dw == db:
+        return ""
+    dec_w, dec_b = w[0][4], b[0][4]
+    iw, ib = w[1]["elliott"]["invalidation"], b[1]["elliott"]["invalidation"]
+    up = lambda x: "up" if x > 0 else "down"
+    upi = lambda x: "al rialzo" if x > 0 else "al ribasso"
+    en = (f"WTI and Brent 4-hour Elliott counts point in opposite directions (WTI {up(dw)}, Brent {up(db)}). "
+          f"Each count is computed on its own contract and the two usually realign quickly: the first to break "
+          f"its invalidation (WTI {fmt(iw, dec_w)}, Brent {fmt(ib, dec_b)}) tells which reading is wrong. "
+          "Until then the swing picture for crude is mixed.")
+    it = (f"I conteggi Elliott 4H di WTI e Brent puntano in direzioni opposte (WTI {upi(dw)}, Brent {upi(db)}). "
+          f"Ogni conteggio è calcolato sul proprio contratto e di solito i due si riallineano in fretta: il primo che "
+          f"rompe la sua invalidazione (WTI {fmt(iw, dec_w)}, Brent {fmt(ib, dec_b)}) dice quale lettura è sbagliata. "
+          "Fino ad allora il quadro swing del greggio è misto.")
+    return f'<p class="spread">{L(_esc(en), _esc(it))}</p>'
+
+
 def _f(v, dec=2, plus=False):
     if v is None:
         return "—"
@@ -333,6 +367,7 @@ def build(G, built, now):
             _rb = OC.compute_market("brent-crude-oil", by["brent-crude-oil"][1], _load("futures-flow/latest.json"),
                                     _load("cot/latest.json"), eia_rd=_rd0)
             b.append(OC.render_market("brent-crude-oil", _rb, L, _esc, with_css=False))
+            b.append(_ew_split_note(by, G.fmt))
     except Exception as e:
         print(f"  ! oil hub: Brent clocks: {e}")
 
@@ -349,7 +384,7 @@ def build(G, built, now):
         ew_txt = (f"W{ew['wave']} · inv {G.fmt(ew['invalidation'], dec)}" if ew.get("wave") and ew.get("invalidation") is not None
                   else (f"W{ew['wave']}" if ew.get("wave") else "—"))
         rows.append(f'<tr><td><a href="/analysis/{slug}">{label}</a></td><td>{G.fmt(d["live"], dec)}</td>'
-                    f'<td class="{"up" if (ch or 0) > 0 else "dn" if (ch or 0) < 0 else ""}">{_f(ch, 2, True)}%</td>'
+                    f'<td class="{"up" if (ch or 0) > 0 else "dn" if (ch or 0) < 0 else ""}">{_f(ch, 2, True) + ("%" if ch is not None else "")}</td>'
                     f'<td class="{cls}">{L(dirw.capitalize(), PI.DIR_IT.get(dirw, dirw))}</td>'
                     f'<td>{G.zone_txt(sup[0], dec) if sup else "—"}</td><td>{G.zone_txt(res[0], dec) if res else "—"}</td>'
                     f'<td>{_esc(ew_txt)}</td></tr>')
