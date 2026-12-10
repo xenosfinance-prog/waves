@@ -548,7 +548,7 @@
 }
 </style>
 <script src="xf-premium.js?v=2"></script>
-<script src="/xf-admin.js?v=3"></script>
+<script src="/xf-admin.js?v=4"></script>
 <meta name="robots" content="noindex, follow">
 </head>
 <body>
@@ -685,6 +685,15 @@
       <div class="loader"></div>
       <div class="loader-text">SCANNING CFD MARKETS</div>
       <div class="loader-sub" id="loader-sub">Initializing pattern recognition engine...</div>
+    </div>
+
+    <!-- 2026-12-10: setup attivi degli altri motori (MKO, EWS) — dati reali dei tracker del bot -->
+    <div id="engine-setups" style="margin:18px 0 22px;border:1px solid var(--border);background:var(--bg2);">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);">
+        <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--gold2);font-weight:700;">Active setups · other engines</div>
+        <button onclick="loadEngineSetups(true)" style="background:none;border:1px solid var(--border2);color:#8aa2bb;font-size:10px;letter-spacing:1px;padding:5px 10px;cursor:pointer;">↻ Refresh</button>
+      </div>
+      <div id="engine-setups-body" style="padding:10px 16px;font-size:12px;color:#8aa2bb;">Loading…</div>
     </div>
 
     <div class="empty-state" id="empty-state">
@@ -846,6 +855,66 @@ const CFD_PAIRS = {
 const ALL_PAIRS = [...CFD_PAIRS.FX, ...CFD_PAIRS.INDICES, ...CFD_PAIRS.COMMODITIES, ...CFD_PAIRS.CRYPTO];
 const PATTERNS = ['Elliott Wave 3','Elliott Wave 5','Elliott Wave C','Head & Shoulders','Inverse Head & Shoulders','Double Top','Double Bottom','Triple Top','Triple Bottom','Ascending Triangle','Descending Triangle','Symmetrical Triangle','Broadening Triangle','Bull Flag','Bear Flag','Bull Pennant','Bear Pennant','Rising Channel','Falling Channel','Horizontal Channel','Cup & Handle','Rounding Bottom','Rounding Top','Rising Wedge','Falling Wedge','Breakout Key Level','Fib 61.8% Bounce','Fib 38.2% Bounce','Fib 50% Bounce','Gartley Pattern','Butterfly Pattern','Bat Pattern','Crab Pattern','ABCD Pattern','Cypher Pattern','Bullish Engulfing','Bearish Engulfing','Doji Reversal','Hammer','Shooting Star','Morning Star','Evening Star','Bullish Harami','Bearish Harami','Island Reversal','Diamond Pattern','Wolfe Wave'];
 
+// ── 2026-12-10: setup attivi di MKO ed EWS (Manolis: un clic per vedere tutti i setup validi) ──
+// Fonti: /data/mko_track.json e /data/ews_track.json, aggiornati dal bot (stato reale: in attesa,
+// aperto, chiuso). Nessun livello ricalcolato qui: sono quelli pubblicati.
+async function loadEngineSetups(force) {
+  const box = document.getElementById('engine-setups-body');
+  if (!box) return;
+  if (force) box.textContent = 'Loading…';
+  const get = async (path) => {
+    try {
+      const r = await fetch(path + '?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      return r.ok ? await r.json() : [];
+    } catch (e) { return []; }
+  };
+  const [mko, ews] = await Promise.all([get('/data/mko_track.json'), get('/data/ews_track.json')]);
+  const now = Date.now() / 1000;
+  const dec = v => { v = Number(v); const a = Math.abs(v); return a >= 1000 ? 2 : a >= 10 ? 2 : a >= 1 ? 4 : 5; };
+  const f = v => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(dec(v));
+  const age = ts => { const h = (now - ts) / 3600; return h < 1 ? Math.round(h * 60) + 'm' : h < 48 ? Math.round(h) + 'h' : Math.round(h / 24) + 'd'; };
+  const rows = [];
+  (Array.isArray(mko) ? mko : []).forEach(x => {
+    if (!['pending', 'open'].includes(x.status)) return;
+    const lim = x.entry_type === 'limit';
+    if (lim && x.status === 'pending' && x.valid_h && now > x.ts + x.valid_h * 3600) return;   // limit scaduto
+    const left = lim && x.status === 'pending' && x.valid_h ? Math.max(0, x.ts + x.valid_h * 3600 - now) / 3600 : null;
+    rows.push({ eng: 'MKO', sym: x.sym, dir: x.dir, order: lim ? 'LIMIT' : 'MARKET', entry: x.entry, sl: x.sl,
+                tg: [x.tp1, x.tp2], rr: x.rr1, ts: x.ts,
+                state: x.status === 'open' ? 'open' : ('waiting fill' + (left != null ? ' · ' + left.toFixed(1) + 'h left' : '')) });
+  });
+  (Array.isArray(ews) ? ews : []).forEach(x => {
+    if (x.status !== 'open') return;
+    if (x.upto && now > x.upto) return;
+    const risk = Math.abs((x.entry || 0) - (x.inv || 0));
+    const t1 = (x.targets || [])[0];
+    rows.push({ eng: 'EWS', sym: x.name || x.sym, dir: x.dir, order: 'MARKET', entry: x.entry, sl: x.inv,
+                tg: x.targets || [], rr: risk && t1 != null ? Math.abs(t1 - x.entry) / risk : null, ts: x.ts,
+                state: 'open · wave ' + (x.wave || '?') });
+  });
+  rows.sort((a, b) => b.ts - a.ts);
+  // track record reale dei motori (esiti chiusi)
+  const rec = (arr, win, loss) => {
+    const w = arr.filter(x => win.includes(x.status)).length, l = arr.filter(x => loss.includes(x.status)).length;
+    return w + l ? `${w}/${w + l} won (${Math.round(100 * w / (w + l))}%)` : 'no closed trades yet';
+  };
+  const recLine = `<div style="font-size:10px;color:#6f86a3;margin:2px 0 10px;letter-spacing:.5px;">Track record — MKO: ${rec(mko || [], ['tp1', 'tp2'], ['sl'])} · EWS: ${rec(ews || [], ['t1', 't2'], ['sl'])}</div>`;
+  if (!rows.length) { box.innerHTML = recLine + '<div style="padding:8px 0;">No active setups right now.</div>'; return; }
+  const th = 'style="text-align:left;padding:6px 8px;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:#6f86a3;border-bottom:1px solid var(--border);"';
+  const td = (x) => `style="padding:7px 8px;border-bottom:1px solid rgba(46,69,112,.5);white-space:nowrap;${x || ''}"`;
+  box.innerHTML = recLine + `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">
+    <tr><th ${th}>Engine</th><th ${th}>Market</th><th ${th}>Side</th><th ${th}>Order</th><th ${th}>Entry</th><th ${th}>Stop</th><th ${th}>Targets</th><th ${th}>R:R</th><th ${th}>Status</th><th ${th}>Age</th></tr>` +
+    rows.map(r => `<tr>
+      <td ${td()}><b style="color:var(--gold2)">${r.eng}</b></td>
+      <td ${td()}><b style="color:#e2eaf4">${String(r.sym).replace(/</g, '&lt;')}</b></td>
+      <td ${td('color:' + (r.dir === 'BUY' ? 'var(--green2)' : 'var(--red2)') + ';font-weight:700;')}>${r.dir === 'BUY' ? '▲ LONG' : '▼ SHORT'}</td>
+      <td ${td()}>${r.order === 'LIMIT' ? '<span style="color:#fbbf24">⏳ LIMIT</span>' : '⚡ MARKET'}</td>
+      <td ${td()}>${f(r.entry)}</td><td ${td('color:var(--red2);')}>${f(r.sl)}</td>
+      <td ${td('color:var(--green2);')}>${r.tg.filter(v => v != null).map(f).join(' · ') || '—'}</td>
+      <td ${td()}>${r.rr ? '1:' + Number(r.rr).toFixed(1) : '—'}</td>
+      <td ${td()}>${r.state}</td><td ${td()}>${age(r.ts)}</td></tr>`).join('') + '</table></div>';
+}
+
 async function doLogin() {
   const pwd = document.getElementById('pwd-input').value;
   if (!pwd) { showToast('Inserisci la password'); return; }
@@ -856,6 +925,7 @@ async function doLogin() {
   document.getElementById('app').style.display = 'block';
   startClock();
   document.getElementById('empty-state').classList.add('active');
+  loadEngineSetups();
 }
 
 function startClock() {
@@ -4499,12 +4569,15 @@ async function saveSignalToGitHub(sig, signalType) {
 window.onload = () => {
   document.getElementById('pwd-input').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   // Auto-login se sessione admin già attiva (condivisa con live-setups)
-  if (sessionStorage.getItem('xf_admin') === 'true') {
+  // 2026-12-10: anche con la password admin già ricordata da xf-admin.js (login fatto su un'altra pagina)
+  if (sessionStorage.getItem('xf_admin') === 'true' || window._xfAdminPw) {
+    sessionStorage.setItem('xf_admin', 'true');
     WORKER = 'https://xenos-ai-proxy.xenosfinance.workers.dev';
     document.getElementById('auth-screen').style.display = 'none';
     document.getElementById('app').style.display = 'block';
     startClock();
     document.getElementById('empty-state').classList.add('active');
+    loadEngineSetups();
   }
 };
 </script>
