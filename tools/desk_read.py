@@ -40,8 +40,12 @@ def numbers_ok(text, facts):
     return not bad, bad
 
 
-_DOWN_W = r"fell|falling|dropped|dropping|declined|declining|slipped|slipping|slid|sliding|lost|losing|eased|easing|decreased|decreasing|shed|shedding|down"
-_UP_W = r"rose|rising|gained|gaining|climbed|climbing|advanced|advancing|added|adding|increased|increasing|up"
+# 2026-12-10: anche le forme base/3a persona ("Brent (NYMEX) drop -1.16%" nel Futures Flow del 10/12)
+_DOWN_W = (r"fell|falls?|falling|dropped|drops?|dropping|declined|declines?|declining|slipped|slips?|slipping|slid|"
+           r"slides?|sliding|lost|loses?|losing|eased|eases?|easing|decreased|decreases?|decreasing|shed|sheds|"
+           r"shedding|down|lower|retreated|retreats?|retreating|sank|sinks?|sinking")
+_UP_W = (r"rose|rises?|rising|gained|gains?|gaining|climbed|climbs?|climbing|advanced|advances?|advancing|added|"
+         r"adds?|adding|increased|increases?|increasing|up|higher|jumped|jumps?|jumping")
 
 
 def _no_double_sign(txt):
@@ -338,6 +342,7 @@ STRICT RULES:
     txt = _re.sub(r"^\s*\**\s*oil desk[^a-z0-9]*(?:wti\s*(?:&|and)\s*brent)?\s*\**[:\-—\s]*", "", txt, flags=_re.I).strip()
     if len(txt) < 60:
         return None, "AI text too short"
+    txt = _no_double_sign(txt)   # 2026-12-10: "WTI CLF27 fell -0.34%", "Brent BZG27 dropped -1.16%" (10/12)
     ok, bad = numbers_ok(txt, facts)
     if not ok:
         return None, f"AI used numbers not in the facts: {bad}"
