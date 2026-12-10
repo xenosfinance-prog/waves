@@ -299,8 +299,7 @@ def analyse(key, cfg, now, r):
         e = by.setdefault(float(b), [0.0, 0.0])
         e[0 if c else 1] += g
     strikes = sorted(by)
-    call_wall = max(strikes, key=lambda s: by[s][0]) if strikes else None
-    put_wall = min(strikes, key=lambda s: by[s][1]) if strikes else None
+    call_wall, put_wall = _walls(by, S_idx)
     magnet = max(strikes, key=lambda s: abs(by[s][0] + by[s][1])) if strikes else None
     # 0DTE: quota del gamma lordo sulle scadenze di oggi
     gross = np.abs(g_now)
@@ -322,6 +321,18 @@ def analyse(key, cfg, now, r):
                                     "oi": st["oi"], "oi_used": st["oi_used"]} for t, S, _, st in legs],
             "quote_time": max((st["quote_time"] or 0) for *_, st in legs) or None,
             "strikes": [{"k": s, "call": by[s][0], "put": by[s][1]} for s in strikes], "profile": profile}
+
+
+def _walls(by, spot):
+    """2026-12-10: call wall = strike con più gamma call SOPRA lo spot, put wall = strike con più gamma put SOTTO.
+    Prima il massimo era cercato su tutti gli strike: GLD 9/12 call wall 350 con spot 352.71 ("resistenza" -0.8%),
+    Dow put wall 51,000 sopra lo spot 50,735 — mentre la pagina dice "gli strike con più gamma sopra e sotto".
+    by: {strike: [gamma call, gamma put (negativo)]}"""
+    up = [s for s in by if s >= spot and by[s][0] > 0]
+    dn = [s for s in by if s <= spot and by[s][1] < 0]
+    cw = max(up, key=lambda s: by[s][0]) if up else None
+    pw = min(dn, key=lambda s: by[s][1]) if dn else None
+    return cw, pw
 
 
 def regime(m):
@@ -766,6 +777,9 @@ def main():
         for k, m in prev.items():
             if k in MARKETS:
                 CUR_DEC = m.get("dec", MARKETS[k].get("dec", 0))
+                if m.get("strikes"):   # 2026-12-10: walls con le regole attuali (lato giusto dello spot)
+                    m["call_wall"], m["put_wall"] = _walls({s["k"]: [s["call"], s["put"]] for s in m["strikes"]
+                                                            if abs(s["k"] / m["spot"] - 1) <= 0.10}, m["spot"])
                 m["desk"] = desk(m, MARKETS[k]["name"])   # testo con le regole attuali, numeri dell'ultimo dato buono
         CUR_DEC = 0
         open(os.path.join(OUT_DIR, "index.html"), "w", encoding="utf-8").write(build_page(prev, hist, now))
