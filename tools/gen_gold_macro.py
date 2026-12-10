@@ -310,6 +310,37 @@ def corr_gold_real(gold, real):
     return pearson(xs, ys), len(xs)
 
 
+def effr_after_last_fomc(dff, strip, today, effr):
+    """2026-12-10: l'EFFR ufficiale esce con un giorno di ritardo. Il giorno dopo una decisione FOMC
+    l'ultimo dato è ancora quello PRIMA della mossa (3.89 dopo il rialzo del 9/12 a 4.00–4.25) e il
+    percorso Fed partiva dal tasso vecchio: il rialzo già fatto veniva contato di nuovo ("74% di un
+    rialzo da 50 pb il 27 gennaio"). Se l'ultimo EFFR non supera la data della decisione, il tasso
+    nuovo si ricava dal future ZQ del mese della decisione (media mensile) e si arrotonda alla mossa
+    da 25 pb più vicina."""
+    if effr is None or not dff or not strip:
+        return effr
+    past = [datetime.strptime(x, "%Y-%m-%d").date() for x in FOMC_DECISIONS]
+    past = [x for x in past if x < today]
+    if not past:
+        return effr
+    d = max(past)
+    if str(dff[-1][0])[:10] > d.isoformat():
+        return effr                                   # l'EFFR riflette già la decisione
+    s = strip.get((d.year, d.month))
+    if not s:
+        return effr
+    n = calendar.monthrange(d.year, d.month)[1]
+    frac = d.day / n
+    if frac > 0.8:
+        return effr
+    r_new = (s[-1][1] - effr * frac) / (1 - frac)
+    move = round((r_new - effr) / 0.25) * 0.25
+    if move:
+        print(f"  EFFR {effr:.2f} is from before the {d} FOMC decision: implied move {move * 100:+.0f} bp "
+              f"→ starting rate {effr + move:.2f}")
+    return round(effr + move, 2)
+
+
 def fed_path(effr, strip, today):
     """Probabilità FOMC in stile FedWatch dalla curva ZQ (media mensile del tasso effettivo).
     Ritorna (righe, nota) — righe vuote se mancano i contratti."""
@@ -836,6 +867,7 @@ def main():
     levels = analysis_data()
 
     effr = dff[-1][1] if dff else None
+    effr = effr_after_last_fomc(dff, strip, today, effr)
     fedrows = fed_path(effr, strip, today) if effr is not None and strip else []
     rep = fed_repricing(strip, today, dgs2)
     fs = factors(dxy, real, rep, cot, gld, gld_kind)
