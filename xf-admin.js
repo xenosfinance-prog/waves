@@ -125,4 +125,24 @@
       });
     }
   } catch (e) {}
+
+  // ── 2026-12-10: link al Signal Engine nel menu Dashboard, solo per l'admin loggato ──
+  function xfAdminNavLink() {
+    if (!window._xfAdminPw) return;
+    var menus = document.querySelectorAll('.nav-dropdown-menu');
+    for (var i = 0; i < menus.length; i++) {
+      var m = menus[i];
+      if (!m.querySelector('a[href$="/cot/"]') || m.querySelector('a[data-xf-admin-link]')) continue;
+      var a = document.createElement('a');
+      a.href = 'https://xenosfinance.com/signals';
+      a.setAttribute('data-xf-admin-link', '1');
+      a.style.cssText = 'border-top:1px solid rgba(96,165,250,.25);color:#fbbf24';
+      a.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:8px;opacity:.9">' +
+        '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>Signal Engine · admin</span>';
+      m.appendChild(a);
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', xfAdminNavLink);
+  else xfAdminNavLink();
 })();
