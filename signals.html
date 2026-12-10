@@ -659,9 +659,9 @@
         <div class="ctrl-label">Pairs Count</div>
         <select id="pairs-count">
           <option value="10">10 pairs</option>
-          <option value="20" selected>20 pairs</option>
+          <option value="20">20 pairs</option>
           <option value="30">30 pairs</option>
-          <option value="999">All</option>
+          <option value="999" selected>All</option>
         </select>
       </div>
       <button class="btn-generate" id="gen-btn" onclick="generateSignals()">▶ GENERATE SIGNALS</button>
@@ -893,9 +893,9 @@ function toggleSignalType(el, val) {
 function getPairsToAnalyze() {
   let pool = selectedClass === 'ALL' ? ALL_PAIRS : CFD_PAIRS[selectedClass] || ALL_PAIRS;
   const count = parseInt(document.getElementById('pairs-count').value);
-  const seed = Math.floor(Date.now() / 60000);
-  const shuffled = [...pool].sort((a,b) => simpleHash(a+seed) - simpleHash(b+seed));
-  return shuffled.slice(0, Math.min(count, shuffled.length));
+  // 2026-12-10: niente più campione casuale (con 20 su 66 un setup valido poteva non essere mai
+  // analizzato). Ordine fisso del pool; di default si scansiona tutto.
+  return pool.slice(0, Math.min(count, pool.length));
 }
 
 function simpleHash(s) {
