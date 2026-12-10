@@ -652,6 +652,11 @@ function buildCard(idea, idx){
   const phStyle=idea.image_url?'display:none':'';
   const emoji=resolveEmoji(idea.emoji, idea.ticker);
   const waveTag = isMKO ? 'Wave ? · MKO Signal' : `Wave ${waveIcon(idea.wave_num)} · ${(idea.wave_phase||'MTF').replace(/</g,'&lt;').replace(/>/g,'&gt;')}`;
+  // 2026-12-10: tipo d'ordine in evidenza (LIMIT sul pullback vs ingresso a mercato)
+  const isLimit = idea.entry_type==='limit';
+  const orderTag = idea.entry_type
+    ? `<div class="card-signal" style="margin-top:-4px;color:${isLimit?'var(--gold)':'var(--muted)'};font-weight:700;">${isLimit?'⏳ LIMIT ORDER · entry at '+fmtPrice(idea.price,idea.ticker)+' — not at market':'⚡ MARKET ORDER · entry at market'}</div>`
+    : '';
   const signalLine = isMKO
     ? `${emoji} XENOS MKO · ${idea.name||idea.ticker} · ${isLong?'▲ LONG':'▼ SHORT'}`
     : `${emoji} XENOS EW · ${idea.name||idea.ticker} · ${isLong?'▲ LONG':isShort?'▼ SHORT':'◆ NEUTRAL'}`;
@@ -676,11 +681,12 @@ function buildCard(idea, idx){
         <div class="card-date">${fmtDateShort(idea.timestamp)}</div>
       </div>
       <div class="card-meta">
-        <div class="card-meta-item"><span class="meta-label"><span data-i18n="th_price">Price</span></span><span class="meta-val">${fmtPrice(idea.price,idea.ticker)}</span></div>
+        <div class="card-meta-item"><span class="meta-label">${isLimit?'Limit entry':'<span data-i18n="th_price">Price</span>'}</span><span class="meta-val">${fmtPrice(idea.price,idea.ticker)}</span></div>
         <div class="card-meta-item"><span class="meta-label"><span data-i18n="th_target">Target</span></span><span class="meta-val" style="color:var(--green)">${fmtPrice(idea.target,idea.ticker)}</span></div>
         <div class="card-meta-item"><span class="meta-label"><span data-i18n="th_inval">Inval.</span></span><span class="meta-val" style="color:var(--red)">${fmtPrice(idea.invalidation,idea.ticker)}</span></div>
       </div>
       <div class="card-signal">${signalLine}</div>
+      ${orderTag}
       ${buildDivergenceBadge(idea)}
       <div class="conf-row">
         <span class="conf-label">${isMKO?(idea.confluence
