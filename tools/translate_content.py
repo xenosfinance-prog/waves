@@ -142,19 +142,39 @@ NUM_RE = re.compile(r"\d+(?:[.,:]\d+)*")
 TAG_RE = re.compile(r"<[^>]+>")
 
 
+# 2026-12-10: separatori delle migliaia con spazio/NBSP/apostrofo (RU/UK: "158 725", "1 365,5")
+_GROUP_SEP_RE = re.compile(r"(?<=\d)[\s\u00a0\u202f\u2009'’](?=\d{3}(?!\d))")
+_DECADE_RE = re.compile(r"\b(1[89]|20)(\d0)['’]?s\b")
+
+
 def numbers(s):
-    return {re.sub(r"[.,:]", "", n) for n in NUM_RE.findall(s or "")}
+    s = _GROUP_SEP_RE.sub("", s or "")
+    return {re.sub(r"[.,:]", "", n) for n in NUM_RE.findall(s)}
 
 
 def faithful(src, dst):
     """Il testo tradotto conserva tutti i numeri e tutti i tag HTML?"""
     if not dst or not dst.strip():
         return False
-    if not numbers(src) <= numbers(dst):
-        return False
+    missing = numbers(src) - numbers(dst)
+    if missing:
+        # 2026-12-10: i decenni ("1930s") si traducono legittimamente come "anni '30" /
+        # "anni Trenta": non contano come numero perso
+        missing -= {a + b for a, b in _DECADE_RE.findall(src or "")}
+        if missing:
+            return False
     if sorted(t.lower() for t in TAG_RE.findall(src)) != sorted(t.lower() for t in TAG_RE.findall(dst)):
         return False
     return True
+
+
+def still_english(src, dst):
+    """2026-12-10: testo lasciato identico all'inglese (Gemini a volte lo restituisce non tradotto).
+    Le frasi brevi (sigle, ticker, "PRO TIP") possono restare uguali."""
+    if not isinstance(src, str) or src != dst:
+        return False
+    prose = "\n".join(l for l in src.split("\n") if not re.search(r"[·▲▼]", l))   # righe di dati: possono restare
+    return len(re.findall(r"[A-Za-z]{3,}", prose)) >= 5
 
 
 def needs_translation(s):
@@ -327,6 +347,7 @@ def translate_fields(fields):
     used = set()
     if todo:
         g = gemini_translate(todo)
+        g = {k: v for k, v in g.items() if k in todo and not still_english(todo[k], v)}
         for k, v in g.items():
             if faithful(todo[k], v):
                 result[k] = v
@@ -335,6 +356,7 @@ def translate_fields(fields):
         if g and missing:
             # secondo tentativo Gemini solo sui campi scartati
             g2 = gemini_translate({k: todo[k] for k in missing})
+            g2 = {k: v for k, v in g2.items() if k in todo and not still_english(todo[k], v)}
             for k, v in g2.items():
                 if faithful(todo[k], v):
                     result[k] = v
@@ -349,7 +371,7 @@ def translate_fields(fields):
                     raise RuntimeError(f"traduttore non raggiungibile ({k}): {e}")
                 v = ""                       # Gemini ha tradotto il resto: questo campo resta in inglese
                 used.add("partial")          # (il file verrà ritentato ai prossimi run)
-            if faithful(todo[k], v):
+            if faithful(todo[k], v) and not still_english(todo[k], v):
                 result[k] = v
                 used.add("google")
             else:
@@ -423,6 +445,8 @@ def process_article(slug, path):
         try:
             prev = read_json(dst)
             if prev.get("_src_hash") == h and "partial" not in str(prev.get("_translator", "")):
+                if int(prev.get("_fix_tries", 0)) < MAX_FIX_TRIES and english_fields(a, prev):
+                    return fix_kept_article(a, prev, dst)
                 return False
         except Exception:
             pass
@@ -440,6 +464,36 @@ def process_article(slug, path):
     return True
 
 
+MAX_FIX_TRIES = int(os.environ.get("TRANSLATE_FIX_TRIES", "3"))
+
+
+def english_fields(a, prev):
+    """Campi dell'articolo tradotto rimasti identici all'inglese."""
+    if str(a.get("lang", "")).lower() in SOURCE_LANG_VALUES[LANG]:
+        return {}
+    cur_f = article_fields(prev)
+    return {k: v for k, v in article_fields(a).items() if still_english(v, cur_f.get(k))}
+
+
+def fix_kept_article(a, prev, dst):
+    """2026-12-10: campi rimasti in inglese ("en-kept") — si ritraducono SOLO quelli,
+    il resto della traduzione già pubblicata resta com'è. Al massimo MAX_FIX_TRIES tentativi."""
+    todo = english_fields(a, prev)
+    tries = int(prev.get("_fix_tries", 0)) + 1
+    out = json.loads(json.dumps(prev))
+    if todo:
+        tr, used = translate_fields(todo)
+        out = apply_article_fields(out, tr)
+        still = [k for k in todo if tr.get(k) == todo[k]]
+    else:
+        used, still = "", []
+    out["_translator"] = ("en-kept+" if still else "") + "fixed" + ("+" + used if used else "")
+    out["_fix_tries"] = tries
+    write_json(dst, out)
+    log(f"  ✓ articolo {os.path.basename(dst)[:-5]} [ritradotti {len(todo) - len(still)}/{len(todo)} campi inglesi]")
+    return True
+
+
 def process_education(key, path):
     d = read_json(path)
     h = src_hash(d)
@@ -448,7 +502,11 @@ def process_education(key, path):
         try:
             prev = read_json(dst)
             if prev.get("_src_hash") == h and "partial" not in str(prev.get("_translator", "")):
-                return False
+                if not (int(prev.get("_fix_tries", 0)) < MAX_FIX_TRIES
+                        and still_english(d.get("content"), prev.get("content"))):
+                    return False
+                d = dict(d)
+                d["_fix_tries"] = int(prev.get("_fix_tries", 0)) + 1
         except Exception:
             pass
     tr, used = translate_fields({"content": d.get("content", "")})
