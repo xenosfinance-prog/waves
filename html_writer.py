@@ -384,7 +384,7 @@ a:hover {{ color: var(--ink); }}
 /* ── Article Cards ── */
 .articles-grid {{
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(340px,100%), 1fr));
   gap: 1px;
   background: var(--border);
 }}
@@ -448,6 +448,8 @@ a:hover {{ color: var(--ink); }}
   padding: 16px 0;
   display: flex;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
   align-items: center;
   font-family: var(--mono);
   font-size: 9px;
@@ -455,7 +457,7 @@ a:hover {{ color: var(--ink); }}
   letter-spacing: 1px;
   margin-top: 40px;
 }}
-.footer-links {{ display: flex; gap: 20px; }}
+.footer-links {{ display: flex; flex-wrap: wrap; gap: 8px 20px; }}
 .footer-links a {{ color: var(--muted); }}
 .footer-links a:hover {{ color: var(--gold2); }}
 
