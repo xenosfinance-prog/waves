@@ -2716,6 +2716,11 @@ CRITICAL RULES:
 async function generateSignals() {
   // Premium gate
   if (!XFPremium.gate('signals')) return;
+  // 2026-12-10: sul timeframe senza pattern validati dal backtest (M15) la scansione scarterebbe tutto
+  if (!SIG_VALIDATED[selectedTF] || !Object.keys(SIG_VALIDATED[selectedTF]).length) {
+    showToast('Nessun pattern validato dal backtest su ' + selectedTF + ' — usa H1, H4 o D1');
+    return;
+  }
 
   const btn = document.getElementById('gen-btn');
   btn.disabled = true;
