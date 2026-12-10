@@ -650,10 +650,11 @@ def build_page(res, hist, now):
         f'<div class="cta"><a href="/analysis/sp500">{L("S&amp;P 500 analysis", "Analisi S&amp;P 500")}</a>'
         f'<a href="/cot/">{L("COT positioning", "Posizionamento COT")}</a>'
         f'<a href="/elliottwave">{L("Elliott Wave", "Onde di Elliott")}</a></div></div>')
-    css = ("<style>.gtabs{display:flex;gap:8px;margin:18px 0 10px}.gtab{font-family:var(--mono);font-size:12px;"
+    css = ("<style>.gtabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 10px}.gtab{font-family:var(--mono);font-size:12px;"
            "letter-spacing:1px;padding:9px 18px;background:var(--bg2);color:var(--ink2);border:1px solid var(--border2);"
            "cursor:pointer}.gtab.on{border-color:var(--gold);color:var(--ink);background:var(--bg3)}"
-           ".gpanel svg{background:var(--bg2);border:1px solid var(--border);margin:4px 0}</style>")
+           ".gpanel svg{background:var(--bg2);border:1px solid var(--border);margin:4px 0}"
+           "@media(max-width:600px){.gtabs{gap:6px}.gtab{padding:8px 11px;font-size:11px;letter-spacing:.5px}}</style>")
     js = ("<script>(function(){var t=document.querySelectorAll('.gtab');function s(k){t.forEach(function(b){"
           "b.classList.toggle('on',b.dataset.k===k)});document.querySelectorAll('.gpanel').forEach(function(p){"
           "p.hidden=p.id!=='g-'+k});try{localStorage.setItem('xf_gamma',k)}catch(e){}}t.forEach(function(b){"
