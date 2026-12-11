@@ -567,6 +567,13 @@ canvas { display: block; }
 
 /* FIX 2026-10-28: mobile — nav, wave tabs and fixed-width canvases were wider than the screen */
 @media(max-width:768px){.masthead-nav{flex-wrap:wrap;justify-content:center;}.masthead-nav a{padding:9px 10px;}.wave-tabs{flex-wrap:wrap;}.wave-tab{padding:9px 11px;letter-spacing:1px;}.page-wrap canvas{max-width:100%;height:auto;}.wave-panel-text{min-width:0;}}
+.ews-story h4.ews-story-hook{font-size:1.08rem;margin:0 0 .5rem;color:var(--text,#e8eaf0)}
+.ews-story > div{margin:.45rem 0}
+.ews-story-fc ol{margin:.3rem 0 0 1.2rem;padding:0}
+.ews-story-fc li{margin:.2rem 0}
+.ews-story-warn{border-left:3px solid #f0b429;padding-left:.6rem}
+.ews-story-nt{opacity:.85;font-size:.92em}
+.ews-story-ai{margin-top:.7rem;padding-top:.5rem;border-top:1px solid rgba(255,255,255,.08)}
 </style>
 <script type="application/ld+json">
 {
@@ -4909,6 +4916,36 @@ function ewsFormatAnalysisText(text) {
   return '<p>' + esc + '</p>';
 }
 
+// 2026-12-11: testo "story" del motore (stesso del post /ews): titolo-gancio, struttura, previsioni numerate,
+// condizioni. Arriva come HTML Telegram: qui si toglie l'intestazione e si impagina con gli stessi colori.
+function ewsRenderStory(storyHtml) {
+  if (!storyHtml) return '';
+  var dec = function(t) { var d = document.createElement('textarea'); d.innerHTML = t; return d.value; };
+  var lines = String(storyHtml).split('\n').map(function(l) { return dec(l.replace(/<[^>]+>/g, '')).trim(); });
+  var i = 0;
+  while (i < lines.length && (lines[i] === '' || /^XENOS WAVE|^⏱|·\s*\d{1,2} \w{3} \d{4}$/.test(lines[i]))) i++;
+  var blocks = [], cur = [];
+  for (; i < lines.length; i++) {
+    if (lines[i] === '') { if (cur.length) { blocks.push(cur); cur = []; } }
+    else cur.push(lines[i]);
+  }
+  if (cur.length) blocks.push(cur);
+  if (!blocks.length) return '';
+  var out = '<div class="ews-story">';
+  blocks.forEach(function(b, k) {
+    if (k === 0 && b.length === 1) { out += '<h4 class="ews-story-hook">' + ewsFormatAnalysisText(b[0]).replace(/^<p>|<\/p>$/g, '') + '</h4>'; return; }
+    if (/^Forecasts/.test(b[0])) {
+      out += '<div class="ews-story-fc"><b>Forecasts</b> 🎯<ol>' + b.slice(1).map(function(x) {
+        return '<li>' + ewsFormatAnalysisText(x.replace(/^\d+\.\s*/, '')).replace(/^<p>|<\/p>$/g, '') + '</li>';
+      }).join('') + '</ol></div>';
+      return;
+    }
+    var cls = /^⚠️/.test(b[0]) ? ' class="ews-story-warn"' : /^⚖️/.test(b[0]) ? ' class="ews-story-nt"' : '';
+    out += '<div' + cls + '>' + ewsFormatAnalysisText(b.join(' ')) + '</div>';
+  });
+  return out + '</div>';
+}
+
 // server EW (Railway): /ew-chart (Free Analysis) e /ews-chart (Live Analysis, motore del /ews)
 var EW_SERVER_URL = 'https://waves-production-ddbf.up.railway.app';
 
@@ -4975,7 +5012,9 @@ async function ewsRunAnalysis() {
     document.getElementById('ews-kl-inval').textContent = e.invalidation_txt || '—';
     document.getElementById('ews-summary-bar').classList.add('ews-callout');
     document.getElementById('ews-summary-bar').innerHTML = '🎯 <b>' + ewsFormatAnalysisText(countLine).replace(/^<p>|<\/p>$/g, '') + '</b>';
-    document.getElementById('ews-full-analysis').innerHTML = ewsFormatAnalysisText(deskNote || countLine);
+    var storyHtml = e.count ? ewsRenderStory(e.story_html) : '';
+    var deskBox = deskNote ? '<details><summary>📝 Desk note — trade plan</summary>' + ewsFormatAnalysisText(deskNote) + '</details>' : '';
+    document.getElementById('ews-full-analysis').innerHTML = storyHtml ? (storyHtml + deskBox) : ewsFormatAnalysisText(deskNote || countLine);
     ewsRenderChecks(e.count ? (e.checks || []) : []);
     document.getElementById('ews-conviction').textContent = '— — — —';
     document.getElementById('ews-probability').textContent = '— / 5';
@@ -4983,10 +5022,13 @@ async function ewsRunAnalysis() {
     // Commento AI sul conteggio del motore (facoltativo: se manca o sbaglia un numero, resta la nota del desk)
     if (e.count) {
       status.textContent = 'Writing the desk commentary…';
-      var plain = (e.text_html || '').replace(/<[^>]+>/g, '');
+      var plain = ((e.text_html || '') + '\n\n' + (e.story_html || '')).replace(/<[^>]+>/g, '');
       var prompt = 'You are a senior Elliott Wave analyst at XenosFinance. Below is the OFFICIAL count of our rule-validated engine for ' +
         assetName + ' on the ' + tf + ' chart. It is authoritative: do not change the wave, bias, targets or invalidation, and do not add any other price.\n\n' +
         plain + '\n\nReturn ONLY minified JSON: {"conviction":1-5,"probability":1-5,"summary":"one sentence","analysis":"2-3 short, plain sentences: what confirms this count, what invalidates it"}. ' +
+        'Style: professional English, clear for experts and non-experts — explain the wave in plain words, no jargon without meaning; ' +
+        'summary = a short hook of what the market is doing in wave terms (e.g. "The decline is gaining speed"); ' +
+        'every level you mention has its exact price. ' +
         'Use only prices that appear above. Educational analysis, never tell the reader to buy or sell.';
       var WORKER = 'https://xenos-ai-proxy.xenosfinance.workers.dev';
       var useFree = !isPremium() && !isAdmin() && isFreeUnlocked();
@@ -5014,14 +5056,19 @@ async function ewsRunAnalysis() {
           if (sum) { json.summary = sum; }
           if (ana) {
             json.analysis = ana;
-            document.getElementById('ews-full-analysis').innerHTML = ewsFormatAnalysisText(ana) +
-              (deskNote ? '<details><summary>📝 Desk note — trade plan</summary>' + ewsFormatAnalysisText(deskNote) + '</details>' : '');
+            // con il testo "story" il commento AI va sotto, come nota dell'analista; senza, resta il testo principale
+            document.getElementById('ews-full-analysis').innerHTML = storyHtml
+              ? (storyHtml + '<div class="ews-story-ai"><b>Analyst view</b>' + ewsFormatAnalysisText(ana) + '</div>' + deskBox)
+              : (ewsFormatAnalysisText(ana) + deskBox);
           }
         }
       } catch (aiErr) { /* il commento è facoltativo: restano i dati del motore */ }
     }
     if (!json.summary) json.summary = countLine;
     if (!json.analysis) json.analysis = deskNote;
+    // 2026-12-11: il testo "story" va anche nel salvataggio/pubblicazione (blog, Trading Ideas)
+    if (storyHtml) json.story = (e.story_html || '').split('\n').map(function(l) { return l.replace(/<[^>]+>/g, ''); }).join('\n')
+      .replace(/^[\s\S]*?\n\n/, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
 
     document.querySelectorAll('.ews-asset-btn.active .ews-asset-dot').forEach(function(dot) {
       dot.className = 'ews-asset-dot ' + (json.bias === 'bullish' ? 'bull' : json.bias === 'bearish' ? 'bear' : 'neut');
@@ -5106,13 +5153,17 @@ async function ewsSendToTelegram() {
     '⛔ Invalidation: ' + (j.invalidation || '—') + '\n\n' +
     (j.analysis || '') +
     '\n\nInteractive chart: xenosfinance.com/elliottwave';
+  // 2026-12-11: con il testo "story" il post è lo stesso stile del /ews (intestazione + story)
+  if (j.story) {
+    text = '📊 ' + r.assetName + ' · ' + r.tf + ' · XenosFinance\n\n' + j.story + '\n\nInteractive chart: xenosfinance.com/elliottwave';
+  }
 
   // 2026-12-04: grafico del motore + testo in UN solo messaggio (prima usciva solo il testo).
   // La didascalia di una foto Telegram ha un limite di 1024 caratteri: se il testo è più lungo
   // l'analisi viene accorciata a frasi intere, i dati del conteggio restano tutti.
   var png = r.engine && r.engine.png;
   var caption = text;
-  if (png && caption.length > 1024) {
+  if (png && caption.length > 1024 && !j.story) {
     var head = text.slice(0, text.length - (j.analysis || '').length - '\n\nInteractive chart: xenosfinance.com/elliottwave'.length);
     var tail = '\n\nInteractive chart: xenosfinance.com/elliottwave';
     var room = 1024 - head.length - tail.length - 1, ana = '';
@@ -5121,6 +5172,8 @@ async function ewsSendToTelegram() {
     });
     caption = (head + ana.trim()).trim() + tail;
     if (caption.length > 1024) caption = caption.slice(0, 1020) + '…';
+  } else if (png && caption.length > 1024) {
+    caption = caption.slice(0, 1020) + '…';
   }
 
   try {

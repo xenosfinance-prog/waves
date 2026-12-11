@@ -1068,7 +1068,15 @@ function buildPrompt(lang, market, tech, tone, length, topic, pasteText, asset, 
     groundingInstr = (eiaBlock ? '\n\nREGOLA DI ONESTÀ DEI DATI: gli unici dati reali che hai sono i DATI EIA forniti sopra; usa solo quelli e non aggiungere altri numeri.' : '') + (eiaBlock ? '' : '\n\nREGOLA DI ONESTÀ DEI DATI: non ti è stato fornito nessun dato di mercato reale e aggiornato (prezzi, volumi, livelli, statistiche, delta di order flow) — solo un argomento. NON inventare numeri specifici, prezzi, percentuali, livelli tecnici o statistiche presentandoli come dati attuali: darebbero l\'impressione di un\'analisi live che non è. Scrivi invece in modo concettuale/didattico — spiega framework, logica, cosa guardare e perché — restando generico dove servirebbe un dato reale che non hai. Se il tipo di analisi richiesto (es. Order Flow, Volume Profile) richiede intrinsecamente dati che non possiedi, dillo implicitamente restando sul piano teorico/metodologico invece di simularli.');
   }
 
-  return baseInstr + assetLine + topicInstr + contentInstr + dataInstr + groundingInstr + '\n\nRispondi SOLO con JSON valido, senza markdown, senza testo fuori dal JSON.\n\n{"title":"titolo","readTime":"X min lettura","intro":"paragrafo intro","sections":[{"heading":"Sezione 1","content":"testo 1"},{"heading":"Sezione 2","content":"testo 2"},{"heading":"Sezione 3","content":"testo 3"}],"quote":"citazione o statistica","conclusion":"conclusione con outlook","excerpt":"riassunto 15-20 parole"}';
+  // 2026-12-11: stile "story" delle analisi Elliott Wave, uguale a /ews, /elliott e alla Live Analysis del sito
+  var ewStyleInstr = tech === 'elliott' ? '\n\nSTILE ELLIOTT WAVE (uguale ai post XenosFinance): professionale, chiaro e comprensibile sia per esperti sia per non esperti — ogni termine tecnico spiegato in parole semplici la prima volta che compare. ' +
+    'Titolo = un gancio breve che dice cosa sta facendo il mercato in termini di onde (es. "The decline is gaining speed", "One last leg lower?", "A pause before the next leg up"). ' +
+    'Intro: asset, timeframe e onda in corso in 2-3 frasi. Sezioni, in quest\'ordine: 1) la struttura — quale onda è in corso, dove sono finiti i pivot chiave e cosa fa normalmente quell\'onda; ' +
+    '2) "Forecasts" — il percorso atteso come righe numerate (1. 2. 3.) in termini di onde, con gli obiettivi espressi come rapporti Fibonacci (es. "dove l\'onda 3 è uguale all\'onda 1"); ' +
+    '3) conferma e invalidazione — cosa conferma lo scenario e il livello che lo annulla, sempre con il prezzo esatto (solo prezzi presenti nei dati o nel testo dell\'autore; se non ci sono, descrivi il livello senza inventare il numero). ' +
+    'Niente consigli di comprare o vendere: è un\'analisi, non un segnale.' : '';
+
+  return baseInstr + assetLine + topicInstr + contentInstr + dataInstr + groundingInstr + ewStyleInstr + '\n\nRispondi SOLO con JSON valido, senza markdown, senza testo fuori dal JSON.\n\n{"title":"titolo","readTime":"X min lettura","intro":"paragrafo intro","sections":[{"heading":"Sezione 1","content":"testo 1"},{"heading":"Sezione 2","content":"testo 2"},{"heading":"Sezione 3","content":"testo 3"}],"quote":"citazione o statistica","conclusion":"conclusione con outlook","excerpt":"riassunto 15-20 parole"}';
 }
 
 // ── 2026-12-09: DATI EIA UFFICIALI + CONTROLLO NUMERI ──
