@@ -171,7 +171,7 @@ async function weekTable() {
       `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-family:var(--mono,monospace);font-size:11px;color:var(--muted)">` +
       `<thead><tr><th ${th}>Day</th><th ${th}>Time (UTC)</th><th ${th}>Event</th><th ${th}>Actual</th><th ${th}>Forecast</th><th ${th}>Previous</th></tr></thead>` +
       `<tbody>${rows}</tbody></table></div>` +
-      `<p style="font-size:10px;margin-top:4px">Source: ForexFactory calendar feed. Times in UTC; full week, all currencies and impact levels in the live calendar below.</p>`;
+      `<p style="font-size:10px;margin-top:4px">Times in UTC; full week, all currencies and impact levels in the live calendar below.</p>`;
   } catch (e) {
     return '';
   }
