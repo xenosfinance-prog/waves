@@ -617,7 +617,7 @@ def build(G, built, now):
     b.append(CHART_JS)
 
     wti, brent = by["wti-crude-oil"][1], by["brent-crude-oil"][1]
-    title = "Crude Oil Market Today — WTI & Brent, Futures Forward Curve, EIA Inventories | XenosFinance"
+    title = "Crude Oil Market Today: WTI & Brent, Forward Curve, EIA | XenosFinance"  # 2026-12-11: ≤70 car. (Bing "title too long")
     title_it = "Petrolio oggi — WTI e Brent, curva forward dei futures, scorte EIA | XenosFinance"
     desc = (f"Crude oil market on {date_h}: WTI {G.fmt(wti['live'], 2)} ({wti['bias']['direction']} bias), "
             f"Brent {G.fmt(brent['live'], 2)}, Brent–WTI spread, futures curve, latest EIA inventories with desk read "

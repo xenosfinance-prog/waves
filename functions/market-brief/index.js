@@ -21,7 +21,10 @@ export function dateLabel(iso) {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 export function briefTitle(label) {
-  return `Overnight Market Moves — US, Europe & Asia — ${label} | XenosFinance Pre-Market Brief`;
+  // 2026-12-11: ≤70 caratteri (Bing "title too long" sul vecchio titolo da ~90): data breve "11 Dec 2026"
+  const d = new Date(Date.parse(label + ' 12:00 UTC'));
+  const short = isNaN(d) ? label : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return `Overnight Market Moves ${short}: US, Europe & Asia | XenosFinance`;
 }
 export async function archiveDates(context) {
   try {
@@ -121,7 +124,7 @@ export async function onRequestGet(context) {
     const dates = await archiveDates(context);
     const date = dates[0] ? dateLabel(dates[0]) : todayLabel();
     const title = briefTitle(date);
-    const desc = `Overnight market moves in the US, Europe and Asia for ${date}: market sentiment, macro drivers and key levels for Forex, Gold, Oil, stocks and crypto — the XenosFinance pre-market brief.`;
+    const desc = `Overnight market moves in the US, Europe and Asia for ${date}: sentiment, macro drivers and key levels for forex, gold, oil, stocks and crypto.`;   // 2026-12-11: ≤160 car.
     const url = `${SITE}/market-brief`;
     const head = [
       `<link rel="canonical" href="${url}">`,

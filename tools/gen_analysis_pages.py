@@ -632,9 +632,9 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     # BTC/USD…) e "Support & Resistance" tenuto anche su WTI/Brent, che prima ricadevano su "— Levels".
     tk = f" ({short})" if short in _TITLE_TICKERS.get(slug, ()) else ""
     title = f"{name}{tk} Technical Analysis Today, {day_s}: Support & Resistance"
-    if len(title) > 72:
+    if len(title) > 70:          # 2026-12-11: 70 = limite Bing ("title too long")
         title = f"{name} Technical Analysis Today, {day_s}: Support & Resistance"
-    if len(title) > 72:
+    if len(title) > 70:
         title = f"{name} Technical Analysis Today ({day_s}) — Levels"
     title_it = (f"{name_it} analisi tecnica oggi ({now.day} {PI.MONTHS_IT_SHORT[now.month - 1]}) — {short}"
                 + (f" a {px_s}" if px_s else "") + " · supporti e resistenze | XenosFinance")
@@ -905,7 +905,7 @@ def build_index(rows, now):
     import page_i18n as PI
     L = PI.L
     url = f"{SITE}/analysis/"
-    title = "Daily Technical Analysis — Gold, Oil, Forex, Crypto & Indices | XenosFinance"
+    title = "Daily Technical Analysis: Gold, Oil, Forex, Crypto | XenosFinance"  # 2026-12-11: ≤70 car.
     title_it = "Analisi tecnica giornaliera — oro, petrolio, forex, crypto e indici | XenosFinance"
     desc = "Daily technical analysis for Gold, Oil, Forex, Bitcoin and stock indices: bias, confluence zones, Elliott Wave and trade scenarios with risk/reward. Levels updated live."
     b = [f'<div class="crumb"><a href="/">Home</a> › {L("Daily Analysis", "Analisi giornaliera")}</div>',

@@ -315,7 +315,7 @@ def build_page(res, report_date, release_date, now, desk=None, oil=None, bias=No
     it = {"desk": ..., "oil": ..., "bias": ...} testi variabili già tradotti (None = restano in inglese)."""
     import page_i18n as PI
     L, it = PI.L, (it or {})
-    title = "COT Report — Futures Positioning: Oil, Gold, Indices, FX | XenosFinance"
+    title = "COT Report: Futures Positioning in Oil, Gold, FX | XenosFinance"  # 2026-12-11: ≤70 car.
     title_it = "Report COT — Posizionamento sui futures: petrolio, oro, indici, valute | XenosFinance"
     desc = (f"Weekly Commitments of Traders analysis (week to {report_date}): managed money and leveraged fund "
             "positioning in WTI, natural gas, gold, silver, copper, S&P 500, Nasdaq 100, euro, yen, pound and "

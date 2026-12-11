@@ -591,7 +591,7 @@ def panel(key, m, hist):
 
 
 def build_page(res, hist, now):
-    title = "S&P 500 Gamma Exposure (GEX) — Zero Gamma, Call & Put Walls | XenosFinance"
+    title = "S&P 500 Gamma Exposure (GEX): Zero Gamma, Call & Put Walls"  # 2026-12-11: ≤70 car.
     title_it = "Gamma Exposure (GEX) dell'S&P 500 — Zero Gamma, call e put wall | XenosFinance"
     desc = ("Dealer gamma exposure for the S&P 500 (SPX + SPY) from real option chains: zero gamma level, "
             "positive or negative gamma regime, call wall, put wall, gamma by strike and profile.")
