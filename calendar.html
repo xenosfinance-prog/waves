@@ -913,6 +913,13 @@ function matchesFilter(ev) {
 async function renderCalendar() {
   const tbody = document.getElementById('cal-tbody');
   if (!tbody) return;
+  const _evKey = e => e.date + '|' + e.country + '|' + e.name;
+  const keepAI = {}, newIdxByKey = {};
+  tbody.querySelectorAll('tr[id^="ai-"]').forEach(tr => {
+    if (tr.style.display === 'none') return;
+    const idx = tr.id.slice(3), ev = window._evData && window._evData[idx], node = document.getElementById('ai-inner-' + idx);
+    if (ev && node) keepAI[_evKey(ev)] = node;
+  });
   const days = weekDates(currentWeek);
   const today = dateKey(new Date());
   let html = '';
@@ -937,6 +944,7 @@ async function renderCalendar() {
   const aiBtn = `<button class="ai-btn" id="btn-${evIdx}" onclick="analyzeEvent('${evIdx}')" title="AI Market Analysis">⚡ AI</button>`;
       window._evData = window._evData || {};
       window._evData[evIdx] = ev;
+      newIdxByKey[_evKey(ev)] = evIdx;
       html += `<tr style="${isToday2 ? 'background:rgba(59,130,246,0.04)' : ''}" id="row-${evIdx}">
         <td class="ev-time">${ev.time}</td>
         <td><div class="country-tag">${ev.flag} ${ev.country}</div></td>
@@ -951,9 +959,24 @@ async function renderCalendar() {
     }
   }
   if (!html) {
-    html = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:40px;font-family:var(--mono);font-size:11px;"><span data-i18n="label_no_events">No events match the current filter for this week.</span></td></tr>`;
+    html = window._calLoaded
+      ? `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:40px;font-family:var(--mono);font-size:11px;"><span data-i18n="label_no_events">No events match the current filter for this week.</span></td></tr>`
+      : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:40px;font-family:var(--mono);font-size:11px;">Loading live calendar…</td></tr>`;
   }
   tbody.innerHTML = html;
+  // 2026-12-11: i pannelli AI aperti sopravvivono al refresh (prima il refresh ricostruiva la tabella
+  // e l'analisi in corso finiva in un elemento staccato: il pannello spariva o restava "Analyzing…").
+  Object.entries(keepAI).forEach(([k, node]) => {
+    const idx = newIdxByKey[k];
+    if (!idx) return;
+    const row = document.getElementById('ai-' + idx), slot = document.getElementById('ai-inner-' + idx);
+    if (!row || !slot) return;
+    node.id = 'ai-inner-' + idx;
+    slot.replaceWith(node);
+    row.style.display = '';
+    const b = document.getElementById('btn-' + idx);
+    if (b) b.textContent = '✕ Close';
+  });
 }
 
 function renderHighlights() {
@@ -988,6 +1011,11 @@ function renderHighlights() {
     highEvs = EVENTS.filter(e => fallback.includes(e.date) && e.impact === 'high' && majorCountries.includes(e.country) && !isSkip(e.name)).slice(0, 6);
   }
   if (!highEvs.length) {
+    // 2026-12-11: prima del primo caricamento dei dati live non è "nessun evento": è "in caricamento"
+    if (!window._calLoaded) {
+      grid.innerHTML = '<div style="padding:24px;font-family:var(--mono);font-size:10px;color:var(--muted);text-align:center;grid-column:1/-1;">Loading this week\'s key events…</div>';
+      return;
+    }
     grid.innerHTML = '<div style="padding:24px;font-family:var(--mono);font-size:10px;color:var(--muted);text-align:center;grid-column:1/-1;"><span data-i18n="label_no_high_impact">No upcoming high impact events found.</span></div>';
     return;
   }
@@ -1743,7 +1771,11 @@ function _ecoTokens(name) {
   const n = String(name || '').toLowerCase()
     .replace(/m\/m/g, ' mm ').replace(/y\/y/g, ' yy ').replace(/q\/q/g, ' qq ')
     .replace(/n-mfg|non-manufacturing|services/g, ' svc ').replace(/manufacturing|mfg/g, ' mfg ')
-    .replace(/inventories|inventory|stocks?|stk/g, ' stock ').replace(/[^a-z0-9 ]/g, ' ');
+    .replace(/inventories|inventory|invt|stocks?|stk/g, ' stock ')
+    // 2026-12-11: decisioni sui tassi con nomi diversi tra le fonti ("Overnight Rate" = "BoC Rate Decision",
+    // "Federal Funds Rate" = "FOMC Decision Fed Funds Tgt Rate", "Official Cash Rate" = "Cash Rate")
+    .replace(/(official bank|official cash|overnight|cash|policy|interest|bank|federal funds|fed funds tgt|funds tgt|main refinancing|refinancing|deposit facility) rate|rate decision/g, ' cbrate ')
+    .replace(/[^a-z0-9 ]/g, ' ');
   const stop = new Set(['the','and','for','of','us','eu','uk','sa','nsa','index','change','rate','prelim','final','flash','eia','wkly','weekly']);
   return n.split(/\s+/).filter(w => w.length >= 2 && !stop.has(w));
 }
@@ -1781,9 +1813,14 @@ async function applyYahooActuals() {
     console.info('[XF-CAL] Yahoo actuals:', list.length, d.error ? '(error: ' + d.error + ')' : '');
     if (!list.length) { if (d.error) console.warn('Yahoo actuals:', d.error); return; }
     const toMin = t => { const m = String(t || '').match(/^(\d{2}):(\d{2})$/); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+    const num = v => { const m = String(v == null ? '' : v).replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+    const picks = [];
     EVENTS.forEach(ev => {
       if (ev.date < from || ev.date > to) return;
       if (ev._official) return;                                   // FRED/EIA ufficiale vince
+      // 2026-12-11: niente numeri su eventi senza forecast né previous (comunicati, proiezioni,
+      // conferenze stampa, discorsi): prima "FOMC Statement" prendeva il tasso Fed come actual.
+      if (_isBlank(ev.forecast) && _isBlank(ev.prev)) return;
       const manualKey = 'xf_actual_' + ev.date + '_' + String(ev.name).slice(0, 20).replace(/\s/g, '_');
       if (localStorage.getItem(manualKey)) return;                // manuale vince
       const ccy = String(ev.country || '').toUpperCase();
@@ -1791,15 +1828,28 @@ async function applyYahooActuals() {
       const cands = list.filter(y => y.currency === ccy && y._loc.date === ev.date).map(y => {
         const sc = _ecoScore(ev.name, y.name);
         const dt = (evMin !== null && toMin(y._loc.time) !== null) ? Math.abs(toMin(y._loc.time) - evMin) : 999;
-        return { y, sc, dt };
+        const extra = _ecoTokens(y.name).length - Math.max(sc, 0);   // parole in più nel nome Yahoo
+        return { y, sc, dt, extra };
       // stesso orario (±5 min) e almeno 1 parola in comune, oppure orario diverso
       // fino a 90 min (es. API pubblicato alle 22:30 ma in lista alle 21:30) solo
       // se il nome coincide molto (≥3 parole)
       }).filter(c => c.sc >= 0 && ((c.dt <= 5 && c.sc >= 1) || (c.dt <= 90 && c.sc >= 3)));
       if (!cands.length) return;
-      cands.sort((a, b) => (b.sc - a.sc) || (a.dt - b.dt));
-      if (cands.length > 1 && cands[0].sc === cands[1].sc && cands[0].dt === cands[1].dt) return; // ambiguo: meglio niente
-      const y = cands[0].y;
+      cands.sort((a, b) => (b.sc - a.sc) || (a.dt - b.dt) || (a.extra - b.extra));
+      const c0 = cands[0], c1 = cands[1];
+      if (c1 && c0.sc === c1.sc && c0.dt === c1.dt && c0.extra === c1.extra) return; // ambiguo: meglio niente
+      // 2026-12-11: il "last" Yahoo deve coincidere con il previous ForexFactory (stesso dato, stessa scala)
+      const pFF = num(ev.prev), pY = c0.y.last == null ? null : num(_ecoFmt(c0.y.last, ev.prev));
+      if (pFF !== null && pY !== null && Math.abs(pFF - pY) > Math.max(0.051, Math.abs(pFF) * 0.03)) return;
+      picks.push({ ev, ...c0 });
+    });
+    // una riga Yahoo = un solo evento (vince l'abbinamento migliore; a pari merito nessuno)
+    const byRow = new Map();
+    picks.forEach(p => { (byRow.get(p.y) || byRow.set(p.y, []).get(p.y)).push(p); });
+    byRow.forEach(arr => {
+      arr.sort((a, b) => (b.sc - a.sc) || (a.dt - b.dt) || (a.extra - b.extra));
+      if (arr[1] && arr[0].sc === arr[1].sc && arr[0].dt === arr[1].dt && arr[0].extra === arr[1].extra) return;
+      const { ev, y } = arr[0];
       const tmpl = !_isBlank(ev.forecast) ? ev.forecast : ev.prev;
       if (_isBlank(ev.actual) && y.actual !== null) { ev.actual = _ecoFmt(y.actual, tmpl); ev._yahoo = true; }
       if (_isBlank(ev.forecast) && y.expected !== null) ev.forecast = _ecoFmt(y.expected, ev.prev);
@@ -2139,6 +2189,7 @@ async function refreshActuals(_isRetry) {
   await applyYahooActuals();
   // Re-apply manual actuals AFTER live fetch — manual data always wins
   loadSavedActuals();
+  window._calLoaded = true;
   renderWeekTabs();
   renderCalendar();
   renderHighlights();
