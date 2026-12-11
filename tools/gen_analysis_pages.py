@@ -188,6 +188,37 @@ _STRONG_THR = {"Forex": 1.0, "Indices": 1.5, "Commodities": 2.0, "Crypto": 4.0}
 _STRONG_RE = re.compile(r"\b(surg(?:es|ing|ed)?|soar(?:s|ing|ed)?|plung(?:es|ing|ed)?|crash(?:es|ing|ed)?|"
                         r"rocket(?:s|ing|ed)?|tumbl(?:es|ing|ed)?|slump(?:s|ing|ed)?|skyrocket(?:s|ing|ed)?|"
                         r"explod(?:es|ing|ed)?|collaps(?:es|ing|ed)?)\b", re.I)
+# 2026-12-11: verbo del titolo nella direzione sbagliata rispetto alla variazione del giorno
+# (11/12: "USD/CHF Edges Higher" con -0.09%, "GBP/USD Slips" con +0.01%).
+_HL_UP_RE = re.compile(r"\b(?:edg|inch|tick|creep|drift|mov|push|nudg)(?:es|ing|ed|e|s)?\s+(?:higher|up)\b|"
+                       r"\b(?:rise[sn]?|rising|rose|gain(?:s|ing|ed)?|climb(?:s|ing|ed)?|advanc(?:es|ing|ed)|"
+                       r"rall(?:ies|ying|ied)|rebound(?:s|ing|ed)?|jump(?:s|ing|ed)?|surg(?:es|ing|ed)?|"
+                       r"soar(?:s|ing|ed)?|edges?\s+up)\b", re.I)
+_HL_DN_RE = re.compile(r"\b(?:edg|inch|tick|creep|drift|mov|push|nudg)(?:es|ing|ed|e|s)?\s+(?:lower|down)\b|"
+                       r"\b(?:slip(?:s|ping|ped)?|fall(?:s|ing)?|fell|drop(?:s|ping|ped)?|declin(?:es|ing|ed)|"
+                       r"slid(?:es|ing|e)?|dip(?:s|ping|ped)?|eas(?:es|ing|ed)|retreat(?:s|ing|ed)?|"
+                       r"tumbl(?:es|ing|ed)|plung(?:es|ing|ed)|slump(?:s|ing|ed)?|sink(?:s|ing)?|sank)\b", re.I)
+
+
+def _fix_headline_sign(hl, chg):
+    """Il titolo non deve dire "sale" se la variazione del giorno in pagina è negativa (e viceversa).
+    Variazione minima (|chg| < 0.10%) → "Holds Steady"; altrimenti verbo misurato nella direzione giusta."""
+    if not hl or chg is None:
+        return hl
+    try:
+        chg = float(chg)
+    except (TypeError, ValueError):
+        return hl
+    wrong = _HL_UP_RE if chg < 0 else _HL_DN_RE if chg > 0 else None
+    if wrong is None or not wrong.search(hl):
+        return hl
+    right = _HL_DN_RE if chg < 0 else _HL_UP_RE
+    if right.search(hl):
+        return hl                                  # titolo con entrambe le direzioni: non si tocca
+    rep = "Holds Steady" if abs(chg) < 0.10 else ("Edges Lower" if chg < 0 else "Edges Higher")
+    return wrong.sub(rep, hl, count=1)
+
+
 _CUR_GROUP = {"g": "Forex"}
 
 
@@ -291,6 +322,10 @@ def _fix_ai(ai, d, group, name, dec=5):
             return m.group(0)
         new = _STRONG_RE.sub(_rep, hl)
         print(f"  ~ headline toned down ({chg}% < {thr}%): {hl!r} → {new!r}")
+        ai["headline"] = hl = new
+    new = _fix_headline_sign(hl, chg)
+    if new != hl:
+        print(f"  ~ headline direction fixed ({chg}%): {hl!r} → {new!r}")
         ai["headline"] = hl = new
     ew = d.get("elliott")
     # 2026-12-03: l'AI a volte scrive il numero d'onda con un simbolo sbagliato ("Wave ❁" al posto di

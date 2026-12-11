@@ -43,9 +43,14 @@ def numbers_ok(text, facts):
 # 2026-12-10: anche le forme base/3a persona ("Brent (NYMEX) drop -1.16%" nel Futures Flow del 10/12)
 _DOWN_W = (r"fell|falls?|falling|dropped|drops?|dropping|declined|declines?|declining|slipped|slips?|slipping|slid|"
            r"slides?|sliding|lost|loses?|losing|eased|eases?|easing|decreased|decreases?|decreasing|shed|sheds|"
-           r"shedding|down|lower|retreated|retreats?|retreating|sank|sinks?|sinking")
+           r"shedding|down|lower|retreated|retreats?|retreating|sank|sinks?|sinking|"
+           # 2026-12-11: "WTI (CLF27) dipped -0.12%" (Futures Flow 11/12)
+           r"dipped|dips?|dipping|plunged|plunges?|plunging|tumbled|tumbles?|tumbling|slumped|slumps?|slumping|"
+           r"weakened|weakens?|weakening|softened|softens?|softening|contracted|contracts?|contracting")
 _UP_W = (r"rose|rises?|rising|gained|gains?|gaining|climbed|climbs?|climbing|advanced|advances?|advancing|added|"
-         r"adds?|adding|increased|increases?|increasing|up|higher|jumped|jumps?|jumping")
+         r"adds?|adding|increased|increases?|increasing|up|higher|jumped|jumps?|jumping|"
+         r"surged|surges?|surging|rallied|rallies|rallying|soared|soars?|soaring|rebounded|rebounds?|rebounding|"
+         r"strengthened|strengthens?|strengthening|firmed|firms?|firming|grew|grows?|growing|expanded|expands?|expanding")
 
 
 def _no_double_sign(txt):

@@ -580,10 +580,12 @@ def panel(key, m, hist):
         b.append(f"<h2>{L('Spot vs zero gamma — history', 'Spot vs Zero Gamma — storico')}</h2>{hs}")
         b.append(f'<p {mono}>' + L("White = index, yellow dashed = zero gamma (one point per day).",
                                    "Bianco = indice, giallo tratteggiato = Zero Gamma (un punto al giorno).") + "</p>")
-    lg = " · ".join(f'{x["ticker"].replace("^", "")} {x["contracts"]:,} ' + L("contracts", "contratti")
-                    for x in m["legs"])
-    b.append(f'<p {mono}>' + L(f"Data: {lg}; open interest covered {m['coverage'] * 100:.0f}%.",
-                               f"Dati: {lg}; open interest coperto {m['coverage'] * 100:.0f}%.") + "</p>")
+    # 2026-12-11: prima L("contracts", "contratti") finiva dentro un altro L() → span annidato e
+    # escapato nell'attributo data-it (in italiano restava "contracts").
+    lg_en = " · ".join(f'{x["ticker"].replace("^", "")} {x["contracts"]:,} contracts' for x in m["legs"])
+    lg_it = " · ".join(f'{x["ticker"].replace("^", "")} {x["contracts"]:,} contratti' for x in m["legs"])
+    b.append(f'<p {mono}>' + L(f"Data: {lg_en}; open interest covered {m['coverage'] * 100:.0f}%.",
+                               f"Dati: {lg_it}; open interest coperto {m['coverage'] * 100:.0f}%.") + "</p>")
     b.append("</div>")
     return "\n".join(b)
 
