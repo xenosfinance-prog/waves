@@ -2078,10 +2078,11 @@ function detectPattern(candles, atr, currentPrice, ctxExtra) {
     const brokeUp = price > resistance && price - resistance <= atr
                     && closes.slice(-4, -1).some(c => c <= resistance);
     if (flatHighs && risingLows && brokeUp) {
-      const target=resistance+(resistance-rL[2].price);
+      // target = altezza del triangolo (parte più larga) proiettata dalla rottura; stop sotto il livello rotto
+      const target=resistance+(resistance-rL[0].price);
       const conf=Math.min(85, 62+(trendUp?8:0)+(macdBull?6:0)+(vol.volumeContracting?4:0)+(ichi?.aboveCloud?4:0));
       results.push({ pattern:'Ascending Triangle', direction:'BUY',
-        entry:price, sl:rL[2].price-atr*(selectedTF==='D1'?1.5:0.5),
+        entry:price, sl:resistance-atr*(selectedTF==='D1'?1.0:0.5),
         tp:target,
         confidence:conf, key_sr:{resistance, support:rL[2].price},
         evidence:{flatHighs,risingLows,rsi,trendUp} });
@@ -2099,10 +2100,11 @@ function detectPattern(candles, atr, currentPrice, ctxExtra) {
     const brokeDown = price < support && support - price <= atr
                       && closes.slice(-4, -1).some(c => c >= support);
     if (flatLows && fallingHighs && brokeDown) {
-      const target=support-(rH[2].price-support);
+      // target = altezza del triangolo (parte più larga) proiettata dalla rottura; stop sopra il livello rotto
+      const target=support-(rH[0].price-support);
       const conf=Math.min(85, 62+(trendDown?8:0)+(macdBear?6:0)+(vol.volumeContracting?4:0)+(ichi?.belowCloud?4:0));
       results.push({ pattern:'Descending Triangle', direction:'SELL',
-        entry:price, sl:rH[2].price+atr*(selectedTF==='D1'?1.5:0.5),
+        entry:price, sl:support+atr*(selectedTF==='D1'?1.0:0.5),
         tp:target,
         confidence:conf, key_sr:{support, resistance:rH[2].price},
         evidence:{flatLows,fallingHighs,rsi,trendDown} });
