@@ -1840,7 +1840,12 @@ async function applyYahooActuals() {
       if (c1 && c0.sc === c1.sc && c0.dt === c1.dt && c0.extra === c1.extra) return; // ambiguo: meglio niente
       // 2026-12-11: il "last" Yahoo deve coincidere con il previous ForexFactory (stesso dato, stessa scala)
       const pFF = num(ev.prev), pY = c0.y.last == null ? null : num(_ecoFmt(c0.y.last, ev.prev));
-      if (pFF !== null && pY !== null && Math.abs(pFF - pY) > Math.max(0.051, Math.abs(pFF) * 0.03)) return;
+      // Tassi di banca centrale: Yahoo dà il "last" Fed come punto medio della forchetta (3.88 vs 4.00):
+      // lì basta che l'actual sia vicino a forecast/previous (le decisioni si muovono di 0.25–0.50).
+      const isRate = _ecoTokens(ev.name).includes('cbrate');
+      const fFF = num(ev.forecast), aY = c0.y.actual == null ? null : num(c0.y.actual);
+      const rateOk = isRate && aY !== null && pFF !== null && Math.abs(aY - pFF) <= 1.0 && (fFF === null || Math.abs(aY - fFF) <= 0.5);
+      if (!rateOk && pFF !== null && pY !== null && Math.abs(pFF - pY) > Math.max(0.051, Math.abs(pFF) * 0.03)) return;
       picks.push({ ev, ...c0 });
     });
     // una riga Yahoo = un solo evento (vince l'abbinamento migliore; a pari merito nessuno)

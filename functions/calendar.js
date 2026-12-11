@@ -125,8 +125,11 @@ async function fillActuals(ev) {
     if (!cands.length || (cands[1] && cands[1].sc === cands[0].sc && cands[1].extra === cands[0].extra)) continue;
     const c = cands[0];
     const pFF = num(e.prev), pY = c.y.last == null ? null : num(_ecoFmt(c.y.last, e.prev));
-    if (pFF !== null && pY !== null && Math.abs(pFF - pY) > Math.max(0.051, Math.abs(pFF) * 0.03)) continue;
     if (c.y.actual == null) continue;
+    // tassi di banca centrale: "last" Yahoo = punto medio della forchetta Fed → controllo sull'actual
+    const isRate = _ecoTokens(e.event).includes('cbrate'), fFF = num(e.estimate), aY = num(c.y.actual);
+    const rateOk = isRate && aY !== null && pFF !== null && Math.abs(aY - pFF) <= 1.0 && (fFF === null || Math.abs(aY - fFF) <= 0.5);
+    if (!rateOk && pFF !== null && pY !== null && Math.abs(pFF - pY) > Math.max(0.051, Math.abs(pFF) * 0.03)) continue;
     picks.push({ e, ...c });
   }
   const byRow = new Map();
