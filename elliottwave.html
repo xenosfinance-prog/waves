@@ -1347,7 +1347,7 @@ canvas { display: block; }
         <div style="font-size:9px;letter-spacing:4px;color:var(--gold);text-transform:uppercase;margin-bottom:12px;">EWS Track Record · admin</div>
         <div id="ewsTrackStats" style="font-family:var(--mono);font-size:11px;color:var(--text);line-height:1.7;"></div>
         <div id="ewsTrackRows" style="margin-top:12px;font-family:var(--mono);font-size:10.5px;"></div>
-        <div style="margin-top:12px;font-size:9.5px;color:var(--muted);line-height:1.6;">Real H1 candles after each publication. Stop = invalidation; with two targets half closes at T1 and the stop moves to break-even. A candle touching both stop and target counts as stop. Horizon 21 days.</div>
+        <div style="margin-top:12px;font-size:9.5px;color:var(--muted);line-height:1.6;">Real H1 candles after each publication. Closed manually = closed from the X button at the last H1 close. Stop = invalidation; with two targets half closes at T1 and the stop moves to break-even. A candle touching both stop and target counts as stop. Horizon 21 days.</div>
       </div>
       <div id="publicNotesEmpty" style="display:none;background:var(--bg2);border:1px solid var(--border);padding:32px;text-align:center;">
         <div style="font-size:11px;color:var(--muted);letter-spacing:2px;"><span data-i18n="label_ew_no_setups">No active wave setups published yet.</span></div>
@@ -1612,7 +1612,8 @@ function noteAutoBias() {
 
 // 2026-11-20: EWS track record (solo admin)
 const EWS_ST = {open:'in progress', t1_open:'T1 hit · runner at BE', pending:'waiting for entry', t2:'T2', t1:'T1',
-  be:'T1 + break-even', sl:'stop', expired:'expired', cancelled:'cancelled', not_triggered:'entry never hit', replaced:'replaced'};
+  be:'T1 + break-even', sl:'stop', expired:'expired', cancelled:'cancelled', not_triggered:'entry never hit', replaced:'replaced',
+  manual:'closed manually'};
 async function renderEwsTrack() {
   var box = document.getElementById('ewsTrackBox');
   if (!box) return;
@@ -1625,7 +1626,7 @@ async function renderEwsTrack() {
   box.style.display = 'block';
   var st = document.getElementById('ewsTrackStats'), rows = document.getElementById('ewsTrackRows');
   if (!data.length) { st.textContent = 'No EWS setups tracked yet.'; rows.innerHTML = ''; return; }
-  var closed = data.filter(function(x){ return ['t2','t1','be','sl','expired','replaced'].indexOf(x.status) >= 0 && x.entry != null; });
+  var closed = data.filter(function(x){ return ['t2','t1','be','sl','expired','replaced','manual'].indexOf(x.status) >= 0 && x.entry != null; });
   var live = data.filter(function(x){ return x.status === 'open' || x.status === 't1_open'; });
   var pend = data.filter(function(x){ return x.status === 'pending'; });
   var line = 'Published ' + data.length + ' · closed ' + closed.length + ' · in progress ' + live.length + ' · waiting for entry ' + pend.length;
@@ -1644,7 +1645,8 @@ async function renderEwsTrack() {
     var dt = new Date(x.ts * 1000).toLocaleDateString('en-GB', {day:'2-digit', month:'short'});
     var res = (x.r != null) ? ((x.r > 0 ? '+' : '') + x.r.toFixed(2) + 'R') : (x.r_t1 != null ? ('T1 ' + (x.r_t1 > 0 ? '+' : '') + x.r_t1.toFixed(2) + 'R on half') : '—');
     [[dt,'60px','var(--muted)'], [(x.name || x.sym) + ' ' + (x.dir === 'BUY' ? '▲' : '▼'),'150px','var(--text)'],
-     ['wave ' + (x.wave || '?'),'70px','var(--muted)'], [EWS_ST[x.status] || x.status,'170px','var(--text)'], [res,'auto',col]]
+     ['wave ' + (x.wave || '?'),'70px','var(--muted)'],
+     [(x.manual_close_ts && ['pending','open','t1_open'].indexOf(x.status) >= 0 ? 'closing (manual)…' : (EWS_ST[x.status] || x.status)),'170px','var(--text)'], [res,'auto',col]]
       .forEach(function(c){ var s = document.createElement('span'); s.textContent = c[0]; s.style.cssText = 'width:' + c[1] + ';color:' + c[2] + ';'; d.appendChild(s); });
     rows.appendChild(d);
   });
@@ -1725,8 +1727,83 @@ async function publishNote() {
   renderPublicFeed(result.notes);
 }
 
+// 2026-12-11: X sugli Active Setups. Prima toglieva solo la riga dalla lista e il track record continuava
+// a seguire il setup fino a target/stop/scadenza senza dirlo. Ora, per i setup seguiti dal track record
+// (/ews), si sceglie: chiudere ADESSO (nel report: "closed manually" con il risultato all'ultima chiusura
+// H1) oppure toglierlo solo dalla lista (il track record continua). Nessuna posizione sul conto viene toccata.
+async function ghReadJsonFile(path) {
+  const r = await fetch(NOTES_WORKER, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ type:'github', method:'GET', url:`https://api.github.com/repos/${REPO}/contents/${path}` })
+  });
+  const gd = await r.json();
+  if (gd.status && gd.status >= 400) throw new Error('GitHub read failed (HTTP ' + gd.status + ')');
+  const d = gd.data || {};
+  const raw = d.content ? decodeURIComponent(escape(atob(String(d.content).replace(/\s/g, '')))) : '[]';
+  return { data: JSON.parse(raw), sha: d.sha || null };
+}
+async function ewsTrackManualClose(n) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const cur = await ghReadJsonFile('data/ews_track.json');
+    const list = Array.isArray(cur.data) ? cur.data : [];
+    const rec = list.find(function(r) {
+      return r.sym === n.sym && r.dir === n.dir && Math.abs((r.ts || 0) - (n.ts || 0)) < 3600 &&
+             ['pending', 'open', 't1_open'].indexOf(r.status) >= 0;
+    });
+    if (!rec) return { ok: true, found: false };
+    rec.manual_close_ts = Math.floor(Date.now() / 1000);
+    const content = btoa(unescape(encodeURIComponent(JSON.stringify(list, null, 2))));
+    const res = await fetch(NOTES_WORKER, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ type:'github', method:'PUT', url:`https://api.github.com/repos/${REPO}/contents/data/ews_track.json`,
+        payload: { message: 'EWS track: manual close ' + n.sym, content: content, sha: cur.sha } })
+    });
+    const pd = await res.json();
+    if (pd.status === 409 || pd.status === 422) { await new Promise(function(r) { setTimeout(r, 700); }); continue; }
+    if (pd.status && pd.status >= 400) return { ok: false, error: 'GitHub write failed (HTTP ' + pd.status + ')' };
+    return { ok: true, found: true };
+  }
+  return { ok: false, error: 'GitHub conflict after 3 attempts — retry' };
+}
+function ewsCloseChoice(n) {
+  return new Promise(function(resolve) {
+    var ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;';
+    var bx = document.createElement('div');
+    bx.style.cssText = 'background:var(--bg2,#1b2433);border:1px solid var(--border,#334);padding:20px;max-width:440px;font-family:var(--mono,monospace);font-size:12px;line-height:1.6;color:var(--text,#e8eaf0);';
+    bx.innerHTML = '<div style="font-weight:700;margin-bottom:8px;">' + (n.asset || n.sym) + ' — close setup</div>' +
+      '<div style="color:var(--muted,#9aa);margin-bottom:14px;">This setup is followed by the EWS track record. ' +
+      'No broker position is opened or closed from here.</div>';
+    function btn(label, sub, val, col) {
+      var b = document.createElement('button');
+      b.style.cssText = 'display:block;width:100%;text-align:left;margin:6px 0;padding:9px 12px;background:none;cursor:pointer;color:var(--text,#e8eaf0);border:1px solid ' + col + ';font-family:inherit;font-size:12px;';
+      b.innerHTML = '<b>' + label + '</b><br><span style="color:var(--muted,#9aa);font-size:11px;">' + sub + '</span>';
+      b.onclick = function() { document.body.removeChild(ov); resolve(val); };
+      bx.appendChild(b);
+    }
+    btn('Close now', 'Removed from the list. Track record: "closed manually", result at the last H1 close (0R if the entry was never reached).', 'close', 'var(--gold,#d4a843)');
+    btn('Remove from list only', 'Hidden from Active Setups; the track record keeps following it to target, stop or expiry.', 'hide', 'var(--border,#445)');
+    btn('Cancel', 'Nothing changes.', null, 'var(--border,#445)');
+    ov.appendChild(bx);
+    ov.onclick = function(e) { if (e.target === ov) { document.body.removeChild(ov); resolve(null); } };
+    document.body.appendChild(ov);
+  });
+}
+
 async function deleteNote(key) {
-  if (!confirm('Delete this wave setup note?')) return;
+  const all = await loadNotes();
+  const n = all.find(function(x) { return noteKey(x) === key; }) || {};
+  const tracked = n.src === 'ews' && n.sym && n.dir && n.ts;
+  if (tracked) {
+    const choice = await ewsCloseChoice(n);
+    if (!choice) return;
+    if (choice === 'close') {
+      const tr = await ewsTrackManualClose(n);
+      if (!tr.ok) { alert('Track record update failed: ' + tr.error); return; }
+    }
+  } else if (!confirm('Delete this wave setup note?\n\nThis setup is not in the EWS track record (published manually): it is only removed from the list.')) {
+    return;
+  }
   const result = await mutateNotes(function(list) {
     const i = list.findIndex(function(n) { return noteKey(n) === key; });
     if (i >= 0) list.splice(i, 1);
