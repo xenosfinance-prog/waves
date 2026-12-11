@@ -25,7 +25,7 @@ export async function onRequestGet(context) {
   const label = dateLabel(iso);
   const title = briefTitle(label);
   const url = `${SITE}/market-brief/${iso}`;
-  const desc = `What moved markets overnight on ${label}: US, Europe and Asia — stocks, bonds, forex, gold, oil and crypto, with the macro drivers and key levels from the XenosFinance pre-market brief.`;
+  const desc = `What moved markets overnight on ${label} in the US, Europe and Asia: stocks, bonds, forex, gold, oil and crypto, with the macro drivers.`;   // 2026-12-11: ≤160 car.
   const i = dates.indexOf(iso);
   const newer = i > 0 ? dates[i - 1] : null;
   const older = i >= 0 && i < dates.length - 1 ? dates[i + 1] : null;

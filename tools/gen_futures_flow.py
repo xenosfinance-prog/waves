@@ -360,7 +360,7 @@ def build_page(res, prev_snap, day, now, desk=None, oil=None, bias=None, it=None
     # titolo e descrizione dicono subito lo stato della curva WTI del giorno
     _cl = next((r for r in res if r.get("key") == "cl"), None)
     _st = _cl.get("structure") if _cl else None
-    title = ("WTI Forward Curve: Contango or Backwardation? Oil, Gas, Gold Futures Flow | XenosFinance")
+    title = "WTI Forward Curve: Contango or Backwardation? | XenosFinance"  # 2026-12-11: ≤70 car.
     title_it = "Curva forward WTI: contango o backwardation? Futures flow petrolio, gas, oro | XenosFinance"
     desc = ((f"WTI crude oil forward curve on {day:%d %B %Y}: {_st} (M1–M6 spread {_cl['spread_m1m6']:+.2f} {_cl['unit']}). "
              if _st else f"WTI crude oil forward curve on {day:%d %B %Y}. ") +

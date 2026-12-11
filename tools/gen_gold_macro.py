@@ -627,7 +627,7 @@ def build_page(r, now):
     esc = G.esc
     fs, score, n, vd = r["factors"], r["score"], r["n"], r["verdict"]
     mono = 'style="font-family:var(--mono);font-size:10px;color:var(--muted)"'
-    title = "Gold Macro Dashboard — Dollar, Real Yields, Fed & Positioning | XenosFinance"
+    title = "Gold Macro Dashboard: Dollar, Real Yields, Fed | XenosFinance"  # 2026-12-11: ≤70 car.
     title_it = "Dashboard macro dell'oro — Dollaro, rendimenti reali, Fed e posizionamento | XenosFinance"
     desc = ("Gold macro dashboard: US dollar, 10-year real yield (TIPS), Fed rate expectations from Fed funds futures, "
             "CFTC positioning and GLD flows combined in a transparent −5 to +5 score, with the Elliott Wave count.")
