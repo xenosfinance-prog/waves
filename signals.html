@@ -2072,8 +2072,12 @@ function detectPattern(candles, atr, currentPrice, ctxExtra) {
     const rH=swingH.slice(-3), rL=swingL.slice(-3);
     const flatHighs=Math.max(...rH.map(h=>h.price))-Math.min(...rH.map(h=>h.price)) < atr*1.5;
     const risingLows=rL[2].price > rL[0].price+atr*0.3;
-    if (flatHighs && risingLows) {
-      const resistance=rH.reduce((a,h)=>a+h.price,0)/rH.length;
+    const resistance=rH.reduce((a,h)=>a+h.price,0)/rH.length;
+    // 2026-12-11: ingresso SOLO dopo la rottura confermata: chiusura sopra la resistenza, al massimo
+    // 1 ATR oltre (niente inseguimento), rottura recente (una delle 3 chiusure precedenti era sotto).
+    const brokeUp = price > resistance && price - resistance <= atr
+                    && closes.slice(-4, -1).some(c => c <= resistance);
+    if (flatHighs && risingLows && brokeUp) {
       const target=resistance+(resistance-rL[2].price);
       const conf=Math.min(85, 62+(trendUp?8:0)+(macdBull?6:0)+(vol.volumeContracting?4:0)+(ichi?.aboveCloud?4:0));
       results.push({ pattern:'Ascending Triangle', direction:'BUY',
@@ -2089,8 +2093,12 @@ function detectPattern(candles, atr, currentPrice, ctxExtra) {
     const rH=swingH.slice(-3), rL=swingL.slice(-3);
     const flatLows=Math.max(...rL.map(l=>l.price))-Math.min(...rL.map(l=>l.price)) < atr*1.5;
     const fallingHighs=rH[2].price < rH[0].price-atr*0.3;
-    if (flatLows && fallingHighs) {
-      const support=rL.reduce((a,l)=>a+l.price,0)/rL.length;
+    const support=rL.reduce((a,l)=>a+l.price,0)/rL.length;
+    // 2026-12-11: ingresso SOLO dopo la rottura confermata: chiusura sotto il supporto, al massimo
+    // 1 ATR oltre (niente inseguimento), rottura recente (una delle 3 chiusure precedenti era sopra).
+    const brokeDown = price < support && support - price <= atr
+                      && closes.slice(-4, -1).some(c => c >= support);
+    if (flatLows && fallingHighs && brokeDown) {
       const target=support-(rH[2].price-support);
       const conf=Math.min(85, 62+(trendDown?8:0)+(macdBear?6:0)+(vol.volumeContracting?4:0)+(ichi?.belowCloud?4:0));
       results.push({ pattern:'Descending Triangle', direction:'SELL',
