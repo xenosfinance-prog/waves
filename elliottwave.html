@@ -4508,7 +4508,12 @@ function ewsEngineZigzag(candles, len) {
       if (candles[j].high > h || (j < i && candles[j].high === h)) isH = false;
       if (candles[j].low  < l || (j < i && candles[j].low  === l)) isL = false;
     }
-    if (isH && isL) continue;
+    if (isH && isL) {   // 2026-12-11: barra outside (massimo E minimo della finestra): entrambi i pivot, nell'ordine avvenuto
+      var lowFirst = candles[i].close != null && candles[i].open != null ? candles[i].close >= candles[i].open : (piv.length && piv[piv.length - 1].hi);
+      var pr = [{ i: i, p: l, hi: false }, { i: i, p: h, hi: true }];
+      (lowFirst ? pr : pr.reverse()).forEach(function(x) { piv.push(x); });
+      continue;
+    }
     if (isH) piv.push({ i: i, p: h, hi: true });
     if (isL) piv.push({ i: i, p: l, hi: false });
   }
