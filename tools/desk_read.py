@@ -53,6 +53,13 @@ _UP_W = (r"rose|rises?|rising|gained|gains?|gaining|climbed|climbs?|climbing|adv
          r"strengthened|strengthens?|strengthening|firmed|firms?|firming|grew|grows?|growing|expanded|expands?|expanding")
 
 
+# 2026-12-12: verbi frasali e sostantivi ("Copper pulled back -1.59%", "open interest reduction of -1.7k",
+# Futures Flow 12/12)
+_DOWN_W += (r"|pulled\s+back|pulls?\s+back|pulling\s+back|pullback\s+of|"
+            r"(?:reduction|decline|drop|fall|loss|decrease|dip)\s+of")
+_UP_W += r"|(?:increase|gain|rise|addition|jump)\s+of"
+
+
 def _no_double_sign(txt):
     """2026-12-07: l'AI copia il segno dai fatti dopo un verbo che dice già la direzione
     ("Nasdaq 100 dropping -2.60 percent", "Brent fell -1.64%"): il segno si toglie, il numero resta uguale."""
