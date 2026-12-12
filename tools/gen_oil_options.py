@@ -461,9 +461,13 @@ def telegram_html(res, day, en, bl, chg):
         uw = to_wti(res, u["k"])
         mult = u["vol"] / max(u["oi"], 1)
         side = "calls" if u["side"] == "c" else "puts"
+        # 2026-12-12: con open interest 0 usciva "traded against 0 open, 7970× the open interest" (12/12)
+        if u["oi"] <= 0:
+            tail = " with no open interest on the strike: new positions."
+        else:
+            tail = f" traded against {u['oi']:,} open" + (f", {mult:.0f}× the open interest." if mult >= 3 else ".")
         t = (f"{u['vol']:,} USO {u['k']:g} {side}" + (f" (≈ WTI {uw:.1f})" if uw else "")
-             + f" expiring {_dmy(u['exp'])} traded against {u['oi']:,} open"
-             + (f", {mult:.0f}× the open interest." if mult >= 3 else "."))
+             + f" expiring {_dmy(u['exp'])}" + tail)
         same = [x for x in un if x["side"] == u["side"]]
         if len(un) >= 3 and len(same) == len(un):
             ks = [to_wti(res, x["k"]) for x in un]
