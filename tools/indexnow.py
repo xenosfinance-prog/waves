@@ -29,7 +29,10 @@ LANGS = ("it", "es", "ru", "uk")
 
 STATIC = ["/", "/dashboard", "/calendar", "/elliottwave", "/XenosBlog", "/daily-education", "/analysis/",
           "/analysis/oil-market", "/cot/", "/futures-flow/", "/oil-options/", "/gold-macro/", "/gamma/", "/intelligence/", "/market-brief",
-          "/trading-ideas", "/technical-summary", "/xenoswaves_charts", "/topics", "/support", "/llms.txt"]
+          "/trading-ideas", "/technical-summary", "/xenoswaves_charts", "/topics", "/support/"]
+# 2026-12-11 (Bing "important new pages missing from your sitemaps"): IndexNow inviava anche URL che
+# nelle sitemap non ci sono — /support (la sitemap ha /support/), llms.txt e pagine noindex (404,
+# xf-admin-key, disclaimer). Ora si inviano solo pagine indicizzabili e con lo stesso URL della sitemap.
 
 
 def key():
@@ -38,6 +41,15 @@ def key():
     if not keys:
         sys.exit("chiave IndexNow non trovata (file <32 hex>.txt nella root)")
     return keys[0]
+
+
+def _noindex(path):
+    """Pagina con <meta name="robots" content="noindex…"> → non va segnalata ai motori."""
+    try:
+        head = open(os.path.join(ROOT, path), encoding="utf-8", errors="ignore").read(6000).lower()
+    except OSError:
+        return False
+    return bool(re.search(r'<meta[^>]+name=["\']robots["\'][^>]+noindex', head))
 
 
 def url_for(path):
@@ -61,13 +73,17 @@ def url_for(path):
     for d in ("cot", "futures-flow", "intelligence", "oil-options", "gold-macro", "gamma"):
         if p == f"{d}/index.html":
             return f"{SITE}/{d}/"
-    if p == "llms.txt":
-        return f"{SITE}/llms.txt"
+    m = re.fullmatch(r"market-brief-archive/(\d{4}-\d{2}-\d{2})\.html", p)
+    if m:                                   # brief del giorno → /market-brief/<data> (in sitemap-briefs.xml)
+        return f"{SITE}/market-brief/{m.group(1)}"
+    if p == "support/index.html":
+        return f"{SITE}/support/"
     if p == "index.html":
         return f"{SITE}/"
     m = re.fullmatch(r"([A-Za-z0-9_-]+)\.html", p)
     if m and m.group(1) not in ("XenosBlogAdmin", "signals", "signalsarchive", "portfolio",
-                                "stripe-frontend-snippet", "elliottwave-newbie", "elliottwave-pro"):
+                                "stripe-frontend-snippet", "elliottwave-newbie", "elliottwave-pro") \
+            and not _noindex(p):
         return f"{SITE}/{m.group(1)}"
     return None
 
