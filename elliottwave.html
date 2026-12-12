@@ -1386,12 +1386,29 @@ canvas { display: block; }
     <h2 class="ew-section-title"><span data-i18n="label_ew_ai_signals_title">Elliott Wave &amp; AI Setups</span></h2>
     <p class="ew-prose" data-i18n="label_bot_signals_desc">Elliott Wave and AI setups from the XenosFinance engine: entry, target and invalidation for every market read.</p>
 
-    <!-- 2026-10-17: le ultime 3 analisi sono aperte a tutti; l'archivio completo resta Premium -->
+    <!-- 2026-12-12: setup divisi in ATTIVI e ARCHIVIO. Lo stato è calcolato sui prezzi reali
+         (candele Yahoo via Worker) dalla pubblicazione: target toccato / stop-invalidazione toccato /
+         scaduto (30 giorni) → archivio; altrimenti attivo. -->
     <div id="ew-public-latest" style="margin-bottom:28px;">
-      <div style="font-size:9px;letter-spacing:4px;color:var(--gold);text-transform:uppercase;margin-bottom:16px;">Latest 6 analyses</div>
+      <div style="display:flex;align-items:center;gap:10px;font-size:9px;letter-spacing:4px;color:var(--gold);text-transform:uppercase;margin-bottom:16px;">
+        <span style="width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 6px #22c55e;"></span>
+        <span>Active setups</span>
+        <span id="ew-active-count" style="color:var(--muted);letter-spacing:2px;"></span>
+      </div>
       <div id="ew-public-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px;"></div>
-      <div id="ew-public-empty" style="display:none;"></div>
-      
+      <div id="ew-public-empty" style="display:none;background:var(--bg2);border:1px solid var(--border);padding:24px;text-align:center;font-family:var(--mono);font-size:10px;letter-spacing:2px;color:var(--muted);">No active setups right now — new market reads appear here as soon as they are published.</div>
+
+      <div id="ew-archive-block" style="display:none;margin-top:32px;">
+        <button id="ew-archive-toggle" onclick="ewToggleArchive()" style="display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;border-top:1px solid var(--border);padding:16px 0 0;cursor:pointer;font-family:var(--mono);font-size:9px;letter-spacing:4px;color:var(--muted);text-transform:uppercase;text-align:left;">
+          <span>Archive</span>
+          <span id="ew-archive-count" style="letter-spacing:2px;"></span>
+          <span id="ew-archive-arrow" style="margin-left:auto;font-size:11px;letter-spacing:0;">▾ SHOW</span>
+        </button>
+        <div id="ew-archive-wrap" style="display:none;margin-top:16px;">
+          <div id="ew-archive-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px;"></div>
+          <div id="ew-archive-empty" style="display:none;"></div>
+        </div>
+      </div>
     </div>
 
     <!-- PREMIUM GATE -->
@@ -4002,11 +4019,11 @@ async function loadBotSignals() {
       return tb.localeCompare(ta);
     });
 
-    // 2026-12-03: al pubblico solo le ultime 6 analisi; l'admin vede tutto (per cancellare)
-    renderBotCards(isAdmin() ? allSignals : allSignals.slice(0, 6), 'ew-signals-list', 'ew-signals-empty');
-    // 2026-10-17: con l'archivio completo sbloccato il blocco "ultime 3" sarebbe un doppione
-    const pubBlock = document.getElementById('ew-public-latest');
-    if (pubBlock) pubBlock.style.display = 'none';
+    // 2026-12-12: attivi + archivio nel blocco unico (l'admin vede tutto l'archivio, con DEL);
+    // il vecchio feed sbloccato resta vuoto per non duplicare le card
+    renderBotCards([], 'ew-signals-list', 'ew-signals-empty');
+    document.getElementById('ew-signals-empty').style.display = 'none';
+    await ewRenderSplit(allSignals);
     // Keep ai-signals-list empty (hidden tab kept for DOM compatibility)
     renderBotCards([], 'ai-signals-list', 'ai-signals-empty');
   } catch(e) {
@@ -4100,6 +4117,7 @@ function renderBotCards(ideas, listId, emptyId) {
           </div>
         </div>
         <div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:2px;margin-bottom:10px;">Wave ${waveIcon} · ${(idea.wave_phase||'MTF').replace(/</g,'&lt;')} · ${date}</div>
+        ${ewStatusBadge(idea._st)}
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px;">
           <div style="background:var(--bg);padding:8px;text-align:center;">
             <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:1px;margin-bottom:3px;">ENTRY</div>
@@ -4124,17 +4142,126 @@ function renderBotCards(ideas, listId, emptyId) {
   }).join('');
 }
 
-// 2026-10-17: ultime 3 analisi (più recenti per data) visibili a tutti, senza codice
+// ── 2026-12-12: ATTIVI vs ARCHIVIO ───────────────────────────────────────────
+// Stato di ogni setup calcolato su prezzi reali dalla pubblicazione in poi:
+//   target  → il prezzo ha toccato il TARGET mostrato nella card
+//   stopped → il prezzo ha toccato STOP / INVAL. mostrato nella card
+//   expired → nessuno dei due entro EW_SETUP_MAX_DAYS giorni
+//   active  → nessuno dei due e ancora entro la finestra
+// Se nella stessa candela vengono toccati entrambi → conta lo stop (scelta prudente).
+// Se i dati di prezzo non arrivano, decide solo l'età (mai un esito inventato).
+const EW_SETUP_MAX_DAYS = 30;
+const EW_ARCHIVE_PUBLIC = 6;   // al pubblico gli ultimi 6 chiusi; l'admin li vede tutti
+let _ewArchiveOpen = false;
+
+function ewYahooFor(ticker) {
+  const t = String(ticker || '').toUpperCase().replace(/[\/\s]/g, '');
+  const map = {
+    OIL:'CL=F', USOIL:'CL=F', WTI:'CL=F', CL:'CL=F', BRENT:'BZ=F', UKOIL:'BZ=F',
+    GOLD:'GC=F', XAUUSD:'GC=F', SILVER:'SI=F', XAGUSD:'SI=F', NATGAS:'NG=F', NG:'NG=F', COPPER:'HG=F',
+    DXY:'DX-Y.NYB', SPX:'^GSPC', US500:'^GSPC', SP500:'^GSPC', NAS100:'^NDX', NDX:'^NDX', NASDAQ:'^NDX',
+    US30:'^DJI', DJI:'^DJI', DOW:'^DJI', GER40:'^GDAXI', DAX:'^GDAXI',
+    BTCUSD:'BTC-USD', BTC:'BTC-USD', ETHUSD:'ETH-USD', ETH:'ETH-USD', SOLUSD:'SOL-USD'
+  };
+  if (map[t]) return map[t];
+  if (/^(EUR|GBP|USD|JPY|CHF|AUD|NZD|CAD){2}$/.test(t)) return t + '=X';
+  return t;   // azioni: stesso ticker
+}
+
+async function ewFetchCandles(ySym, interval, range) {
+  const r = await fetch('https://xenos-ai-proxy.xenosfinance.workers.dev', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'yahoocandles', symbol: ySym, interval: interval, range: range }),
+    signal: AbortSignal.timeout(10000)
+  });
+  const d = await r.json();
+  if (d.error) throw new Error(d.error);
+  return (d.candles || []).map(c => ({ t: new Date(c.datetime).getTime(), h: +c.high, l: +c.low }))
+    .filter(c => isFinite(c.t) && isFinite(c.h) && isFinite(c.l) && c.h > 0 && c.l > 0)
+    .sort((a, b) => a.t - b.t);
+}
+
+function ewEvalSetup(idea, candles) {
+  const ts = new Date(idea.timestamp || idea.saved_at || 0).getTime();
+  const ageDays = (Date.now() - ts) / 86400000;
+  const endTs = ts + EW_SETUP_MAX_DAYS * 86400000;
+  const bias = String(idea.bias || '').toUpperCase();
+  const isLong = bias === 'LONG' || bias === 'BUY', isShort = bias === 'SHORT' || bias === 'SELL';
+  const lv = ewCardLevels(idea);
+  const tgt = parseFloat(lv.target), stp = parseFloat(lv.stop);
+  if (candles && (isLong || isShort) && isFinite(tgt) && isFinite(stp)) {
+    for (const c of candles) {
+      if (c.t < ts) continue;
+      if (c.t > endTs) break;
+      const hitStop = isLong ? c.l <= stp : c.h >= stp;
+      const hitTgt  = isLong ? c.h >= tgt : c.l <= tgt;
+      if (hitStop) return { s: 'stopped', at: c.t };
+      if (hitTgt)  return { s: 'target',  at: c.t };
+    }
+  }
+  return ageDays > EW_SETUP_MAX_DAYS ? { s: 'expired', at: endTs } : { s: 'active' };
+}
+
+function ewStatusBadge(st) {
+  if (!st) return '';
+  const d = st.at ? ' · ' + new Date(st.at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '';
+  const cfg = {
+    active:  ['● ACTIVE', '#3b82f6'],
+    target:  ['🎯 TARGET HIT' + d, '#22c55e'],
+    stopped: ['✕ STOP / INVALIDATION HIT' + d, '#ef4444'],
+    expired: ['⌛ EXPIRED' + d, '#94a3b8']
+  }[st.s];
+  if (!cfg) return '';
+  return `<div style="display:inline-block;font-family:var(--mono);font-size:9px;letter-spacing:1px;padding:3px 8px;margin-bottom:10px;border:1px solid ${cfg[1]};color:${cfg[1]};">${cfg[0]}</div>`;
+}
+
+async function ewRenderSplit(ideas) {
+  const sorted = [...ideas].sort((a, b) => (b.timestamp || b.saved_at || '').localeCompare(a.timestamp || a.saved_at || ''));
+  const now = Date.now();
+  // candele una volta per simbolo: 1h per i setup recenti (precisione sul primo tocco), 1d per i vecchi
+  const need = {};
+  sorted.forEach(i => {
+    const age = (now - new Date(i.timestamp || i.saved_at || 0).getTime()) / 86400000;
+    const key = ewYahooFor(i.ticker) + (age <= 55 ? '|60m|90d' : '|1d|2y');
+    (need[key] = need[key] || []).push(i);
+  });
+  await Promise.all(Object.keys(need).map(async key => {
+    const [ys, iv, rg] = key.split('|');
+    let candles = null;
+    try { candles = await ewFetchCandles(ys, iv, rg); if (!candles.length) candles = null; } catch (e) { console.warn('EW status: no data for', ys, e.message); }
+    need[key].forEach(i => { i._st = ewEvalSetup(i, candles); });
+  }));
+
+  const active = sorted.filter(i => i._st.s === 'active');
+  const closed = sorted.filter(i => i._st.s !== 'active');
+  const archive = isAdmin() ? closed : closed.slice(0, EW_ARCHIVE_PUBLIC);
+
+  renderBotCards(active, 'ew-public-list', 'ew-public-empty');
+  document.getElementById('ew-active-count').textContent = active.length ? '· ' + active.length : '';
+  const blk = document.getElementById('ew-archive-block');
+  blk.style.display = archive.length ? 'block' : 'none';
+  document.getElementById('ew-archive-count').textContent = archive.length ? '· ' + archive.length : '';
+  renderBotCards(archive, 'ew-archive-list', 'ew-archive-empty');
+  // card archiviate un po' attenuate
+  document.querySelectorAll('#ew-archive-list > div').forEach(el => { el.style.opacity = '0.78'; });
+}
+
+function ewToggleArchive() {
+  _ewArchiveOpen = !_ewArchiveOpen;
+  document.getElementById('ew-archive-wrap').style.display = _ewArchiveOpen ? 'block' : 'none';
+  document.getElementById('ew-archive-arrow').textContent = _ewArchiveOpen ? '▴ HIDE' : '▾ SHOW';
+}
+
 async function loadPublicLatest(force) {
   if (botSignalsUnlocked && force !== true) return;
   try {
     const r = await fetch(TRADING_IDEAS_URL + '?t=' + Date.now(), { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error('fetch failed');
     const ideas = await r.json();
-    const latest = [...ideas].sort((a, b) => (b.timestamp || b.saved_at || '').localeCompare(a.timestamp || a.saved_at || '')).slice(0, 6);
-    if (botSignalsUnlocked && force !== true) return;   // sbloccato nel frattempo: c'è già l'archivio completo
-    renderBotCards(latest, 'ew-public-list', 'ew-public-empty');
+    if (botSignalsUnlocked && force !== true) return;   // l'admin lo carica già loadBotSignals
+    await ewRenderSplit(ideas);
   } catch (e) {
+    console.error('EW setups load error:', e);
     const pubBlock = document.getElementById('ew-public-latest');
     if (pubBlock) pubBlock.style.display = 'none';
   }
