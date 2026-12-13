@@ -283,16 +283,27 @@ def _sig_counts(d):
 
 
 _AI_NUM_RE = re.compile(r"(?<![\d.,])(\d{4,})\.(\d+)(?!\d|[.,]\d)")
+# 2026-12-13: anche gli interi senza decimali ("Bitcoin trades at 48454", "resistance at 48659"):
+# il fix del 12-07 copriva solo 47811.0. Esclusi gli anni (1900–2100) e i numeri attaccati a lettere,
+# a '/', '#', '%' o a un '-' non preceduto da cifra (date, ticker, codici); "48242-48178" → "48,242-48,178".
+_AI_INT_RE = re.compile(r"(?<![\w.,/#])(?<!\D-)(\d{4,})(?![\d\w%]|[.,]\d)")
 
 
 def _fmt_ai_numbers(text):
-    """Numeri con decimali e >= 4 cifre intere nel testo AI → stesso formato delle tabelle:
-    separatore delle migliaia e niente ".0" finale (47811.0 → 47,811; 25940.45 → 25,940.45).
-    Il valore non cambia: si toglie solo un decimale tutto a zero, gli altri decimali restano uguali."""
+    """Numeri con >= 4 cifre intere nel testo AI → stesso formato delle tabelle:
+    separatore delle migliaia e niente ".0" finale (47811.0 → 47,811; 25940.45 → 25,940.45;
+    48454 → 48,454). Il valore non cambia: si toglie solo un decimale tutto a zero, gli altri
+    decimali restano uguali. Gli anni (1900–2100) restano come sono."""
     def _r(m):
         ip, dp = m.group(1), m.group(2)
         return f"{int(ip):,}" + ("" if dp.strip("0") == "" else f".{dp}")
-    return _AI_NUM_RE.sub(_r, text)
+
+    def _ri(m):
+        ip = m.group(1)
+        if len(ip) == 4 and 1900 <= int(ip) <= 2100:
+            return ip
+        return f"{int(ip):,}"
+    return _AI_INT_RE.sub(_ri, _AI_NUM_RE.sub(_r, text))
 
 
 def _fix_ai(ai, d, group, name, dec=5):
