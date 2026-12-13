@@ -267,9 +267,9 @@ export async function onRequestGet(context) {
     const READ = { it: 'Leggi questo articolo in italiano →', es: 'Leer este artículo en español →',
       ru: 'Читать эту статью на русском →', uk: 'Читати цю статтю українською →' };
     const langLink = !hasIt ? ''
-      : isIt ? `<p style="font-family:'IBM Plex Mono',monospace;font-size:12px;margin:0 0 14px" data-no-xft><a href="${esc(enUrl)}" hreflang="en" lang="en">Read this article in English →</a></p>`
+      : isIt ? `<p style="font-family:'IBM Plex Mono',monospace;font-size:12px;margin:0 0 14px" data-no-xft><a href="${esc(enUrl)}" hreflang="en" lang="en" style="color:#f5c542;font-weight:600;text-decoration:none">Read this article in English →</a></p>`
              : `<p style="font-family:'IBM Plex Mono',monospace;font-size:12px;margin:0 0 14px" data-no-xft>`
-               + avail.map(l => `<a href="${esc(langUrl(l))}" hreflang="${l}" lang="${l}">${READ[l]}</a>`).join(' &nbsp;·&nbsp; ') + `</p>`;
+               + avail.map(l => `<a href="${esc(langUrl(l))}" hreflang="${l}" lang="${l}" style="color:#f5c542;font-weight:600;text-decoration:none">${READ[l]}</a>`).join(' <span style="color:#8a96a8">&nbsp;·&nbsp;</span> ') + `</p>`;
     const image = a.imageUrl && /^https?:\/\//.test(a.imageUrl) ? a.imageUrl : `${SITE}/assets/blog/macro.png`;
 
     // 2026-11-13: avviso "analisi superata" in cima agli articoli vecchi (campo notice = {text, url, label})
