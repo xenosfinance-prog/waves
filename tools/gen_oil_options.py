@@ -567,9 +567,15 @@ def build_page(res, day, now, en, it, bl, bl_it, chg):
     if res.get("max_pain") is not None:
         b.append(f"<tr><td>{Lg('Max pain', 'Max pain')} ({esc(res['mp_exp'])})</td><td>{res['max_pain']:g}</td>"
                  f"<td>{to_wti(res, res['max_pain']) or '—'}</td><td></td></tr>")
-    b.append(f"<tr><td>{Lg('Put/call ratio', 'Rapporto put/call')}</td><td colspan=\"3\">OI {res['pc_oi']} · "
-             f"{Lg('volume', 'volumi')} {res['pc_vol']} · calls {res['call_oi']:,} / puts {res['put_oi']:,}</td></tr>"
-             if res.get("pc_oi") is not None else "")
+    # 2026-12-13: i totali call/put stavano dopo "volume 1.2" ma erano quelli dell'open interest
+    # (sembravano volumi); ora ogni rapporto ha accanto i suoi totali, a due decimali come nel testo.
+    if res.get("pc_oi") is not None:
+        _pc = f"OI {res['pc_oi']:.2f} (calls {res['call_oi']:,} / puts {res['put_oi']:,})"
+        if res.get("pc_vol") is not None:
+            _pc += (f" · {Lg('volume', 'volumi')} {res['pc_vol']:.2f}"
+                    + (f" (calls {res['call_vol']:,} / puts {res['put_vol']:,})"
+                       if res.get("call_vol") is not None and res.get("put_vol") is not None else ""))
+        b.append(f"<tr><td>{Lg('Put/call ratio', 'Rapporto put/call')}</td><td colspan=\"3\">{_pc}</td></tr>")
     b.append("</table>")
 
     b += [f"<h2>{Lg('Open-interest changes', 'Variazioni di open interest')}</h2>"]
