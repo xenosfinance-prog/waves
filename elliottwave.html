@@ -1631,7 +1631,7 @@ function noteAutoBias() {
 const EWS_ST = {open:'in progress', t1_open:'T1 hit · runner at BE', pending:'waiting for entry', t2:'T2', t1:'T1',
   be:'T1 + break-even', sl:'stop', expired:'expired', cancelled:'cancelled', not_triggered:'entry never hit', replaced:'replaced',
   manual:'closed manually'};
-async function renderEwsTrack() {
+async function renderEwsTrack(notes) {
   var box = document.getElementById('ewsTrackBox');
   if (!box) return;
   if (!isAdminUnlocked) { box.style.display = 'none'; return; }
@@ -1663,7 +1663,13 @@ async function renderEwsTrack() {
     var res = (x.r != null) ? ((x.r > 0 ? '+' : '') + x.r.toFixed(2) + 'R') : (x.r_t1 != null ? ('T1 ' + (x.r_t1 > 0 ? '+' : '') + x.r_t1.toFixed(2) + 'R on half') : '—');
     [[dt,'60px','var(--muted)'], [(x.name || x.sym) + ' ' + (x.dir === 'BUY' ? '▲' : '▼'),'150px','var(--text)'],
      ['wave ' + (x.wave || '?'),'70px','var(--muted)'],
-     [(x.manual_close_ts && ['pending','open','t1_open'].indexOf(x.status) >= 0 ? 'closing (manual)…' : (EWS_ST[x.status] || x.status)),'170px','var(--text)'], [res,'auto',col]]
+     [(x.manual_close_ts && ['pending','open','t1_open'].indexOf(x.status) >= 0 ? 'closing (manual)…'
+       // 2026-12-15: setup tolto dalla lista con "Remove from list only" (o prima dell'11/12): il track record
+       // continua a seguirlo fino a target/stop/scadenza — lo si dice, invece di un "in progress" senza riga attiva
+       : (['pending','open','t1_open'].indexOf(x.status) >= 0 && Array.isArray(notes) && !notes.some(function(n) {
+            return n.src === 'ews' && n.sym === x.sym && n.dir === x.dir && Math.abs((+n.ts || 0) - (x.ts || 0)) < 3600; })
+          ? (EWS_ST[x.status] || x.status) + ' · not listed'
+          : (EWS_ST[x.status] || x.status))),'170px','var(--text)'], [res,'auto',col]]
       .forEach(function(c){ var s = document.createElement('span'); s.textContent = c[0]; s.style.cssText = 'width:' + c[1] + ';color:' + c[2] + ';'; d.appendChild(s); });
     rows.appendChild(d);
   });
@@ -1681,7 +1687,7 @@ async function renderPublicFeed(preloadedNotes) {
     else wrap.classList.remove('admin-active');
   }
   if (typeof ewsRefreshAdminButtons === 'function') ewsRefreshAdminButtons();
-  renderEwsTrack();
+  renderEwsTrack(notes);
   if (!notes.length) {
     if (empty) empty.style.display = 'block';
     return;
