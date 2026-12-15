@@ -9,8 +9,14 @@ ChatGPT Search e Copilot si appoggiano all'indice di Bing.
 Gratuito, nessun account: la "chiave" è il file /<KEY>.txt nella root del sito.
 
 Uso:
+  python tools/indexnow.py --state .indexnow/state.json        # file cambiati dall'ultimo invio (normale)
   python tools/indexnow.py --since "2 hours 15 minutes ago"   # file cambiati nei commit recenti
   python tools/indexnow.py --all                               # tutte le pagine principali (primo invio)
+
+2026-12-15 (Bing: "Avoid IndexNow Batch Mode"): niente più lotti da 2-3 volte al giorno (fino a ~200
+URL, con le stesse pagine /analysis reinviate a ogni giro). Il workflow parte subito dopo ogni
+aggiornamento dei contenuti e, grazie a --state, invia solo gli URL davvero nuovi o non inviati di
+recente: una pagina già segnalata non viene reinviata prima di MIN_GAP_H ore, un setup mai due volte.
 """
 import argparse
 import glob
@@ -20,12 +26,15 @@ import re
 import subprocess
 import sys
 import urllib.request
+from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = "https://xenosfinance.com"
 HOST = "xenosfinance.com"
 ENDPOINT = "https://api.indexnow.org/indexnow"
 LANGS = ("it", "es", "ru", "uk")
+MIN_GAP_H = 12          # stessa pagina aggiornata (es. /analysis, 6 edizioni al giorno): al massimo ogni 12 h
+KEEP_DAYS = 7           # quanto a lungo ricordare un URL inviato
 
 STATIC = ["/", "/dashboard", "/calendar", "/elliottwave", "/XenosBlog", "/daily-education", "/analysis/",
           "/analysis/oil-market", "/cot/", "/futures-flow/", "/oil-options/", "/gold-macro/", "/gamma/", "/intelligence/", "/market-brief",
@@ -157,8 +166,9 @@ def submit(urls):
     urls = list(dict.fromkeys(urls))
     if not urls:
         print("Nessuna pagina nuova da segnalare.")
-        return
+        return True
     k = key()
+    ok = True
     for i in range(0, len(urls), 9000):
         part = urls[i:i + 9000]
         body = json.dumps({"host": HOST, "key": k, "keyLocation": f"{SITE}/{k}.txt", "urlList": part}).encode()
@@ -169,19 +179,88 @@ def submit(urls):
         except urllib.error.HTTPError as e:
             # 200/202 = ok; 403 = chiave non ancora raggiungibile sul sito; 422 = URL non del dominio; 429 = troppe richieste
             print(f"::warning::IndexNow HTTP {e.code}: {e.read().decode('utf-8', 'ignore')[:200]}")
+            ok = False
+        except Exception as e:
+            print(f"::warning::IndexNow: {e}")
+            ok = False
     for u in urls[:15]:
         print("  ", u)
     if len(urls) > 15:
         print(f"   … e altri {len(urls) - 15}")
+    return ok
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _iso(t):
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _parse(ts):
+    try:
+        return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def _git(*args):
+    return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True)
+
+
+def run_with_state(path):
+    """Invio incrementale: diff dall'ultimo commit già segnalato a HEAD, senza reinvii ravvicinati."""
+    try:
+        st = json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError):
+        st = {}
+    sent = st.get("sent") or {}
+    head = _git("rev-parse", "HEAD").stdout.strip()
+    last = st.get("last_sha") or ""
+
+    if last and _git("merge-base", "--is-ancestor", last, "HEAD").returncode == 0:
+        out = _git("diff", "--name-only", last, "HEAD").stdout
+        files = sorted({f.strip() for f in out.splitlines() if f.strip()})
+        print(f"Changes since {last[:7]} → {head[:7]}: {len(files)} file")
+    else:
+        # primo giro o stato perso (cache scaduta): ultime 26 ore, come prima
+        files = changed_since(_iso(_now() - timedelta(hours=26)))
+        print(f"Nessuno stato valido: file cambiati nelle ultime 26 ore ({len(files)})")
+
+    now = _now()
+    candidates = list(dict.fromkeys([u for u in (url_for(f) for f in files) if u] + derived_urls(files)))
+    todo, skipped = [], 0
+    for u in candidates:
+        prev = _parse(sent.get(u))
+        if prev and ("/setups/" in u or now - prev < timedelta(hours=MIN_GAP_H)):
+            skipped += 1             # setup già segnalato (pagina che non cambia) o inviato da poco
+            continue
+        todo.append(u)
+    if skipped:
+        print(f"{skipped} URL già segnalati di recente: non reinviati")
+
+    if not submit(todo):
+        sys.exit(1)                  # stato invariato: al prossimo giro si riprova dallo stesso commit
+    for u in todo:
+        sent[u] = _iso(now)
+    cut = now - timedelta(days=KEEP_DAYS)
+    sent = {u: t for u, t in sent.items() if (_parse(t) or now) >= cut}
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    json.dump({"last_sha": head, "updated": _iso(now), "sent": sent},
+              open(path, "w", encoding="utf-8"), indent=0, sort_keys=True)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--since", default=None)
     ap.add_argument("--all", action="store_true")
+    ap.add_argument("--state", default=None)
     a = ap.parse_args()
     if a.all:
         submit(all_urls())
+    elif a.state:
+        run_with_state(a.state)
     else:
         files = changed_since(a.since or "26 hours ago")
         submit([u for u in (url_for(f) for f in files) if u] + derived_urls(files))
