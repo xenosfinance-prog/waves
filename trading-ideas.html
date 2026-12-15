@@ -611,10 +611,42 @@ async function loadIdeas(force=false){
   }
   renderGrid();
   btn.classList.remove('spinning');
+  loadMkoTrack();
 }
 
 // 2026-12-07: in pagina solo le idee degli ultimi 15 giorni (in modalità admin si vedono tutte, per gestirle)
 const IDEAS_MAX_DAYS=15;
+// 2026-12-15: esito reale di ogni idea MKO dal track record del bot (data/mko_track.json).
+// Prima le card restavano "vive" anche a target o stop già raggiunti (SOLUSDT 14/12: TP1 +1.8R).
+let MKO_TRACK=null;
+async function loadMkoTrack(){
+  try{
+    const r=await fetch('/data/mko_track.json?t='+Date.now(),{cache:'no-store'});
+    if(r.ok){ const j=await r.json(); MKO_TRACK=Array.isArray(j)?j:[]; renderGrid(); }
+  }catch(e){}
+}
+function mkoOutcome(idea){
+  if(!Array.isArray(MKO_TRACK)||idea.source!=='MKO') return null;
+  const ts=Date.parse(idea.timestamp)/1000; if(!ts) return null;
+  const b=(idea.bias||'').toUpperCase(), dir=(b==='LONG'||b==='BUY')?'BUY':(b==='SHORT'||b==='SELL')?'SELL':null;
+  let best=null, bd=1e9;
+  MKO_TRACK.forEach(function(t){
+    if(t.sym!==idea.ticker||(dir&&t.dir!==dir)) return;
+    const d=Math.abs((t.ts||0)-ts); if(d<3600&&d<bd){ bd=d; best=t; }
+  });
+  return best;
+}
+function outcomeTag(idea){
+  const t=mkoOutcome(idea); if(!t) return '';
+  const r=(typeof t.r==='number')?((t.r>0?'+':'')+t.r.toFixed(2)+'R'):'';
+  const M={tp1:['✅ Target hit'+(r?' · '+r:''),'var(--green)'], tp2:['✅ Target 2 hit'+(r?' · '+r:''),'var(--green)'],
+           sl:['❌ Stop hit'+(r?' · '+r:''),'var(--red)'], be:['➖ Closed at break-even'+(r?' · '+r:''),'var(--muted)'],
+           expired:['⌛ Expired'+(r?' · '+r:''),'var(--muted)'], unfilled:['○ Entry never reached — not traded','var(--muted)'],
+           open:['● Active','var(--gold)'], pending:['⏳ Waiting for entry','var(--gold)']};
+  const m=M[t.status]; if(!m) return '';
+  return `<div class="card-signal" style="margin-top:-2px;color:${m[1]};font-weight:700;">${m[0]}</div>`;
+}
+
 function renderGrid(){
   const grid=document.getElementById('ideas-grid');
   const cutoff=Date.now()-IDEAS_MAX_DAYS*86400000;
@@ -651,7 +683,7 @@ function buildCard(idea, idx){
     :'';
   const phStyle=idea.image_url?'display:none':'';
   const emoji=resolveEmoji(idea.emoji, idea.ticker);
-  const waveTag = isMKO ? 'Wave ? · MKO Signal' : `Wave ${waveIcon(idea.wave_num)} · ${(idea.wave_phase||'MTF').replace(/</g,'&lt;').replace(/>/g,'&gt;')}`;
+  const waveTag = isMKO ? 'MKO Signal · ' + String(idea.timeframe || 'H1').replace(/</g,'&lt;') : `Wave ${waveIcon(idea.wave_num)} · ${(idea.wave_phase||'MTF').replace(/</g,'&lt;').replace(/>/g,'&gt;')}`;
   // 2026-12-10: tipo d'ordine in evidenza (LIMIT sul pullback vs ingresso a mercato)
   const isLimit = idea.entry_type==='limit';
   const orderTag = idea.entry_type
@@ -687,6 +719,7 @@ function buildCard(idea, idx){
       </div>
       <div class="card-signal">${signalLine}</div>
       ${orderTag}
+      ${outcomeTag(idea)}
       ${buildDivergenceBadge(idea)}
       <div class="conf-row">
         <span class="conf-label">${isMKO?(idea.confluence
@@ -727,7 +760,7 @@ async function openModal(idea){
   document.getElementById('modal-ticker').textContent=emoji+' '+(idea.ticker||'—');
   document.getElementById('modal-name').textContent=idea.name||'';
   document.getElementById('modal-bias').innerHTML=`<span style="color:${color}">${bias}</span>`;
-  document.getElementById('modal-wave').textContent=isMKO?'Wave ? · MKO Signal':'Wave '+waveIcon(idea.wave_num)+(idea.wave_phase?' · '+idea.wave_phase:'');
+  document.getElementById('modal-wave').textContent=isMKO?'MKO Signal · '+(idea.timeframe||'H1'):'Wave '+waveIcon(idea.wave_num)+(idea.wave_phase?' · '+idea.wave_phase:'');
   document.getElementById('modal-price').textContent=fmtPrice(idea.price,idea.ticker);
   // 2026-10-30: per gli MKO la "confidence" era score×10 (es. 100%) — si mostra la confluenza reale
   document.getElementById('modal-conf').textContent=(isMKO&&idea.confluence)?idea.confluence:(idea.confidence||0)+'%';
