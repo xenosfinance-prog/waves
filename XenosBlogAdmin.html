@@ -1831,6 +1831,29 @@ function pasteEscapeHtml(s) {
     .replace(/>/g, '&gt;');
 }
 
+// 2026-12-15: un testo incollato da una bozza può iniziare con le etichette "Title:" e
+// "Meta description:". Il titolo perde l'etichetta; dal testo si tolgono la riga del titolo
+// (doppione) e la meta description, che diventa l'excerpt della card.
+var PASTE_LABEL_RE = /^\s*\**\s*(title|titolo|título|titre|titel|название|назва)\s*\**\s*:\s*\**\s*/i;
+var PASTE_META_RE  = /^\s*\**\s*(meta[ -]?(description|descrizione|descripción)|excerpt)\s*\**\s*:\s*\**\s*/i;
+function pasteCleanTitle(t) {
+  return String(t || '').replace(PASTE_LABEL_RE, '').replace(/\*+\s*$/, '').trim();
+}
+function pasteCleanBody(body, title) {
+  var lines = String(body || '').replace(/\r\n/g, '\n').split('\n'), meta = '', out = [], head = true;
+  var t = pasteCleanTitle(title).toLowerCase();
+  lines.forEach(function(l) {
+    var bare = l.trim();
+    if (head && !bare) { out.push(l); return; }
+    if (head && PASTE_LABEL_RE.test(bare)) return;                                 // "Title: ..."
+    if (head && t && pasteCleanTitle(bare).toLowerCase() === t) return;           // titolo ripetuto
+    if (head && PASTE_META_RE.test(bare)) { meta = bare.replace(PASTE_META_RE, '').replace(/\*+$/, '').trim(); return; }
+    if (head && /^-{3,}$/.test(bare)) return;                                      // separatore "---"
+    head = false; out.push(l);
+  });
+  return { body: out.join('\n').replace(/^\s*\n+/, ''), meta: meta };
+}
+
 async function publishPasteArticle() {
   var title    = (document.getElementById('paste-title')    || {}).value || '';
   var category = (document.getElementById('paste-category') || {}).value || '';
@@ -1842,6 +1865,10 @@ async function publishPasteArticle() {
   var btn      = document.getElementById('pastePublishBtn');
   var icon     = document.getElementById('pastePubIcon');
 
+  title = pasteCleanTitle(title);
+  var _clean = pasteCleanBody(body, title);
+  if (!title && /title|titolo/i.test(body.split('\n')[0] || '')) title = pasteCleanTitle(body.split('\n')[0]);
+  body = _clean.body;
   if (!title.trim()) { status.textContent = '⚠ Titolo obbligatorio.'; status.style.color = '#ef4444'; return; }
   if (!body)          { status.textContent = '⚠ Incolla il testo della notizia.'; status.style.color = '#ef4444'; return; }
 
@@ -1863,7 +1890,7 @@ async function publishPasteArticle() {
     sections:      [],
     quote:         '',
     conclusion:    '',
-    excerpt:       body.trim().substring(0,120),
+    excerpt:       _clean.meta || body.trim().substring(0,120),
     tech:          [],
     bullets:       [],
     keyLevels:     [],
@@ -1967,7 +1994,7 @@ function closeEditArticle() {
 function editCollect() {
   var d = Object.assign({}, editState.data);
   var shortLang = document.getElementById('edit-lang').value;
-  d.title    = document.getElementById('edit-title').value.trim();
+  d.title    = pasteCleanTitle(document.getElementById('edit-title').value);
   var cat    = document.getElementById('edit-category').value.trim();
   d.categoryLabel = cat;
   if ('category' in d) d.category = cat;
