@@ -1,11 +1,30 @@
 # XenosFinance — IndexNow (2026-11-14): segnala a Bing & co. le pagine nuove o aggiornate.
-# Ogni 2 ore guarda i commit recenti (anche quelli dei bot, che non avviano altri workflow).
-# Avvio manuale con "all" = invio di tutte le pagine principali (primo invio).
+# 2026-12-15 (Bing: "Avoid IndexNow Batch Mode"): niente più lotti 2-3 volte al giorno.
+# Parte subito dopo ogni aggiornamento dei contenuti (push del bot/pipeline, oppure fine dei
+# workflow che committano con GITHUB_TOKEN, che non generano eventi push) e invia solo ciò che è
+# cambiato dall'ultimo invio; lo stato (ultimo commit + URL già inviati) vive nella cache di Actions.
+# Il cron resta solo come rete di sicurezza. Avvio manuale con "all" = invio di tutte le pagine.
 name: IndexNow
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "articles/*.json"
+      - "daily_education/*.json"
+      - "i18n/*/articles/*.json"
+      - "i18n/*/daily_education/*.json"
+      - "analysis/*.html"
+      - "market-brief-archive/*.html"
+      - "trading_ideas/ideas.json"
+      - "*.html"
+      - "*/index.html"
+  workflow_run:
+    workflows: ["Daily analysis pages", "Market brief archive", "COT report", "Futures flow",
+                "Gamma monitor", "Gold macro", "Oil options", "Italian translations"]
+    types: [completed]
   schedule:
-    - cron: "37 */2 * * *"
+    - cron: "37 */6 * * *"
   workflow_dispatch:
     inputs:
       all:
@@ -13,9 +32,14 @@ on:
         required: false
         default: "false"
 
+# Un invio alla volta; gli aggiornamenti arrivati nel frattempo confluiscono nel giro successivo.
+concurrency:
+  group: indexnow
+  cancel-in-progress: false
+
 permissions:
   contents: read
-  actions: read
+  actions: write   # salvataggio della cache con lo stato
 
 jobs:
   ping:
@@ -25,31 +49,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-          fetch-depth: 0   # 2026-12-03: storia completa (con 200 il commit di confine reinviava tutto il sito)
+          fetch-depth: 0   # 2026-12-03: storia completa per il diff dall'ultimo commit segnalato
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      # 2026-11-25: GitHub esegue il cron "ogni 2 ore" solo 2-3 volte al giorno, quindi la finestra fissa
-      # di 2h15m perdeva quasi tutte le pagine (Bing: "pages not submitted via IndexNow"). Ora la finestra
-      # parte dall'ultimo invio riuscito (−15 min di margine), massimo 3 giorni.
+      - name: Restore IndexNow state
+        uses: actions/cache/restore@v4
+        with:
+          path: .indexnow
+          key: indexnow-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: indexnow-state-
       - name: Submit to IndexNow
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ github.event.inputs.all }}" = "true" ]; then
             python tools/indexnow.py --all
           else
-            # 2026-12-08: niente filtro --status success: l'indice "success" di GitHub a volte salta run riuscite
-            # (8/12 05:23 ha ripreso dal 7/12 03:46 ignorando la run delle 16:07 → URL reinviati due volte).
-            last=$(gh run list -R "${{ github.repository }}" --workflow indexnow.yml -L 20 \
-                     --json createdAt,conclusion -q '[.[] | select(.conclusion == "success")][0].createdAt' 2>/dev/null || true)
-            if [ -n "$last" ]; then
-              since=$(date -u -d "$last - 15 minutes" '+%Y-%m-%dT%H:%M:%SZ')
-              floor=$(date -u -d '3 days ago' '+%Y-%m-%dT%H:%M:%SZ')
-              [ "$since" \< "$floor" ] && since="$floor"
-            else
-              since=$(date -u -d '26 hours ago' '+%Y-%m-%dT%H:%M:%SZ')
-            fi
-            echo "Changes since $since"
-            python tools/indexnow.py --since "$since"
+            python tools/indexnow.py --state .indexnow/state.json
           fi
+      - name: Save IndexNow state
+        if: success() && hashFiles('.indexnow/state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .indexnow
+          key: indexnow-state-${{ github.run_id }}-${{ github.run_attempt }}
