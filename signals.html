@@ -595,6 +595,7 @@
       <a href="https://xenosfinance.com/trading-ideas" style="display:inline-block;padding:10px 16px;font-size:10px;letter-spacing:2px;text-transform:uppercase;text-decoration:none;color:#8aa2bb;border-bottom:2px solid transparent;">💡 Trading Ideas<span class="nav-caret">▾</span></a>
       <div class="nav-dropdown-menu">
         
+        <a href="https://xenosfinance.com/live-setups">📡 Live Trade Setups</a>
         <a href="https://xenosfinance.com/portfolio">📈 Portfolio</a>
       </div>
     </div>
@@ -3100,8 +3101,11 @@ function renderSignals(list) {
             SEND TO TELEGRAM
           </button>
           <div style="display:flex;gap:8px;margin-top:8px;">
-            <button class="tg-send-btn" style="background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.4);color:#34d399;" onclick="saveSignal(event,${idx},'cfd')">
-              💾 SAVE CFD
+            <button class="tg-send-btn" style="background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.4);color:#34d399;" onclick="saveSignal(event,${idx},'cfd',true)" title="Saved to Live Trade Setups and copied to MT5 at the published price">
+              💾 SAVE + MT5
+            </button>
+            <button class="tg-send-btn" style="background:rgba(148,163,184,0.10);border:1px solid rgba(148,163,184,0.35);color:#cbd5e1;" onclick="saveSignal(event,${idx},'cfd',false)" title="Saved to Live Trade Setups only — not traded on MT5">
+              💾 SAVE, NO MT5
             </button>
           </div>
         </div>
@@ -4395,7 +4399,8 @@ function sigEwPlain(sig, tf) {
 }
 
 // ── SAVE SIGNAL TO GITHUB ARCHIVE ────────────────────────────
-async function saveSignal(event, idx, signalType) {
+// 2026-12-15: per ogni segnale si sceglie se copiarlo su MT5 (copy_trader legge "mt5")
+async function saveSignal(event, idx, signalType, mt5 = true) {
   event.stopPropagation();
   const sig = signals[idx];
   if (!sig) return;
@@ -4418,6 +4423,8 @@ async function saveSignal(event, idx, signalType) {
     ...sig,
     timeframe: selectedTF,
     signal_type: signalType,
+    mt5: !!mt5,
+    source: 'Signal Engine',
     saved_at: now.toISOString(),
     entry:  px5(sig.entry),
     sl:     px5(sig.sl),
@@ -4460,8 +4467,8 @@ async function saveSignal(event, idx, signalType) {
     });
     const saveData = await saveRes.json();
     if (saveData.status === 200 || saveData.status === 201) {
-      showToast(`✅ Signal saved to ${signalType.toUpperCase()} archive`);
-      btn.textContent = '✅ SAVED';
+      showToast(mt5 ? '✅ Saved · copied to MT5 at the published price' : '✅ Saved · not traded on MT5');
+      btn.textContent = mt5 ? '✅ SAVED + MT5' : '✅ SAVED, NO MT5';
       btn.disabled = false;
       // Track as active — prevents opposite direction on regeneration
       const existing = activeSavedSignals.findIndex(a => a.pair === sig.pair);
@@ -4473,7 +4480,7 @@ async function saveSignal(event, idx, signalType) {
   } catch(e) {
     showToast('❌ Save error: ' + e.message);
     btn.disabled = false;
-    btn.textContent = signalType === 'options' ? '💾 SAVE OPTIONS' : '💾 SAVE CFD';
+    btn.textContent = signalType === 'options' ? '💾 SAVE OPTIONS' : (mt5 ? '💾 SAVE + MT5' : '💾 SAVE, NO MT5');
   }
 }
 

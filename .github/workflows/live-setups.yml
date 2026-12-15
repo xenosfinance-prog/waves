@@ -1,0 +1,56 @@
+# XenosFinance — Live Trade Setups (2026-12-15)
+# Ricostruisce live_setups/index.json (pagina /live-setups) quando cambia signals_cfd/
+# (nuovo setup dal bot o dal Signal Engine, esito aggiornato dal tracker) e ogni 3 ore come rete di sicurezza.
+name: Live setups index
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "signals_cfd/**"
+      - "tools/build_live_setups.py"
+  schedule:
+    - cron: "23 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-setups
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build index
+        run: python tools/build_live_setups.py
+      - name: Commit
+        run: |
+          git config user.name  "xenos-live-setups"
+          git config user.email "xenos-live-setups@users.noreply.github.com"
+          if git diff --quiet -- live_setups && [ -z "$(git ls-files --others --exclude-standard live_setups)" ]; then
+            echo "Indice invariato."
+            exit 0
+          fi
+          cp live_setups/index.json /tmp/ls_index.json
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            mkdir -p live_setups && cp /tmp/ls_index.json live_setups/index.json
+            git add live_setups/index.json
+            if git diff --cached --quiet; then echo "Già aggiornato su main."; exit 0; fi
+            git commit -q -m "Live setups index"
+            if git push -q origin HEAD:main; then exit 0; fi
+            sleep $((i * 3))
+          done
+          exit 1
