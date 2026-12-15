@@ -2556,6 +2556,7 @@ async function analyzePair(pair, livePrices) {
     tp:           detected.tp,
     confidence:   detected.confidence,
     rr:           rrStr,
+    price,                                    // 2026-12-15: prezzo al momento della scansione (MARKET vs LIMIT)
     atr,
     ema20,
     ema50,
@@ -2577,6 +2578,8 @@ async function analyzePair(pair, livePrices) {
 function sigCleanText(text) {
   return String(text || '')
     .replace(/Macro & Flow Context/g, 'Macro Context')
+    .replace(/\balgorithmic\s+/gi, '')            // 2026-12-15: "algorithmic target/stop" → "target/stop"
+    .replace(/\bsquarely\s+/gi, '')
     .split('\n').map(line => line.split(/(?<=[.!?])\s+/)
       .filter(x => !/reynolds|viscosity|laminar|turbulent flow|cfd (physics|model|flow|metrics|data)/i.test(x))
       .join(' ')).join('\n');
@@ -2709,6 +2712,7 @@ Return ONLY a raw JSON array. Each object:
   "invalidation": "Close below 1.0790 on ${tf} timeframe negates the pattern",
   "market_context": "USD weakness amid Fed dovish repricing supports the EUR recovery",
   "full_analysis": "## Market Structure & Technical Context\n\n[2-3 sentences: overall structure, wave position, why this pattern is significant at this exact price level. Use real numbers from the data.]\n\n[1-2 sentences: RSI value, EMA alignment (EMA20 vs EMA50), ATR context, momentum state.]\n\n## Key Levels\n\n- **Resistance**: [exact price] ([context — swing high / breakout level / prior structure])\n- **Support**: [exact price] ([context])\n\n## Invalidation Level\n\n[Complete sentence: exactly what candle close would negate this setup and why it matters structurally.]\n\n## Macro Context\n\n[1-2 sentences: macro backdrop relevant to this instrument and how it supports or challenges the setup.]",
+  "telegram_text": "[Two short paragraphs, 420-600 characters in total, for the Telegram channel. Paragraph 1: what the chart shows and why I take this trade now (the pattern, the level that matters, momentum in plain words). Paragraph 2: what I need to see next, and the close that cancels the idea. Do not repeat entry/stop/target, they are already shown above.]",
   "tags": ["double_bottom","key_support","mean_reversion"]
 }
 
@@ -2723,6 +2727,10 @@ CRITICAL RULES:
 - Describe the pattern only as the structure the data shows; do not call a trend continuation a reversal pattern
 - Never mention fluid dynamics, "CFD physics", Reynolds number, viscosity, laminar or turbulent flow
 - full_analysis: write REAL numbers from the data provided. Minimum 120 words. Use the section structure shown exactly.
+- Voice (full_analysis and telegram_text): first person singular, like an independent trader talking to traders ("I", "my", never "we" or "our team"); plain, clear sentences.
+- Never use these words: algorithmic, algorithm, algo, engine, model, squarely, structural, posture, adherence, "marked at". Never call a level "algorithmic".
+- Write decimals with a dot and no space (55.8); round RSI to whole numbers (RSI 56).
+- Do not discuss the Elliott Wave count in telegram_text (a separate line covers it).
 - Output only the JSON array, no markdown`;
 }
 
@@ -2858,6 +2866,7 @@ async function generateSignals() {
         sig.cfd        = algo.cfd || null;
         sig.backtest   = algo.backtest || null;
         sig.atr        = algo.atr;
+        sig.price      = algo.price;
         // 2026-10-28: Elliott Wave dal motore, mai dall'AI
         sig.ew         = algo.ew || null;
         sig.ew_context = sigEwText(algo.ew, sig.pair, selectedTF, algo.direction);
@@ -4141,9 +4150,10 @@ function sigCaption(header, analysis, tail) {
   for (const p of paras) {
     if (room <= 40) break;
     if (p.length + 2 <= room) { out.push(p); room -= p.length + 2; continue; }
-    const sents = p.match(/[^.!?]+[.!?]+(\s|$)/g) || [];
+    // 2026-12-15: si taglia solo tra frasi (punto + spazio), mai dentro un decimale come "55.8"
+    const sents = p.split(/(?<=[.!?])\s+/).filter(Boolean);
     let acc = '';
-    for (const st of sents) { if ((acc + st).length + 2 > room) break; acc += st; }
+    for (const st of sents) { if ((acc + (acc ? ' ' : '') + st).length + 2 > room) break; acc += (acc ? ' ' : '') + st; }
     if (acc.trim()) { out.push(acc.trim()); room -= acc.length + 2; }
     break;
   }
@@ -4221,24 +4231,20 @@ async function doSendToTelegram(idx) {
 
     // Header
     const lines = [
-      `${dir} <b>${t(sig.pair)}</b> — ${t(sig.direction)}`,
-      `📐 <b>${t(sig.pattern)}</b>  ·  ${t(selectedTF)}  ·  ${t(sig.confidence)}% confidence`,
+      `${dir} <b>${t(sig.pair)}</b> — ${t(sig.direction)} · ${t(sig.pattern)} (${t(selectedTF)})`,
       `⏱ <i>${t(sig.horizon || sigHorizon(selectedTF))}</i>`,
-      ...(sig.backtest ? [`📊 <i>Backtest: ${t(sig.backtest)}</i>`] : []),
+      ...(sig.backtest ? [`📊 <i>Track record of this pattern: ${t(sig.backtest)}</i>`] : []),
       ``,
-      `<b>Entry:</b>       ${t(fmt(sig.entry, sig.pair))}`,
-      `<b>Stop Loss:</b>   ${t(fmt(sig.sl, sig.pair))}`,
-      `<b>Take Profit:</b> ${t(fmt(sig.tp, sig.pair))}`,
-      `<b>R:R:</b> ${t(rr)}`,
+      `<b>Order:</b> ${t(sigOrderLine(sig))}`,
+      `<b>Stop:</b> ${t(fmt(sig.sl, sig.pair))}`,
+      `<b>Target:</b> ${t(fmt(sig.tp, sig.pair))}`,
+      `<b>Risk/Reward:</b> ${t(rr)}`,
       ``,
     ];
-
-    // 2026-10-28: Elliott Wave dal motore (non dall'AI) + coordinamento con le viste swing
-    lines.push(`<b>Elliott Wave:</b> ${t(sig.ew_context || sigEwText(sig.ew, sig.pair, selectedTF, sig.direction))}`);
-    if (sig.desk && sig.desk.ew === 'aligned') lines.push(`✓ Aligned with the XENOS Wave swing view`);
-    lines.push(``);
     // Full structured analysis if available, else legacy fields
-    if (sig.full_analysis) {
+    if (sig.telegram_text) {
+      lines.push(t(sigCleanText(sig.telegram_text)));
+    } else if (sig.full_analysis) {
       lines.push(stripMd(sigCleanText(sig.full_analysis)));
     } else {
       if (sig.pattern_desc)   lines.push(`<b>Pattern:</b>\n${t(sig.pattern_desc)}\n`);
@@ -4246,6 +4252,9 @@ async function doSendToTelegram(idx) {
       if (sig.market_context) lines.push(`<b>Context:</b>\n${t(sig.market_context)}\n`);
       if (sig.invalidation)   lines.push(`<b>Invalidation:</b> ${t(sig.invalidation)}`);
     }
+    // 2026-12-15: Elliott Wave in parole semplici, dopo l'analisi
+    const ewTxt = sigEwPlain(sig, selectedTF);
+    if (ewTxt) { lines.push(``); lines.push(t(ewTxt) + (sig.desk && sig.desk.ew === 'aligned' ? ' It also matches my published Elliott Wave swing view.' : '')); }
 
 
     // Tags + footer
@@ -4266,23 +4275,23 @@ async function doSendToTelegram(idx) {
     if (imgB64) {
       const plain = s => String(s || '').replace(/<[^>]+>/g, '');
       const header = [
-        `${dir} ${t(sig.pair)} — ${t(sig.direction)}`,
-        `📐 ${t(sig.pattern)} · ${t(selectedTF)} · ${t(sig.confidence)}% confidence`,
+        `${dir} ${t(sig.pair)} — ${t(sig.direction)} · ${t(sig.pattern)} (${t(selectedTF)})`,
         `⏱ ${t(sig.horizon || sigHorizon(selectedTF))}`,
-        ...(sig.backtest ? [`📊 Backtest: ${t(sig.backtest)}`] : []),
+        ...(sig.backtest ? [`📊 Track record of this pattern: ${t(sig.backtest)}`] : []),
         ``,
-        `Entry: ${t(fmt(sig.entry, sig.pair))}`,
-        `Stop Loss: ${t(fmt(sig.sl, sig.pair))}`,
-        `Take Profit: ${t(fmt(sig.tp, sig.pair))}`,
-        `R:R: ${t(rr)}`,
-        ``,
-        `Elliott Wave: ${plain(sig.ew_context || sigEwText(sig.ew, sig.pair, selectedTF, sig.direction))}`
-          + (sig.desk && sig.desk.ew === 'aligned' ? `\n✓ Aligned with the XENOS Wave swing view` : ''),
+        `Order: ${sigOrderLine(sig)}`,
+        `Stop: ${t(fmt(sig.sl, sig.pair))}`,
+        `Target: ${t(fmt(sig.tp, sig.pair))}`,
+        `Risk/Reward: ${t(rr)}`,
       ].join('\n');
+      const ewLine = sigEwPlain(sig, selectedTF)
+        + (sig.desk && sig.desk.ew === 'aligned' ? ' It also matches my published Elliott Wave swing view.' : '');
       const tags = (sig.tags && sig.tags.length) ? '\n\n' + sig.tags.filter(Boolean).map(x => '#' + x.replace(/\s+/g, '_')).join(' ') : '';
-      const tail = tags + '\n\n✦ XenosFinance Signal Engine';
-      const body = sig.full_analysis ? stripMd(sigCleanText(sig.full_analysis))
-        : [sig.pattern_desc, sig.key_levels, sig.market_context].filter(Boolean).join('\n\n');
+      const tail = (ewLine ? '\n\n' + ewLine : '') + tags + '\n\n✦ XenosFinance Signal Engine';
+      // 2026-12-15: testo breve scritto per il canale (telegram_text); in mancanza l'analisi completa
+      const body = sig.telegram_text ? sigCleanText(sig.telegram_text)
+        : sig.full_analysis ? stripMd(sigCleanText(sig.full_analysis))
+        : [sig.pattern_desc, sig.market_context].filter(Boolean).join('\n\n');
       const caption = sigCaption(header, plain(body), tail);
       res = await sigWorkerPostRetry({ type: 'telegram_photo', image_base64: imgB64, image_mime: 'image/png', caption }, btn);
     } else {
@@ -4308,6 +4317,26 @@ async function doSendToTelegram(idx) {
     showToast('❌ ' + e.message);
     if (btn) { btn.disabled = false; btn.innerHTML = '⚠️ RETRY'; }
   }
+}
+
+// 2026-12-15: testo del canale più chiaro. Tipo di ordine esplicito (MARKET se l'ingresso è al
+// prezzo attuale, altrimenti LIMIT) e riga Elliott scritta in parole semplici, senza "AGAINST".
+function sigOrderLine(sig) {
+  const e = parseFloat(sig.entry), p = parseFloat(sig.price), a = parseFloat(sig.atr) || 0;
+  const market = isFinite(p) && isFinite(e) && Math.abs(e - p) <= Math.max(a * 0.1, Math.abs(e) * 0.0002);
+  return market ? 'MARKET at ' + fmt(sig.entry, sig.pair) : 'LIMIT at ' + fmt(sig.entry, sig.pair);
+}
+function sigEwPlain(sig, tf) {
+  const ew = sig.ew;
+  if (!ew) return '';
+  const sigDir = sig.direction === 'BUY' ? 'bullish' : 'bearish';
+  const wave = 'wave ' + ew.wave + ' (' + String(ew.degree || '').toLowerCase() + ' degree, ' + tf + ')';
+  if (ew.bias === sigDir)
+    return 'Elliott Wave: the ' + tf + ' count supports this trade — ' + ew.trend + ' ' + wave + ', invalidation ' + fmt(ew.inval, sig.pair) + '.';
+  if (ew.bias === 'neutral' || !ew.bias)
+    return 'Elliott Wave: the ' + tf + ' count gives no clear direction right now, so the pattern is doing the work here.';
+  return 'Elliott Wave: the larger ' + tf + ' count still reads a ' + ew.bias + ' ' + wave
+    + '. This is a counter-trend trade: I keep the size small and I respect the stop.';
 }
 
 // ── SAVE SIGNAL TO GITHUB ARCHIVE ────────────────────────────
