@@ -316,13 +316,18 @@ const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'
 function lsFmt(v){ const n = parseFloat(v); if (!isFinite(n)) return '—'; const a = Math.abs(n);
   return a >= 1000 ? n.toLocaleString('en-US',{maximumFractionDigits:2}) : a >= 10 ? n.toFixed(2) : n.toFixed(5).replace(/0+$/,'').replace(/\.$/,''); }
 function lsDate(s){ const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('en-GB',{day:'2-digit',month:'short'}) + ' ' + d.toISOString().slice(11,16) + ' UTC'; }
+const LS_CCY = ['USD','EUR','GBP','JPY','CHF','CAD','AUD','NZD','SEK','NOK','PLN','HUF','CZK','TRY','ZAR','MXN','SGD','HKD','CNH'];
+function lsPair(p){ const s = String(p || '').toUpperCase();
+  return /^[A-Z]{6}$/.test(s) && LS_CCY.includes(s.slice(0,3)) && LS_CCY.includes(s.slice(3)) ? s.slice(0,3) + '/' + s.slice(3) : (p || ''); }
+const lsNorm = t => String(t || '').trim().replace(/[.\s]+$/,'').toLowerCase();
 function lsCard(x){
   const buy = String(x.direction).toUpperCase() === 'BUY';
   const o = LS_OUT[x.outcome] || [esc(x.outcome), 'var(--muted)'];
   const lim = String(x.order_type || '').toLowerCase() === 'limit';
-  const ctx = x.pattern_desc || x.market_context || '';
+  let ctx = x.pattern_desc || x.market_context || '';
+  if (ctx && lsNorm(ctx) === lsNorm(x.pattern)) ctx = '';
   return `<div class="ls-card">
-    <div class="ls-top"><div><div class="ls-pair">${esc(x.pair)}</div>
+    <div class="ls-top"><div><div class="ls-pair">${esc(lsPair(x.pair))}</div>
       <div class="ls-sub">${esc(LS_SRC_LABEL[x.source] || x.source)} · ${esc(x.timeframe || '')} · ${lsDate(x.saved_at)}</div></div>
       <span class="ls-dir ${buy ? 'ls-buy' : 'ls-sell'}">${buy ? '▲ BUY' : '▼ SELL'}</span></div>
     <div class="ls-levels">
@@ -334,7 +339,7 @@ function lsCard(x){
       ${x.pattern ? `<span class="ls-tag">${esc(x.pattern)}</span>` : ''}
       ${x.rr ? `<span class="ls-tag">R:R ${esc(x.rr)}</span>` : ''}
       <span class="ls-tag">${lim ? 'Limit order' : 'Market order'}</span>
-      ${x.mt5 === true ? '<span class="ls-tag" style="color:var(--gold);border-color:var(--gold)">Traded on MT5</span>' : ''}
+      ${(x.mt5 === true || x.closed_by === 'mt5') ? '<span class="ls-tag" style="color:var(--gold);border-color:var(--gold)">Traded on MT5</span>' : ''}
     </div>
     <div class="ls-out" style="color:${o[1]}">${o[0]}${x.closed_at ? ' · ' + lsDate(x.closed_at) : ''}${x.closed_by === 'mt5' ? ' · MT5 execution' : ''}</div>
     ${ctx ? `<div class="ls-ctx">${esc(ctx)}</div>` : ''}
