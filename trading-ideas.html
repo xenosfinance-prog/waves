@@ -318,6 +318,18 @@ body{background:var(--bg4);color:var(--ink);font-family:var(--mono);min-height:1
       </div>
     </div>
   </div>
+
+  <!-- 2026-12-15: in vista solo le ultime IDEAS_VISIBLE idee; le altre nell'archivio (come la pagina Elliott Wave) -->
+  <div id="ideas-archive-block" style="display:none;margin-top:32px;">
+    <button onclick="tiToggleArchive()" style="display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;border-top:1px solid var(--border);padding:16px 0 0;cursor:pointer;font-family:var(--mono);font-size:9px;letter-spacing:4px;color:var(--muted);text-transform:uppercase;text-align:left;">
+      <span>Archive</span>
+      <span id="ideas-archive-count" style="letter-spacing:2px;"></span>
+      <span id="ideas-archive-arrow" style="margin-left:auto;font-size:11px;letter-spacing:0;">▾ SHOW</span>
+    </button>
+    <div id="ideas-archive-wrap" style="display:none;margin-top:16px;">
+      <div class="ideas-grid" id="ideas-archive-grid"></div>
+    </div>
+  </div>
 </div>
 
 <div class="modal-overlay" id="modal-overlay" onclick="closeModal(event)">
@@ -616,6 +628,7 @@ async function loadIdeas(force=false){
 
 // 2026-12-07: in pagina solo le idee degli ultimi 15 giorni (in modalità admin si vedono tutte, per gestirle)
 const IDEAS_MAX_DAYS=15;
+const IDEAS_VISIBLE=8;   // 2026-12-15: idee in vista; le più vecchie vanno nell'archivio
 // 2026-12-15: esito reale di ogni idea MKO dal track record del bot (data/mko_track.json).
 // Prima le card restavano "vive" anche a target o stop già raggiunti (SOLUSDT 14/12: TP1 +1.8R).
 let MKO_TRACK=null;
@@ -657,16 +670,36 @@ function renderGrid(){
   document.getElementById('ideas-count').textContent=
     ideas.length+' idea'+(ideas.length!==1?'s':'')+(isAdmin?'':' · last '+IDEAS_MAX_DAYS+' days');
   if(!ideas.length){
+    document.getElementById('ideas-archive-block').style.display='none';
     grid.innerHTML=`<div class="state-box">
       <p style="font-size:13px">No trading ideas found${activeFilter!=='all'?' in: '+activeFilter:''}.</p>
       <p style="margin-top:8px;font-size:10px;letter-spacing:1px;"><span data-i18n="label_run_telegram">RUN /ELLIOTT OR /AI ON TELEGRAM TO GENERATE IDEAS</span></p>
     </div>`;
     return;
   }
-  grid.innerHTML=ideas.map((idea,idx)=>buildCard(idea,idx)).join('');
+  // 2026-12-15: ultime IDEAS_VISIBLE in vista, le altre nell'archivio (chiuso, si apre con SHOW)
+  const sorted=[...ideas].sort((a,b)=>(Date.parse(b.timestamp)||0)-(Date.parse(a.timestamp)||0));
+  const shown=sorted.slice(0,IDEAS_VISIBLE), archived=sorted.slice(IDEAS_VISIBLE);
+  grid.innerHTML=shown.map((idea,idx)=>buildCard(idea,idx)).join('');
   grid.querySelectorAll('.idea-card').forEach((el,i)=>{
-    el.addEventListener('click', ()=>openModal(ideas[i]));
+    el.addEventListener('click', ()=>openModal(shown[i]));
   });
+  const blk=document.getElementById('ideas-archive-block'), ag=document.getElementById('ideas-archive-grid');
+  blk.style.display=archived.length?'block':'none';
+  document.getElementById('ideas-archive-count').textContent=archived.length?'· '+archived.length:'';
+  ag.classList.toggle('admin-mode', !!isAdmin);
+  ag.innerHTML=archived.map((idea,idx)=>buildCard(idea,IDEAS_VISIBLE+idx)).join('');
+  ag.querySelectorAll('.idea-card').forEach((el,i)=>{
+    el.style.opacity='0.78';
+    el.addEventListener('click', ()=>openModal(archived[i]));
+  });
+}
+
+let _tiArchiveOpen=false;
+function tiToggleArchive(){
+  _tiArchiveOpen=!_tiArchiveOpen;
+  document.getElementById('ideas-archive-wrap').style.display=_tiArchiveOpen?'block':'none';
+  document.getElementById('ideas-archive-arrow').textContent=_tiArchiveOpen?'▴ HIDE':'▾ SHOW';
 }
 
 function buildCard(idea, idx){
