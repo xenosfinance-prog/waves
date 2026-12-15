@@ -2584,9 +2584,64 @@ function sigCleanText(text) {
       .filter(x => !/reynolds|viscosity|laminar|turbulent flow|cfd (physics|model|flow|metrics|data)/i.test(x))
       .join(' ')).join('\n');
 }
+// 2026-12-15: nessun segnale deve contenere frasi fuorvianti. Si tolgono (in automatico, senza
+// note da verificare) le frasi del testo AI che contraddicono il segnale stesso:
+//  · direzione opposta ("short setup" in un BUY…), salvo negazioni ("avoid", "rather than"…)
+//  · stop / ingresso / target con un prezzo diverso da quello del segnale
+//  · RSI "overbought" sotto 70 o "oversold" sopra 30
+//  · frammenti rimasti da un taglio a metà numero ("8, reflecting…")
+// Stesse regole di signal_text.py nel bot.
+function sigTextGuard(text, sig) {
+  if (!text || !sig) return text;
+  const NUM = '(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)';
+  const val = x => parseFloat(String(x).replace(/,/g, ''));
+  const lv = { entry: [val(sig.entry)], stop: [val(sig.sl)], tp: [val(sig.tp), val(sig.tp2)].filter(v => isFinite(v)) };
+  const all = [].concat(lv.entry, lv.stop, lv.tp).filter(v => isFinite(v) && v);
+  const RX = {
+    entry: new RegExp('\\b(?:entry|ingresso)(?:\\s+(?:zone|price|level))?\\b[^\\d\\n]{0,14}' + NUM, 'gi'),
+    stop:  new RegExp('\\b(?:stop[\\s-]?loss|risk stop|stop|SL)\\b[^\\d\\n]{0,14}' + NUM, 'gi'),
+    tp:    new RegExp('\\b(?:take[\\s-]?profit|TP\\s?\\d?|targets?(?:\\s?\\d)?)\\b[^\\d\\n]{0,14}' + NUM, 'gi'),
+  };
+  const buy = sig.direction === 'BUY';
+  const OPP = buy
+    ? /\b(?:short|sell(?:ing)?|bearish)\s+(?:setup|signal|trade|position|entry|opportunit\w*|idea)\b|\bgo(?:ing)?\s+short\b|\blook(?:ing)?\s+to\s+(?:sell|short)\b|\bsell(?:ing)?\s+(?:the|this|into)\b/i
+    : /\b(?:long|buy(?:ing)?|bullish)\s+(?:setup|signal|trade|position|entry|opportunit\w*|idea)\b|\bgo(?:ing)?\s+long\b|\blook(?:ing)?\s+to\s+(?:buy|go long)\b|\bbuy(?:ing)?\s+(?:the|this|into)\b/i;
+  const NEG = /\b(?:avoid|not|no|never|against|instead of|rather than|cancel\w*|invalidat\w*|unless|opposite|counter[- ]trend|switch)\b/i;
+  const near = (v, ref) => ref.some(x => x && Math.abs(v / x - 1) <= 0.0025);
+  const bad = st => {
+    if (st.length < 25) return false;
+    if (OPP.test(st) && !NEG.test(st)) return true;
+    for (const k of ['stop', 'entry', 'tp']) {
+      const ref = lv[k].filter(v => isFinite(v) && v);
+      if (!ref.length) continue;
+      RX[k].lastIndex = 0;
+      let m;
+      while ((m = RX[k].exec(st))) {
+        const v = val(m[1]);
+        if (!v || !all.some(x => v / x > 0.5 && v / x < 2)) continue;
+        if (!near(v, ref)) return true;
+      }
+    }
+    const r = /\bRSI\b[^.\d\n]{0,30}?(\d{1,2}(?:\.\d+)?)/i.exec(st);
+    if (r) {
+      const v = parseFloat(r[1]), low = st.toLowerCase();
+      if (low.includes('overbought') && v < 70 && !low.includes('not overbought')) return true;
+      if (low.includes('oversold') && v > 30 && !low.includes('not oversold')) return true;
+    }
+    return false;
+  };
+  return String(text).split('\n').filter(ln => !/^\s*\d{1,3},\s+[a-z]/.test(ln)).map(ln => {
+    if (ln.length < 60 || /^\s*[-*·]\s*\*\*/.test(ln)) return ln;       // righe-etichetta / livelli chiave
+    const parts = ln.split(/(?<=[.!?])\s+(?=[A-Z0-9"'(])/);
+    const keep = parts.filter(p => !bad(p));
+    if (keep.length !== parts.length) console.warn('sigTextGuard', sig.pair, 'tolte:', parts.filter(p => bad(p)));
+    return keep.join(' ');
+  }).join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
 function renderAnalysis(text, sig) {
   if (!text) return renderLegacyAnalysis(sig);
-  text = sigCleanText(text);
+  text = sigTextGuard(sigCleanText(text), sig);
   let html = '';
   const lines = text.split('\n');
   let inList = false;
@@ -4243,9 +4298,9 @@ async function doSendToTelegram(idx) {
     ];
     // Full structured analysis if available, else legacy fields
     if (sig.telegram_text) {
-      lines.push(t(sigCleanText(sig.telegram_text)));
+      lines.push(t(sigTextGuard(sigCleanText(sig.telegram_text), sig)));
     } else if (sig.full_analysis) {
-      lines.push(stripMd(sigCleanText(sig.full_analysis)));
+      lines.push(stripMd(sigTextGuard(sigCleanText(sig.full_analysis), sig)));
     } else {
       if (sig.pattern_desc)   lines.push(`<b>Pattern:</b>\n${t(sig.pattern_desc)}\n`);
       if (sig.key_levels)     lines.push(`<b>Key Levels:</b>\n${t(sig.key_levels)}\n`);
@@ -4289,8 +4344,8 @@ async function doSendToTelegram(idx) {
       const tags = (sig.tags && sig.tags.length) ? '\n\n' + sig.tags.filter(Boolean).map(x => '#' + x.replace(/\s+/g, '_')).join(' ') : '';
       const tail = (ewLine ? '\n\n' + ewLine : '') + tags + '\n\n✦ XenosFinance Signal Engine';
       // 2026-12-15: testo breve scritto per il canale (telegram_text); in mancanza l'analisi completa
-      const body = sig.telegram_text ? sigCleanText(sig.telegram_text)
-        : sig.full_analysis ? stripMd(sigCleanText(sig.full_analysis))
+      const body = sig.telegram_text ? sigTextGuard(sigCleanText(sig.telegram_text), sig)
+        : sig.full_analysis ? stripMd(sigTextGuard(sigCleanText(sig.full_analysis), sig))
         : [sig.pattern_desc, sig.market_context].filter(Boolean).join('\n\n');
       const caption = sigCaption(header, plain(body), tail);
       res = await sigWorkerPostRetry({ type: 'telegram_photo', image_base64: imgB64, image_mime: 'image/png', caption }, btn);
