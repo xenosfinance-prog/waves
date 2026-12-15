@@ -4167,6 +4167,30 @@ function saveTgConfig() {
   closeTgConfig();
 }
 
+// 2026-12-15: subito dopo una scansione (66 strumenti × candele + validazione AI) il Worker
+// può essere oltre il suo limite di 120 richieste/minuto e l'invio su Telegram tornava
+// "Rate limit exceeded". Ora l'invio aspetta che il limite si liberi e riprova da solo
+// (fino a 3 tentativi, ~20 s e ~40 s), invece di fallire con RETRY.
+async function sigWorkerPostRetry(payload, btn) {
+  const waits = [20, 40];
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(WORKER, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    let data;
+    try { data = await r.json(); } catch (e) { data = { ok: false, error: 'HTTP ' + r.status }; }
+    const limited = r.status === 429 || /rate limit/i.test(String((data && (data.error || data.description || data.message)) || ''));
+    if (!limited || attempt >= waits.length) return data;
+    const ra = parseInt(r.headers.get('Retry-After') || '', 10);
+    let sec = Number.isFinite(ra) && ra > 0 && ra <= 90 ? ra : waits[attempt];
+    showToast('⏳ Limite richieste raggiunto: nuovo invio tra ' + sec + ' s...');
+    while (sec > 0) {
+      if (btn) btn.innerHTML = '⏳ ' + sec + 's';
+      await new Promise(res => setTimeout(res, 1000));
+      sec--;
+    }
+    if (btn) btn.innerHTML = '⏳ ...';
+  }
+}
+
 async function doSendToTelegram(idx) {
   const sig = signals[idx];
   if (!sig) return;
@@ -4260,23 +4284,16 @@ async function doSendToTelegram(idx) {
       const body = sig.full_analysis ? stripMd(sigCleanText(sig.full_analysis))
         : [sig.pattern_desc, sig.key_levels, sig.market_context].filter(Boolean).join('\n\n');
       const caption = sigCaption(header, plain(body), tail);
-      res = await fetch(WORKER, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'telegram_photo', image_base64: imgB64, image_mime: 'image/png', caption })
-      });
+      res = await sigWorkerPostRetry({ type: 'telegram_photo', image_base64: imgB64, image_mime: 'image/png', caption }, btn);
     } else {
-      res = await fetch(WORKER, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      res = await sigWorkerPostRetry({
           type: 'telegram',
           text: text,
           parse_mode: 'HTML',
           disable_web_page_preview: true
-        })
-      });
+        }, btn);
     }
-    let data = await res.json();
+    let data = res;
     if (data && data.ok === undefined && data.data) data = data.data;
     if (data.ok) {
       showToast('✅ Segnale inviato su Telegram!');
