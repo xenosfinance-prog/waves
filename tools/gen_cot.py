@@ -375,7 +375,10 @@ def build_page(res, report_date, release_date, now, desk=None, oil=None, bias=No
         for r in part:
             cls = "up" if r["chg"] > 0 else "dn" if r["chg"] < 0 else ""
             poi = "" if r["net_pct_oi"] is None else f"{r['net_pct_oi']:+.1f}%"
-            pch = "" if r["price_chg"] is None else f"{r['price_chg']:+.1f}%"
+            # 2026-12-15: variazioni FX sotto lo 0.05% uscivano "-0.0%" (Euro/Yen/Sterlina 15/12)
+            pch = "" if r["price_chg"] is None else (
+                f"{r['price_chg']:+.1f}%" if round(r["price_chg"], 1) != 0 or r["price_chg"] == 0
+                else f"{r['price_chg']:+.2f}%")
             b.append(f"<tr><td>{PI.market(r['name'], esc)}</td><td>{kfmt(r['net'])}</td>"
                      f'<td class="{cls}">{kfmt(r["chg"])}</td><td>{kfmt(r["chg4"])}</td>'
                      f"<td>{poi}</td><td><b>{int(r['cot_index'])}</b></td><td>{pch}</td>"

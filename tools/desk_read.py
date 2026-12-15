@@ -64,7 +64,19 @@ def _no_double_sign(txt):
     """2026-12-07: l'AI copia il segno dai fatti dopo un verbo che dice già la direzione
     ("Nasdaq 100 dropping -2.60 percent", "Brent fell -1.64%"): il segno si toglie, il numero resta uguale."""
     txt = re.sub(rf"\b({_DOWN_W})(\s+by)?\s+-(?=\d)", r"\1\2 ", txt, flags=re.I)
-    return re.sub(rf"\b({_UP_W})(\s+by)?\s+\+(?=\d)", r"\1\2 ", txt, flags=re.I)
+    txt = re.sub(rf"\b({_UP_W})(\s+by)?\s+\+(?=\d)", r"\1\2 ", txt, flags=re.I)
+    # 2026-12-15: anche il secondo numero di un elenco dopo lo stesso verbo
+    # ("futures price fell by 2.1% and -3.1% respectively", COT 15/12)
+    _n = r"\d[\d.,]*\s?(?:%|percent|pts|points)?"
+    for _ in range(5):   # elenchi di 3+ numeri: si ripete finché il testo non cambia più
+        prev = txt
+        txt = re.sub(rf"\b((?:{_DOWN_W})(?:\s+by)?\s+{_n}(?:\s*,\s*{_n})*\s*(?:,\s*)?(?:and|,)\s+)-(?=\d)",
+                     r"\1", txt, flags=re.I)
+        txt = re.sub(rf"\b((?:{_UP_W})(?:\s+by)?\s+{_n}(?:\s*,\s*{_n})*\s*(?:,\s*)?(?:and|,)\s+)\+(?=\d)",
+                     r"\1", txt, flags=re.I)
+        if txt == prev:
+            break
+    return txt
 
 
 def ai_read(kind, facts, n_sentences="4-5"):
