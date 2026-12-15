@@ -5127,6 +5127,29 @@ function ewsFormatAnalysisText(text) {
 
 // 2026-12-11: testo "story" del motore (stesso del post /ews): titolo-gancio, struttura, previsioni numerate,
 // condizioni. Arriva come HTML Telegram: qui si toglie l'intestazione e si impagina con gli stessi colori.
+// 2026-12-15: etichette delle onde nella notazione del grado, come sul grafico e nel testo del motore
+// (Subminuette i-v / a-c, Minuette (i)/(a), Minor 1-5 / A-C, Intermediate (1)/(A), Primary ①/Ⓐ).
+function ewsDegLab(lab, degree) {
+  lab = String(lab == null ? '' : lab);
+  var num = /^\d$/.test(lab), up = lab.toUpperCase();
+  var roman = {'1': 'i', '2': 'ii', '3': 'iii', '4': 'iv', '5': 'v'};
+  var circ = {'1': '①', '2': '②', '3': '③', '4': '④', '5': '⑤', 'A': 'Ⓐ', 'B': 'Ⓑ', 'C': 'Ⓒ', 'D': 'Ⓓ', 'E': 'Ⓔ'};
+  var low = num ? (roman[lab] || lab) : lab.toLowerCase();
+  switch (degree) {
+    case 'Cycle': return num ? ({'1': 'I', '2': 'II', '3': 'III', '4': 'IV', '5': 'V'}[lab] || lab) : up;
+    case 'Primary': return circ[up] || up;
+    case 'Intermediate': return '(' + up + ')';
+    case 'Minor': return up;
+    case 'Minuette': return '(' + low + ')';
+    case 'Minute': case 'Subminuette': return low;
+    default: return lab;
+  }
+}
+function ewsDegWords(t, degree) {
+  if (!t || !degree) return t;
+  return String(t).replace(/\b([Ww]aves?)\s+([1-5]|[A-E])\b(?![\w(])/g, function(m, w, l) { return w + ' ' + ewsDegLab(l, degree); });
+}
+
 function ewsRenderStory(storyHtml) {
   if (!storyHtml) return '';
   var dec = function(t) { var d = document.createElement('textarea'); d.innerHTML = t; return d.value; };
@@ -5209,14 +5232,14 @@ async function ewsRunAnalysis() {
     var deskNote = '';
     var mDesk = /📝 <b>Desk note<\/b>\n([\s\S]*)$/.exec(e.text_html || '');
     if (mDesk) deskNote = mDesk[1].replace(/<[^>]+>/g, '').trim();
-    var countLine = e.count ? ('Wave ' + e.wave + ' in progress · ' + e.degree + ' degree · ' +
+    var countLine = e.count ? ('Wave ' + ewsDegLab(e.wave, e.degree) + ' in progress · ' + e.degree + ' degree · ' +
       (e.bias === 'bullish' ? 'Bullish' : e.bias === 'bearish' ? 'Bearish' : 'Neutral') + ' scenario' +
-      (e.no_trade && e.rr != null ? ' · no trade setup (reward/risk 1:' + Number(e.rr).toFixed(1) + ')' : '') +
+      (e.no_trade && e.rr != null ? ' · no trade setup (reward/risk 1:' + (Math.floor(Number(e.rr) * 100) / 100).toFixed(2) + ')' : '') +
       (e.origin_note ? ' · ⚠ ' + e.origin_note : '')) : (e.summary || 'No valid count');   // 2026-12-04: 0 dentro una gamba più grande
 
     // Pannelli: solo dati del motore
     ewsSetBias(json.bias);
-    document.getElementById('ews-wave-label').textContent = e.count ? ('Wave ' + e.wave + ' · ' + e.degree) : '—';
+    document.getElementById('ews-wave-label').textContent = e.count ? ('Wave ' + ewsDegLab(e.wave, e.degree) + ' · ' + e.degree) : '—';
     document.getElementById('ews-kl-target').textContent = tgt ? ('T' + tgt.n + ' ' + tgt.value + (tgt.label ? ' · ' + tgt.label : '')) : '—';
     document.getElementById('ews-kl-inval').textContent = e.invalidation_txt || '—';
     document.getElementById('ews-summary-bar').classList.add('ews-callout');
@@ -5234,7 +5257,8 @@ async function ewsRunAnalysis() {
       var plain = ((e.text_html || '') + '\n\n' + (e.story_html || '')).replace(/<[^>]+>/g, '');
       var prompt = 'You are a senior Elliott Wave analyst at XenosFinance. Below is the OFFICIAL count of our rule-validated engine for ' +
         assetName + ' on the ' + tf + ' chart. It is authoritative: do not change the wave, bias, targets or invalidation, and do not add any other price.\n\n' +
-        plain + '\n\nReturn ONLY minified JSON: {"conviction":1-5,"probability":1-5,"summary":"one sentence","analysis":"2-3 short, plain sentences: what confirms this count, what invalidates it"}. ' +
+        plain + '\n\nWrite every wave label exactly as it appears above (same letters, numbers and case): never switch between 1-5/A-C and i-v/a-c. ' +
+        'If the wave is a correction against the previous move, call it a counter-trend move, not a bullish or bearish view.\n\nReturn ONLY minified JSON: {"conviction":1-5,"probability":1-5,"summary":"one sentence","analysis":"2-3 short, plain sentences: what confirms this count, what invalidates it"}. ' +
         'Style: professional English, clear for experts and non-experts — explain the wave in plain words, no jargon without meaning; ' +
         'summary = a short hook of what the market is doing in wave terms, in your own words (e.g. "Third wave in full swing"); ' +
         'every level you mention has its exact price. ' +
@@ -5259,7 +5283,7 @@ async function ewsRunAnalysis() {
             var bad = (t.match(/\d[\d,]*(?:\.\d+)?/g) || []).filter(function(n) { return !allowed[n.replace(/,/g, '')]; });
             return bad.length ? '' : t;
           };
-          var sum = clean(ai.summary), ana = clean(ai.analysis);
+          var sum = ewsDegWords(clean(ai.summary), e.degree), ana = ewsDegWords(clean(ai.analysis), e.degree);
           var cv = Math.max(1, Math.min(5, parseInt(ai.conviction, 10) || 0)), pb = Math.max(1, Math.min(5, parseInt(ai.probability, 10) || 0));
           if (ai.conviction && ai.probability) { json.conviction = cv; json.probability = pb; ewsSetScores(cv, pb); }
           if (sum) { json.summary = sum; }
