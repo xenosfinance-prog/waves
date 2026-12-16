@@ -32,6 +32,7 @@ import io
 import json
 import math
 import os
+import re
 import sys
 import urllib.parse as _up
 import urllib.request as _ur
@@ -500,6 +501,30 @@ def ew_info(e):
             "inv": e.get("invalidation_txt") or e.get("invalidation")}
 
 
+def page_ew_h4(ad):
+    """2026-12-16: Elliott 4H = lo STESSO conteggio della pagina /analysis/gold (sezione Struttura e orologio
+    Swing, /analysis-data GC=F → d["elliott"]), come per gli orologi dal 2026-12-03. Prima veniva da
+    /ews-chart GOLD H4 e sul sito c'erano due conteggi 4H diversi per l'oro (16/12: gold-macro "wave 3 up,
+    invalidation 3,662.30", analysis/gold "wave 🅒 up, invalidation 3,669.63"). Niente conteggio sulla
+    pagina = niente Elliott 4H anche qui. Verso dedotto dall'invalidazione (sotto il prezzo = rialzo)."""
+    ew = (ad or {}).get("elliott") or {}
+    live = (ad or {}).get("live")
+    if ew.get("invalidation") is None or live is None:
+        return None
+    try:
+        inv, live = float(ew["invalidation"]), float(live)
+    except (TypeError, ValueError):
+        return None
+    if inv == live:
+        return None
+    desc = str(ew.get("desc") or "")
+    wave = str(ew.get("wave") or "?")
+    lab = re.split(r"\s+[—-]\s+", desc)[0].replace("Wave ", "").strip() or wave
+    term = bool(re.search(r"final|completion|terminal", desc, re.I)) or wave in ("5", "C", "⑤", "🅒", "Ⓒ", "Ⓔ", "E")
+    return {"bias": "bullish" if inv < live else "bearish", "wave": lab, "terminal": term,
+            "inv": G.fmt(inv, 2)}
+
+
 def desk_read(fs, score, n, vd, corr, ew_d, fedrows):
     """Sintesi a regole fisse (EN, IT): solo valori calcolati sopra."""
     en, it = [], []
@@ -798,10 +823,12 @@ def build_page(r, now):
             tr += f"<tr><td>Fibonacci {esc(str(k))}% (1H)</td><td colspan=\"2\">{f2(v)}</td></tr>"
     if tr:
         b.append(f"<table><tr><th>{L('Element', 'Elemento')}</th><th>{L('Reading', 'Lettura')}</th><th></th></tr>{tr}</table>")
-        b.append(f'<p {mono}>' + L("Counts and levels from the XenosFinance engine (same as the Elliott Wave page and the "
-                                   "Telegram /ews chart). The Elliott count is not part of the macro score.",
-                                   "Conteggi e livelli dal motore XenosFinance (gli stessi della pagina Onde di Elliott e "
-                                   "del grafico /ews su Telegram). Il conteggio di Elliott non entra nel macro score.") + "</p>")
+        b.append(f'<p {mono}>' + L("Counts and levels from the XenosFinance engine: Daily count as on the Elliott Wave page and the "
+                                   "Telegram /ews chart; 4H count and levels as on the gold daily analysis page. "
+                                   "The Elliott count is not part of the macro score.",
+                                   "Conteggi e livelli dal motore XenosFinance: conteggio Daily come nella pagina Onde di "
+                                   "Elliott e nel grafico /ews su Telegram; conteggio 4H e livelli come nella pagina di "
+                                   "analisi giornaliera dell'oro. Il conteggio di Elliott non entra nel macro score.") + "</p>")
     else:
         b.append(f'<p class="m">' + L("Engine not reachable at build time.", "Motore non raggiungibile in questo momento.") + "</p>")
     # ── metodo
@@ -863,8 +890,9 @@ def main():
     print(f"  GLD: {gld_kind}, {len(gld)} points")
     cot = cot_gold()
     print("→ EW engine")
-    ew_d, ew_h4 = ew_info(ews("D1")), ew_info(ews("H4"))
+    ew_d = ew_info(ews("D1"))
     levels = analysis_data()
+    ew_h4 = page_ew_h4(levels)     # 2026-12-16: stesso conteggio 4H della pagina /analysis/gold
 
     effr = dff[-1][1] if dff else None
     effr = effr_after_last_fomc(dff, strip, today, effr)
