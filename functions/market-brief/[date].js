@@ -23,9 +23,32 @@ export async function onRequestGet(context) {
   if (!src.ok || !(src.headers.get('content-type') || '').includes('text/html')) return notFound();
 
   const label = dateLabel(iso);
-  const title = briefTitle(label);
+  // 2026-12-16 SEO: le ricerche che portano qui sono "market news december 4 2026", "global markets
+  // december 8 2026", "overnight markets…" (Bing: posizione 1-5 ma quasi zero clic con il titolo uguale per
+  // tutti i giorni). Titolo con la data per esteso e le parole cercate; descrizione dal riassunto VERO del
+  // giorno (primo paragrafo del brief), non una frase uguale per ogni data.
+  const longDate = new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const t1 = `Market News ${longDate}: Stocks, Oil, Gold, Crypto | XenosFinance`;
+  const title = t1.length <= 70 ? t1 : `Market News ${longDate}: Stocks, Oil, Gold, Crypto`;
   const url = `${SITE}/market-brief/${iso}`;
-  const desc = `What moved markets overnight on ${label} in the US, Europe and Asia: stocks, bonds, forex, gold, oil and crypto, with the macro drivers.`;   // 2026-12-11: ≤160 car.
+  let html = '';
+  try { html = await src.text(); } catch (_) { return notFound(); }
+  const plain = t => String(t || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'")
+    .replace(/&quot;/g, '"').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ').trim();
+  const m = html.match(/class="brief-p"[^>]*>([\s\S]*?)<\/(?:p|div)>/);
+  let summary = m ? plain(m[1]) : '';
+  const budget = 158 - longDate.length - 2;          // descrizione totale ≤ 160 caratteri, parole intere
+  if (summary) {
+    let cut = '';
+    for (const sent of summary.split(/(?<=[.!?])\s+/)) {
+      if ((cut + ' ' + sent).trim().length > budget) break;
+      cut = (cut + ' ' + sent).trim();
+    }
+    summary = cut || summary.slice(0, budget - 1).replace(/\s+\S*$/, '').replace(/[,;:]$/, '') + '…';
+  }
+  const desc = summary
+    ? `${longDate}: ${summary}`
+    : `What moved markets on ${longDate} in the US, Europe and Asia: stocks, bonds, forex, gold, oil and crypto, with the macro drivers.`;
   const i = dates.indexOf(iso);
   const newer = i > 0 ? dates[i - 1] : null;
   const older = i >= 0 && i < dates.length - 1 ? dates[i + 1] : null;
@@ -54,7 +77,7 @@ ${newer ? `<a href="/market-brief/${newer}" style="color:var(--gold2,#60a5fa);te
     `<script type="application/ld+json">${JSON.stringify(schema)}</script>`,
   ].join('\n');
 
-  const page = new Response(src.body, {
+  const page = new Response(html, {
     status: 200,
     headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' },
   });
@@ -70,7 +93,7 @@ ${newer ? `<a href="/market-brief/${newer}" style="color:var(--gold2,#60a5fa);te
       .on('body', new AppendHtml(NAV_JS))
       .on('body', new AppendHtml('<script src="/tg-banner.js?v=2" defer></script>'))
       .on('body', new AppendHtml('<script src="/xf-translate.js?v=1" defer></script><script src="/mb-it.js?v=1" defer></script>'))
-      .on('.ai-title', new ToH1(`Overnight Market Moves — US, Europe & Asia · ${label}`))
+      .on('.ai-title', new ToH1(`Market News ${longDate} — Overnight Moves in the US, Europe & Asia`))
       .on('body', new AppendHtml(archiveLinks(dates, iso)))
       .transform(page);
   } catch (_) {
