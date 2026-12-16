@@ -1167,7 +1167,9 @@ canvas { display: block; }
   </div>
 
   <!-- SECTION 8: LIVE ANALYSIS -->
-  <div class="ew-section">
+  <!-- 2026-12-16: il generatore (Generate Analysis) è SOLO per l'admin. Gli altri vedono solo gli Active Setups
+       pubblicati, con grafico. Si mostra dopo il login dal lucchetto 🔒 (xfShowEwsGenerator). -->
+  <div class="ew-section" id="ews-generator" style="display:none;">
 
     <!-- ── EW STRATEGY LAYOUT ── -->
     <div class="ews-layout">
@@ -1903,6 +1905,7 @@ async function adminLogin(){
     const pubBtn=document.getElementById('publishFromAnalysisBtn');
     if(pubBtn) pubBtn.style.display='inline-block';
     isAdminUnlocked=true;
+    xfShowEwsGenerator();
     // 2026-11-29: il login dal lucchetto attiva anche i pulsanti ✕ DEL sulle schede Elliott Wave Setups
     localStorage.setItem('xenos_premium_code', window.XF_ADMIN_TOKEN);
     botSignalsUnlocked = true;
@@ -2003,6 +2006,7 @@ async function premiumLogin(){
   if(ADMIN_CODES.includes(code)){
     localStorage.setItem('xenos_premium_code', code);
     isAdminUnlocked = true;
+    xfShowEwsGenerator();
     document.getElementById('admin-login-area').style.display='none';
     document.getElementById('adminPanel').style.display='block';
     const strip=document.getElementById('adminPublishStrip');
@@ -5485,9 +5489,18 @@ async function ewsSaveAsActiveSetup() {
 }
 
 // Init: load price + chart for default asset on page load
-document.addEventListener('DOMContentLoaded', function() {
+// 2026-12-16: generatore solo admin — grafico live e prezzi caricati solo quando è visibile
+var _ewsGenShown = false;
+function xfShowEwsGenerator() {
+  var g = document.getElementById('ews-generator');
+  if (g) g.style.display = '';
+  if (_ewsGenShown) return;
+  _ewsGenShown = true;
   ewsFetchPrice(_ewsAsset);
   ewsRenderCustomChart(_ewsAsset, _ewsTf);
+}
+document.addEventListener('DOMContentLoaded', function() {
+  if (isAdmin()) xfShowEwsGenerator();
 });
 
 </script>
