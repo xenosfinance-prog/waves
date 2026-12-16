@@ -173,7 +173,11 @@ function setupPage(s, all) {
   const reward = entry !== null && tgt !== null ? Math.abs(tgt - entry) : null;
   const ms = marketState(s.market_state);
   const text = plain(s.analysis || s.narrative || '');
-  const title = `${name} ${sideW} Setup (${tf}) — ${dh} | XenosFinance`;
+  // 2026-12-16 SEO: Bing "aapl trade setup entry stop target" → posizione 1,25 ma 0 clic. Titolo con ticker e
+  // le parole cercate (trade setup, entry, stop, target); data solo se c'è spazio (≤ 70 caratteri).
+  const tick = plain(s.ticker || s.name || '').toUpperCase();
+  const t0 = `${tick} Trade Setup: ${name} ${sideW} — Entry, Stop & Target`;
+  const title = (t0 + ` (${dh})`).length <= 70 ? t0 + ` (${dh})` : t0;
   const desc = clip(`${name} ${sideW.toLowerCase()} trade setup on the ${tf} chart, ${dh}: entry ${fmt(s.price, dec)}, stop ${fmt(s.invalidation, dec)}, target ${fmt(s.target, dec)}`
     + (s.rr ? `, risk/reward 1:${plain(s.rr)}` : '') + `. ${text}`, 158);
   const ageDays = (Date.now() - new Date(s.timestamp).getTime()) / 864e5;
