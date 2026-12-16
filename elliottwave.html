@@ -5250,7 +5250,8 @@ async function ewsRunAnalysis() {
     document.getElementById('ews-kl-target').textContent = tgt ? ('T' + tgt.n + ' ' + tgt.value + (tgt.label ? ' · ' + tgt.label : '')) : '—';
     document.getElementById('ews-kl-inval').textContent = e.invalidation_txt || '—';
     document.getElementById('ews-summary-bar').classList.add('ews-callout');
-    document.getElementById('ews-summary-bar').innerHTML = '🎯 <b>' + ewsFormatAnalysisText(countLine).replace(/^<p>|<\/p>$/g, '') + '</b>';
+    document.getElementById('ews-summary-bar').innerHTML = '🎯 <b>' + ewsFormatAnalysisText(countLine).replace(/^<p>|<\/p>$/g, '') + '</b>'
+      + (e.blocked ? '<div style="margin-top:6px;color:var(--red2,#f87171);font-size:11px;">' + String(e.blocked).replace(/</g, '&lt;') + '</div>' : '');
     var storyHtml = e.count ? ewsRenderStory(e.story_html) : '';
     var deskBox = deskNote ? '<details><summary>📝 Desk note — trade plan</summary>' + ewsFormatAnalysisText(deskNote) + '</details>' : '';
     document.getElementById('ews-full-analysis').innerHTML = storyHtml ? (storyHtml + deskBox) : ewsFormatAnalysisText(deskNote || countLine);
@@ -5367,6 +5368,8 @@ function ewsHideEngineImage() {
 // compaiono anche se l'analisi è stata generata prima di sbloccare.
 function ewsRefreshAdminButtons() {
   var show = !!(_ewsLastResult && typeof isAdminUnlocked !== 'undefined' && isAdminUnlocked);
+  // 2026-12-16: analisi bloccata dal controllo automatico → niente Telegram / Active Setup
+  if (_ewsLastResult && _ewsLastResult.engine && _ewsLastResult.engine.blocked) show = false;
   ['ews-tg-btn', 'ews-save-btn'].forEach(function(id) {
     var b = document.getElementById(id);
     if (b) b.style.display = show ? 'inline-block' : 'none';
