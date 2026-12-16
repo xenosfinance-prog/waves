@@ -97,6 +97,14 @@ button{font-family:var(--mono);cursor:pointer}
 .kc.r b{color:var(--red)}.kc.s b{color:var(--green)}
 .kh{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin:2px 0 4px}
 .src{font-size:10px;color:var(--dim);margin-top:6px;line-height:1.4}
+/* 2026-12-16: Potential targets + Key moments */
+.tg{display:flex;justify-content:space-between;align-items:baseline;padding:5px 0;border-bottom:1px solid #27385f;font-size:12.5px}
+.tg:last-of-type{border-bottom:none}.tg span{color:var(--muted)}.tg b{font-weight:500}.tg i{font-style:normal;font-size:11px;margin-left:6px}
+.tgbar{position:relative;height:6px;background:var(--panel2);border:1px solid #2a3f65;margin:6px 0 8px}
+.tgbar em{position:absolute;top:-3px;width:2px;height:10px;background:var(--text)}
+.km{display:grid;grid-template-columns:62px 62px 1fr;gap:6px;align-items:baseline;padding:5px 0;border-bottom:1px solid #27385f;font-size:12px}
+.km:last-of-type{border-bottom:none}.km .d{color:var(--muted);font-size:11px}.km small{color:var(--dim);font-size:10.5px}
+.km .tag{display:inline-block;font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);border:1px solid rgba(240,180,41,.45);padding:0 4px;margin-left:4px}
 .disc{font-size:8.5px;color:var(--dim);line-height:1.5;padding:10px 14px}
 /* 2026-11-24: solo desktop — da telefono un avviso al posto della Workstation */
 .mob{display:none}
@@ -168,6 +176,14 @@ button{font-family:var(--mono);cursor:pointer}
       <div class="box">
         <h3>Key levels</h3>
         <div id="p-lv" class="muted">Loading…</div>
+      </div>
+      <div class="box">
+        <h3>Potential targets</h3>
+        <div id="p-tg" class="muted">Loading…</div>
+      </div>
+      <div class="box">
+        <h3>Key moments · 12 months</h3>
+        <div id="p-km" class="muted">Loading…</div>
       </div>
       <div class="box">
         <h3>Related markets</h3>
@@ -366,10 +382,68 @@ async function loadCorr() {
   } catch (e) { box.textContent = 'Quotes not available right now.'; }
 }
 
+// 2026-12-16: POTENTIAL TARGETS — azioni: consenso analisti; altri mercati: conteggio Elliott Wave daily del motore
+function pct(v) { return (v >= 0 ? '+' : '') + Number(v).toFixed(2) + '%'; }
+async function loadTargets() {
+  var box = $('p-tg'), y = st.m && st.m[2], tv = st.tv;
+  if (!y) { box.textContent = 'Targets are available for the markets in the list.'; return; }
+  try {
+    var r = await fetch(EW_SERVER + '/ws-targets?symbol=' + encodeURIComponent(y)), j = await r.json();
+    if (tv !== st.tv) return;
+    if (!j.ok) { box.textContent = y && st.m[3] === 'stock' ? 'No analyst targets available right now.'
+                                   : 'No valid daily Elliott Wave count right now — no targets to show.'; return; }
+    if (j.kind === 'analyst') {
+      var lo = j.low, hi = j.high, span = hi - lo || 1, pos = function (v) { return Math.max(0, Math.min(100, (v - lo) / span * 100)); };
+      var row = function (k, v, p, col) { return '<div class="tg"><span>' + k + '</span><b style="color:var(--' + col + ')">' + f(v, y) +
+        '<i>' + pct(p) + '</i></b></div>'; };
+      box.innerHTML = row('High', j.high, j.high_pct, 'green') + row('Average', j.mean, j.mean_pct, 'blue2') + row('Low', j.low, j.low_pct, 'red') +
+        '<div class="tgbar" title="Price within the analyst range"><em style="left:' + pos(j.price) + '%"></em></div>' +
+        '<div class="src">Analyst consensus, 12-month price targets' + (j.analysts ? ' · ' + esc(j.analysts) + ' analysts' : '') +
+        ' · % vs last price ' + f(j.price, y) + '</div>';
+    } else {
+      var px = Number(j.price), num = function (t) { return parseFloat(String(t).replace(/,/g, '')); };
+      var h = (j.targets || []).map(function (t) {
+        var v = num(t.value);
+        return '<div class="tg"><span>T' + esc(t.n) + (t.label ? ' · ' + esc(t.label) : '') + (t.reached ? ' ✓' : '') + '</span><b style="color:var(--green)">' +
+          esc(t.value) + (px ? '<i>' + pct((v / px - 1) * 100) + '</i>' : '') + '</b></div>';
+      }).join('');
+      if (j.invalidation) {
+        var iv = num(j.invalidation);
+        h += '<div class="tg"><span>Invalidation</span><b style="color:var(--red)">' + esc(j.invalidation) +
+          (px ? '<i>' + pct((iv / px - 1) * 100) + '</i>' : '') + '</b></div>';
+      }
+      var note = j.counter_trend ? ' · counter-trend move inside the weekly picture' : j.no_trade ? ' · count only, no trade setup' : '';
+      box.innerHTML = '<div class="tg"><span>Daily count</span><b class="' + (j.bias === 'bullish' ? 'bull' : 'bear') + '" style="border:none">' +
+        (j.bias === 'bullish' ? '▲ Bullish' : '▼ Bearish') + '</b></div>' + h +
+        '<div class="src">XenosFinance Elliott Wave engine, daily chart · weeks to months' + esc(note) + '</div>';
+    }
+  } catch (e) { box.textContent = 'Targets not available right now.'; }
+}
+
+// 2026-12-16: KEY MOMENTS — i movimenti anomali degli ultimi 12 mesi (rispetto alla volatilità dei 20 giorni prima)
+async function loadMoments() {
+  var box = $('p-km'), y = st.m && st.m[2], tv = st.tv;
+  if (!y) { box.textContent = 'Key moments are available for the markets in the list.'; return; }
+  try {
+    var r = await fetch(EW_SERVER + '/ws-moments?symbol=' + encodeURIComponent(y)), j = await r.json();
+    if (tv !== st.tv) return;
+    if (!j.ok) throw 0;
+    if (!j.moments.length) { box.textContent = 'No unusual moves in the last 12 months.'; return; }
+    box.innerHTML = j.moments.map(function (m) {
+      var up = m.chg >= 0, d = new Date(m.date + 'T12:00:00Z');
+      return '<div class="km"><span class="d">' + esc(d.toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: '2-digit'})) +
+        '</span><b style="color:var(--' + (up ? 'green' : 'red') + ');font-weight:500">' + (up ? '▲ ' : '▼ ') + pct(m.chg) + '</b>' +
+        '<small>' + Math.abs(m.z).toFixed(1) + '× normal move' + (m.vol_x ? ' · vol ' + m.vol_x.toFixed(1) + '×' : '') +
+        (m.event === 'earnings' ? '<span class="tag">Earnings</span>' : '') + '</small></div>';
+    }).join('') + '<div class="src">Daily moves far larger than the previous 20 days\' normal range' +
+      (j.earnings_checked ? ' · earnings days marked' : '') + ' · ' + esc(DATA_NAME[y] || st.label) + '</div>';
+  } catch (e) { box.textContent = 'Key moments not available right now.'; }
+}
+
 function loadPanel() {
   panelTv = st.tv;
-  $('p-ev').textContent = $('p-lv').textContent = $('p-cq').textContent = 'Loading…';
-  loadEvents(); loadLevels(); loadCorr();
+  $('p-ev').textContent = $('p-lv').textContent = $('p-cq').textContent = $('p-tg').textContent = $('p-km').textContent = 'Loading…';
+  loadEvents(); loadLevels(); loadCorr(); loadTargets(); loadMoments();
   clearInterval(panelTimer);
   panelTimer = setInterval(function () { loadLevels(); loadCorr(); loadEvents(); }, 120000);
 }
