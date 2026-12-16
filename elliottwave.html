@@ -1381,14 +1381,14 @@ canvas { display: block; }
   </div><!-- /original-sec8 -->
 
 
-  <!-- SECTION 9: BOT SIGNALS (EW + AI) — PREMIUM -->
+  <!-- SECTION 9: BOT SIGNALS — solo Elliott Wave (2026-12-16: i setup AI non stanno qui) -->
   <div class="ew-section" id="bot-signals-section">
     <div class="ew-section-header">
-      <span class="ew-section-num">09 — Bot Setups</span>
+      <span class="ew-section-num">09 — Elliott Wave Setups</span>
       <div class="ew-section-line"></div>
     </div>
-    <h2 class="ew-section-title"><span data-i18n="label_ew_ai_signals_title">Elliott Wave &amp; AI Setups</span></h2>
-    <p class="ew-prose" data-i18n="label_bot_signals_desc">Elliott Wave and AI setups from the XenosFinance engine: entry, target and invalidation for every market read.</p>
+    <h2 class="ew-section-title"><span data-i18n="label_ew_bot_title">Elliott Wave Setups</span></h2>
+    <p class="ew-prose" data-i18n="label_ew_bot_desc">Elliott Wave setups from the XenosFinance engine: entry, target and invalidation for every market read.</p>
 
     <!-- 2026-12-12: setup divisi in ATTIVI e ARCHIVIO. Lo stato è calcolato sui prezzi reali
          (candele Yahoo via Worker) dalla pubblicazione: target toccato / stop-invalidazione toccato /
@@ -4025,8 +4025,8 @@ async function loadBotSignals() {
     if (!r.ok) throw new Error('fetch failed');
     const ideas = await r.json();
 
-    // Merge EW + AI into one list, sorted newest first
-    const allSignals = [...ideas].sort((a, b) => {
+    // 2026-12-16: solo setup Elliott Wave (eventuali voci AI escluse)
+    const allSignals = ideas.filter(i => i.source !== 'AI').sort((a, b) => {
       const ta = a.timestamp || a.saved_at || '';
       const tb = b.timestamp || b.saved_at || '';
       return tb.localeCompare(ta);
