@@ -705,6 +705,7 @@ function tiToggleArchive(){
 function buildCard(idea, idx){
   const bias=(idea.bias||'NEUTRAL').toUpperCase();
   const isMKO = idea.source==='MKO';
+  const isAI = idea.source==='AI';     // 2026-12-16: setup /ai (AI Flow: Ichimoku, VWAP, volume profile, flusso)
   const isLong = bias==='LONG'||bias==='BUY';
   const isShort = bias==='SHORT'||bias==='SELL';
   const badgeCls=isLong?'badge-long':isShort?'badge-short':'badge-neutral';
@@ -716,13 +717,15 @@ function buildCard(idea, idx){
     :'';
   const phStyle=idea.image_url?'display:none':'';
   const emoji=resolveEmoji(idea.emoji, idea.ticker);
-  const waveTag = isMKO ? 'MKO Signal · ' + String(idea.timeframe || 'H1').replace(/</g,'&lt;') : `Wave ${waveIcon(idea.wave_num)} · ${(idea.wave_phase||'MTF').replace(/</g,'&lt;').replace(/>/g,'&gt;')}`;
+  const waveTag = isAI ? 'AI Flow · ' + String(idea.timeframe || 'H1').replace(/</g,'&lt;') : isMKO ? 'MKO Signal · ' + String(idea.timeframe || 'H1').replace(/</g,'&lt;') : `Wave ${waveIcon(idea.wave_num)} · ${(idea.wave_phase||'MTF').replace(/</g,'&lt;').replace(/>/g,'&gt;')}`;
   // 2026-12-10: tipo d'ordine in evidenza (LIMIT sul pullback vs ingresso a mercato)
   const isLimit = idea.entry_type==='limit';
   const orderTag = idea.entry_type
     ? `<div class="card-signal" style="margin-top:-4px;color:${isLimit?'var(--gold)':'var(--muted)'};font-weight:700;">${isLimit?'⏳ LIMIT ORDER · entry at '+fmtPrice(idea.price,idea.ticker)+' — not at market':'⚡ MARKET ORDER · entry at market'}</div>`
     : '';
-  const signalLine = isMKO
+  const signalLine = isAI
+    ? `${emoji} XENOS AI FLOW · ${idea.name||idea.ticker} · ${isLong?'▲ LONG':'▼ SHORT'}`
+    : isMKO
     ? `${emoji} XENOS MKO · ${idea.name||idea.ticker} · ${isLong?'▲ LONG':'▼ SHORT'}`
     : `${emoji} XENOS EW · ${idea.name||idea.ticker} · ${isLong?'▲ LONG':isShort?'▼ SHORT':'◆ NEUTRAL'}`;
 
@@ -755,12 +758,12 @@ function buildCard(idea, idx){
       ${outcomeTag(idea)}
       ${buildDivergenceBadge(idea)}
       <div class="conf-row">
-        <span class="conf-label">${isMKO?(idea.confluence
+        <span class="conf-label">${isAI?('Confluence: '+String(idea.confluence||'flow checks').replace(/</g,'&lt;')):isMKO?(idea.confluence
           ? 'Confluence: '+String(idea.confluence).replace(/</g,'&lt;')+(idea.score_label?' · '+String(idea.score_label).replace(/</g,'&lt;'):'')
           : '<span data-i18n="label_score">Score</span>: '+(idea.score||7)+'/10'+(idea.score_label?' · '+String(idea.score_label).replace(/</g,'&lt;'):''))
         :'<span data-i18n="label_confidence">Confidence</span>'}</span>
         <div class="conf-track"><div class="conf-fill" style="width:${conf}%;background:${confColor}"></div></div>
-        <span class="conf-val">${isMKO?'':conf+'%'}</span>
+        <span class="conf-val">${(isMKO||isAI)?'':conf+'%'}</span>
       </div>
       <div class="card-levels">
         <div class="level-item"><span class="level-label"><span data-i18n="th_target">Target</span></span><span class="level-val green">${fmtPrice(idea.target,idea.ticker)}</span></div>
@@ -786,6 +789,7 @@ async function openModal(idea){
   const isShort = bias==='SHORT'||bias==='SELL';
   const color = isLong?'var(--green)':isShort?'var(--red)':'var(--gold)';
   const isMKO = idea.source==='MKO';
+  const isAI = idea.source==='AI';
   const img=document.getElementById('modal-img');
   img.style.display=idea.image_url?'block':'none';
   if(idea.image_url) img.src=idea.image_url;
@@ -793,10 +797,10 @@ async function openModal(idea){
   document.getElementById('modal-ticker').textContent=emoji+' '+(idea.ticker||'—');
   document.getElementById('modal-name').textContent=idea.name||'';
   document.getElementById('modal-bias').innerHTML=`<span style="color:${color}">${bias}</span>`;
-  document.getElementById('modal-wave').textContent=isMKO?'MKO Signal · '+(idea.timeframe||'H1'):'Wave '+waveIcon(idea.wave_num)+(idea.wave_phase?' · '+idea.wave_phase:'');
+  document.getElementById('modal-wave').textContent=isAI?'AI Flow · '+(idea.timeframe||'H1'):isMKO?'MKO Signal · '+(idea.timeframe||'H1'):'Wave '+waveIcon(idea.wave_num)+(idea.wave_phase?' · '+idea.wave_phase:'');
   document.getElementById('modal-price').textContent=fmtPrice(idea.price,idea.ticker);
   // 2026-10-30: per gli MKO la "confidence" era score×10 (es. 100%) — si mostra la confluenza reale
-  document.getElementById('modal-conf').textContent=(isMKO&&idea.confluence)?idea.confluence:(idea.confidence||0)+'%';
+  document.getElementById('modal-conf').textContent=((isMKO||isAI)&&idea.confluence)?idea.confluence:(idea.confidence||0)+'%';
   document.getElementById('modal-target').textContent=fmtPrice(idea.target,idea.ticker);
   document.getElementById('modal-inv').textContent=fmtPrice(idea.invalidation,idea.ticker);
   document.getElementById('modal-rr').textContent=fmtRR(idea);
@@ -826,8 +830,18 @@ async function openModal(idea){
       : '';
 
     analysisEl.innerHTML = `<div style="font-family:var(--mono);font-size:10px;color:var(--ink2);margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--border);">${signalLine}</div><div style="display:flex;align-items:center;gap:10px;margin-bottom:2px;"><span style="font-family:var(--mono);font-size:11px;color:var(--ink);">${_ttI('label_score','Score')}: ${score}/10</span><div style="flex:1;height:3px;background:var(--border2);border-radius:2px;overflow:hidden;"><div style="width:${scorePct}%;height:100%;background:${scoreColor};border-radius:2px;"></div></div></div><div style="font-family:var(--mono);font-size:9px;letter-spacing:2px;color:${scoreColor};">${convictionLabel}</div>${msHtml}${scenarioHtml}`;
+  } else if(isAI){
+    const esc=t=>String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    let txt=(idea.analysis||'').replace(/\n{2,}/g,'\n').trim();
+    const _aiLang=_langTI();
+    if (_aiLang !== 'en' && txt) { txt = await _ltTI(txt, _aiLang); }
+    analysisEl.innerHTML = `<div style="font-family:var(--mono);font-size:10px;color:var(--ink2);margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--border);">${emoji} XENOS AI FLOW · ${esc(idea.ticker)} · ${isLong?'▲ LONG':'▼ SHORT'}</div>`
+      + (idea.scenario_title?`<div style="font-family:var(--mono);font-size:10px;color:var(--ink);margin-bottom:6px;">${esc(idea.scenario_title)}</div>`:'')
+      + (txt?`<div style="font-size:12px;color:var(--ink2);line-height:1.7;">${esc(txt).replace(/\n/g,'<br>')}</div>`:'')
+      + (idea.market_context?`<div style="margin-top:10px;font-family:var(--mono);font-size:10px;color:var(--muted);line-height:1.6;">${esc(idea.market_context)}</div>`:'');
   } else {
     let clean = (idea.analysis||'').replace(/\n{2,}/g,'\n').trim();
+    const _tiLang = _langTI();   // 2026-12-16: era definita solo nel ramo MKO → errore nelle altre lingue
     if (_tiLang !== 'en' && clean) { clean = await _ltTI(clean, _tiLang); }
     analysisEl.innerHTML = clean ? clean.replace(/\n/g,'<br>') : 'Analysis not available.';
   }
@@ -1014,7 +1028,7 @@ function _ideaToSetup(idea){
     confidence:idea.confidence||null,
     pattern:idea.scenario_title||((idea.source||'XENOS')+' '+dir+' setup'),
     pattern_desc:idea.analysis||idea.narrative||'',
-    ew_context:isMKO
+    ew_context:idea.source==='AI' ? 'AI Flow · Ichimoku + VWAP + volume' : isMKO
       ? ('MKO signal'+(ms.trend?(' · '+ms.trend):''))
       : ('Wave '+(idea.wave_num||'?')+(idea.wave_phase?(' · '+idea.wave_phase):'')),
     market_context:ctx||(idea.score_label||''),
