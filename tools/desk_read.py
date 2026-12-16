@@ -67,7 +67,9 @@ def _no_double_sign(txt):
     txt = re.sub(rf"\b({_UP_W})(\s+by)?\s+\+(?=\d)", r"\1\2 ", txt, flags=re.I)
     # 2026-12-15: anche il secondo numero di un elenco dopo lo stesso verbo
     # ("futures price fell by 2.1% and -3.1% respectively", COT 15/12)
-    _n = r"\d[\d.,]*\s?(?:%|percent|pts|points)?"
+    # 2026-12-16: anche con il mercato tra un numero e l'altro
+    # ("futures prices fell 2.1% on the S&P 500 and -3.1% on the Nasdaq 100", COT 16/12)
+    _n = r"\d[\d.,]*\s?(?:%|percent|pts|points)?(?:\s+(?:on|for|in|at)\s+(?:the\s+)?[A-Za-z0-9&/.\- ]{1,30}?)?"
     for _ in range(5):   # elenchi di 3+ numeri: si ripete finché il testo non cambia più
         prev = txt
         txt = re.sub(rf"\b((?:{_DOWN_W})(?:\s+by)?\s+{_n}(?:\s*,\s*{_n})*\s*(?:,\s*)?(?:and|,)\s+)-(?=\d)",
@@ -76,6 +78,10 @@ def _no_double_sign(txt):
                      r"\1", txt, flags=re.I)
         if txt == prev:
             break
+    # 2026-12-16: "short"/"long" dicono già il segno ("turned net short by -5.9k", "a crowded short of -2.62M",
+    # "net long at +1.8k", COT 16/12)
+    txt = re.sub(r"\b(short(?:\s+(?:by|of|at))?)\s+-(?=\d)", r"\1 ", txt, flags=re.I)
+    txt = re.sub(r"\b(long(?:\s+(?:by|of|at))?)\s+\+(?=\d)", r"\1 ", txt, flags=re.I)
     return txt
 
 
