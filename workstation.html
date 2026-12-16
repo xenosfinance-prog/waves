@@ -404,7 +404,9 @@ async function loadTargets() {
       var px = Number(j.price), num = function (t) { return parseFloat(String(t).replace(/,/g, '')); };
       var h = (j.targets || []).map(function (t) {
         var v = num(t.value);
-        return '<div class="tg"><span>T' + esc(t.n) + (t.label ? ' · ' + esc(t.label) : '') + (t.reached ? ' ✓' : '') + '</span><b style="color:var(--green)">' +
+        // 2026-12-16: solo il rapporto di Fibonacci ("W3 = 1.618×W1" usava la notazione 1-2-3 anche con gradi ①②③)
+        var mr = /([\d.]+)\s*×/.exec(t.label || ''), lab = mr ? ' · ' + mr[1] + '× ext.' : '';
+        return '<div class="tg"><span>T' + esc(t.n) + lab + (t.reached ? ' · reached ✓' : '') + '</span><b style="color:var(--green)">' +
           esc(t.value) + (px ? '<i>' + pct((v / px - 1) * 100) + '</i>' : '') + '</b></div>';
       }).join('');
       if (j.invalidation) {
