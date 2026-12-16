@@ -1692,6 +1692,7 @@ async function renderPublicFeed(preloadedNotes) {
   }
   if (typeof ewsRefreshAdminButtons === 'function') ewsRefreshAdminButtons();
   renderEwsTrack(notes);
+  if (typeof ewsBackfillNoteCharts === 'function') ewsBackfillNoteCharts(notes);
   if (!notes.length) {
     if (empty) empty.style.display = 'block';
     return;
@@ -5457,12 +5458,81 @@ async function ewsSendToTelegram() {
   }
 }
 
+// 2026-12-16: ogni Active Setup salvato dal sito ha il SUO grafico (prima solo quelli del /ews ce l'avevano:
+// XAU/USD H4 del 16/12 era uscito senza). Il PNG del motore va in trading_ideas/charts/ come quelli del bot.
+async function ewsUploadChartPng(sym, tf, b64) {
+  if (!b64) return null;
+  var d = new Date(), pad = function(n) { return String(n).padStart(2, '0'); };
+  var ts = d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + '_' +
+           pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds());
+  var file = 'trading_ideas/charts/ew_site_' + String(sym).replace(/[^A-Za-z0-9]/g, '') + '_' + tf + '_' + ts + '.png';
+  try {
+    var res = await fetch(NOTES_WORKER, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ type: 'github', method: 'PUT',
+        url: 'https://api.github.com/repos/' + REPO + '/contents/' + file,
+        payload: { message: 'EW chart ' + sym + ' ' + tf, content: b64 } })
+    });
+    var pd = await res.json();
+    if (pd.status && pd.status >= 400) return null;
+    return 'https://xenosfinance.com/' + file;
+  } catch (e) { return null; }
+}
+
+// Active Setups salvati prima di questa modifica senza grafico: per l'admin, una volta per sessione, il grafico
+// viene aggiunto SOLO se il motore dà oggi la stessa lettura pubblicata (stessa onda e stessa invalidazione),
+// altrimenti il grafico non corrisponderebbe al setup e si lascia senza.
+var _ewsChartBackfillDone = false;
+async function ewsBackfillNoteCharts(notes) {
+  if (_ewsChartBackfillDone || !isAdminUnlocked) return;
+  _ewsChartBackfillDone = true;
+  var names = {};
+  document.querySelectorAll('.ews-asset-btn').forEach(function(b) {
+    var m = /ewsSelectAsset\('([^']+)','([^']+)'/.exec(b.getAttribute('onclick') || '');
+    if (m) names[m[2]] = m[1];
+  });
+  var todo = (notes || []).filter(function(n) { return !n.chart && n.asset && / · /.test(n.asset); });
+  for (var i = 0; i < todo.length; i++) {
+    var n = todo[i], parts = n.asset.split(' · ');
+    var sym = n.sym || names[parts[0]], tf = (n.tf || parts[1] || '').toUpperCase();
+    if (!sym || ['M15', 'H1', 'H4', 'D1', 'W1'].indexOf(tf) < 0) continue;
+    try {
+      var er = await fetch(EW_SERVER_URL + '/ews-chart', { method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({symbol: sym, tf: tf}), signal: AbortSignal.timeout(90000) });
+      var e = await er.json();
+      if (!e || !e.ok || !e.png || !e.count) continue;
+      var setup = String(n.setup || '');
+      if (setup.indexOf('Wave ' + e.wave + ' ') !== 0 || !e.invalidation_txt ||
+          setup.indexOf('Inval. ' + e.invalidation_txt) < 0) continue;
+      // il target del grafico di oggi può differire di poco (l'onda in corso si è allungata): la scheda prende
+      // lo stesso numero del grafico, così testo e grafico non si contraddicono
+      var tgt = (e.targets || []).filter(function(t) { return !t.reached; })[0] || (e.targets || [])[0] || null;
+      var mt = /Target ([\d,.]+)/.exec(setup);
+      var newSetup = (tgt && mt && mt[1] !== tgt.value) ? setup.split(mt[1]).join(tgt.value) : setup;
+      var url = await ewsUploadChartPng(sym, tf, e.png);
+      if (!url) continue;
+      var res = await mutateNotes(function(list) {
+        list.forEach(function(x) { if (x.id === n.id && !x.chart) { x.chart = url; x.sym = sym; x.tf = tf; x.setup = newSetup; } });
+        return list;
+      });
+      if (res.ok) renderPublicFeed(res.notes);
+    } catch (err) {}
+  }
+}
+
 async function ewsSaveAsActiveSetup() {
   if (!_ewsLastResult) return;
   var btn = document.getElementById('ews-save-btn');
   btn.disabled = true; btn.textContent = '💾 Saving...';
 
   var r = _ewsLastResult, j = r.json;
+  // 2026-12-16: niente Active Setup senza grafico
+  var chartUrl = await ewsUploadChartPng(r.asset, r.tf, r.engine && r.engine.png);
+  if (!chartUrl) {
+    alert('Chart upload failed — setup not saved. Retry.');
+    btn.disabled = false; btn.textContent = '💾 Save as Active Setup';
+    return;
+  }
   var bias = (j.bias === 'bullish' || j.bias === 'bearish') ? j.bias : 'neutral';
   var setupLabel = 'Wave ' + (j.wave || '?') +
     (j.target ? ' · Target ' + j.target : '') +
@@ -5474,7 +5544,8 @@ async function ewsSaveAsActiveSetup() {
       asset: r.assetName + ' · ' + r.tf,
       setup: setupLabel,
       bias: bias,
-      date: noteDateStr()
+      date: noteDateStr(),
+      chart: chartUrl, sym: r.asset, tf: r.tf
     });
     if (!result.ok) { alert('Save failed: ' + result.error); btn.textContent = '💾 Save as Active Setup'; return; }
     btn.textContent = '✓ Saved';
