@@ -1129,7 +1129,13 @@ def main():
         import traceback
         traceback.print_exc()
         print(f"  ! oil hub failed (other pages unaffected): {e}")
-    update_sitemap([f"{SITE}/analysis/"] + [f"{SITE}/analysis/{r[0]}" for r in rows] + extra, now.strftime("%Y-%m-%d"))
+    # 2026-12-16: anche le pagine con contenuto che cambia ogni giorno (setup, calendario, brief, dashboard):
+    # una lastmod ferma al 26/11 diceva ai motori di ricerca che non cambiavano mai.
+    daily = [f"{SITE}/", f"{SITE}/technical-summary", f"{SITE}/elliottwave", f"{SITE}/trading-ideas",
+             f"{SITE}/calendar", f"{SITE}/dashboard", f"{SITE}/market-brief", f"{SITE}/intelligence/",
+             f"{SITE}/trade-setups", f"{SITE}/XenosBlog", f"{SITE}/daily-education"]
+    update_sitemap([f"{SITE}/analysis/"] + [f"{SITE}/analysis/{r[0]}" for r in rows] + extra + daily,
+                   now.strftime("%Y-%m-%d"))
     print(f"Done: {len(built)} pages + index, sitemap updated.")
     return 0
 
