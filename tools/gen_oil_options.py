@@ -192,6 +192,12 @@ def analyse(today):
     # non ha ancora la barra OVX del giorno (indice CBOE pubblicato più tardi): il run del 24/11 era
     # etichettato "Monday 23" pur con la catena del 24. USO (titolo) ha la barra del giorno già al run.
     sess = max(uso[-1][0], ovx[-1][0])
+    # 2026-12-17: il cron delle 21:30 è partito alle 01:50 UTC del 17 (ritardo GitHub): Yahoo non aveva
+    # ancora la barra USO del 16 (rimasta 127.39 del 15) e CL=F del 16 era un prezzo serale Globex
+    # (79.13, non la chiusura 78.34). Pagina e post Telegram uscirono con skew +4.1 invece di +0.1.
+    # USO e WTI devono essere della stessa seduta della catena, altrimenti non si pubblica nulla.
+    if uso[-1][0] != sess or wti[-1][0] != sess:
+        raise RuntimeError(f"stale closes: session {sess}, USO {uso[-1][0]}, WTI {wti[-1][0]} — not published")
     o_last, o_prev = ovx[-1][1], ovx[-2][1]
     o_1y = [c for _, c in ovx[-252:]]
     res = {"session": sess.isoformat(), "ovx_date": ovx[-1][0].isoformat(),
@@ -640,6 +646,12 @@ def main():
     today = now.date()
     if today.weekday() >= 5 and os.environ.get("FORCE_OILOPT") != "1":
         print("Weekend — no US options session.")
+        return 0
+    # 2026-12-17: solo tra la chiusura USA e la riapertura Globex delle 23:00 UTC. Dopo mezzanotte daily_closes()
+    # prende la barra di ieri di CL=F, che Yahoo continua ad aggiornare col Globex serale: un run in ritardo
+    # (cron delle 21:30 partito alle 01:50) sovrascriveva i dati buoni delle 21:30 con prezzi sbagliati.
+    if not ((21, 20) <= (now.hour, now.minute) < (23, 0)) and os.environ.get("FORCE_OILOPT") != "1":
+        print(f"{now:%H:%M} UTC is outside the post-close window (21:20–22:59 UTC) — page left as is.")
         return 0
     os.makedirs(OUT_DIR, exist_ok=True)
     hist = {}
