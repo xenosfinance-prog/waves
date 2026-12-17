@@ -670,8 +670,12 @@ def build_page(r, now):
              "vale −1, 0 o +1 per l'oro; la somma è il macro score. Sopra c'è il conteggio di Elliott del nostro "
              "motore, per vedere quando macro e tecnica sono d'accordo.") + "</p>"]
     if gp:
+        # 2026-12-17: la barra giornaliera Yahoo di GC=F non è una chiusura finché il Globex è aperto
+        # (run delle 01:55 UTC: "close 16 Dec" 3,690.3 contro il settlement 3,638.8 di Futures Flow).
+        # Si scrive "last" con l'ora del dato, non "close".
+        _t, _dn = now.strftime("%H:%M"), now.strftime("%Y-%m-%d")
         b.append(f'<div class="px">{L("Gold", "Oro")} (GC) <b>{gp[1]:,.1f}</b> '
-                 f'<span {mono}>{L("close " + _d_en(gp[0]), "chiusura " + _d_it(gp[0]))}</span></div>')
+                 f'<span {mono}>{L("last " + _d_en(_dn) + ", " + _t + " UTC", "ultimo " + _d_it(_dn) + ", " + _t + " UTC")}</span></div>')
     # ── punteggio
     if vd:
         b.append(f'<div class="bias {vd[0]}"><span>{L("Macro bias", "Bias macro")}</span>'
