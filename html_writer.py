@@ -493,7 +493,7 @@ a:hover {{ color: var(--ink); }}
     <a class="nav-btn" href="https://xenosfinance.com/xenoswaves_charts"><span data-i18n="nav_charts">◈ Charts</span></a>
     <a class="nav-btn" href="https://xenosfinance.com/workstation"><span>🖥 Workstation</span></a>
     <a class="nav-btn" href="https://xenosfinance.com/XenosBlog"><span data-i18n="nav_blog">✦ AI Blog</span></a>
-    <a class="nav-btn" href="https://xenosfinance.com/portfolio">📒 Trading Journal</a>
+    <a class="nav-btn" href="https://xenosfinance.com/portfolio">📈 Portfolio</a>
     <a class="nav-btn" href="https://xenosfinance.com/calendar"><span data-i18n="nav_calendar">🗓 Calendar</span></a>
     <a class="nav-btn" href="/support"><span>☕ Support</span></a>
   </nav>
