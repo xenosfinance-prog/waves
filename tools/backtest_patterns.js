@@ -34,13 +34,27 @@ function loadEngine() {
   return ctx.__E;
 }
 
+// 2026-12-18: tentativi multipli e host di riserva (query1 → query2). Un errore di rete non deve
+// produrre un report vuoto che sembra valido.
 async function fetchCandles(sym, cfg) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=${cfg.interval}&range=${cfg.range}`;
-  const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-  const j = await r.json();
-  const res = j.chart.result[0], q = res.indicators.quote[0];
-  return res.timestamp.map((t, i) => ({ t, open: q.open[i], high: q.high[i], low: q.low[i], close: q.close[i], volume: q.volume[i] || 0 }))
-    .filter(c => [c.open, c.high, c.low, c.close].every(v => v != null && isFinite(v)));
+  let last;
+  for (let a = 0; a < 6; a++) {
+    const host = a % 2 ? 'query2' : 'query1';
+    const url = `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=${cfg.interval}&range=${cfg.range}`;
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36', 'Accept': 'application/json' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      const res = j.chart && j.chart.result && j.chart.result[0];
+      if (!res || !res.timestamp) throw new Error('no data');
+      const q = res.indicators.quote[0];
+      const c = res.timestamp.map((t, i) => ({ t, open: q.open[i], high: q.high[i], low: q.low[i], close: q.close[i], volume: q.volume[i] || 0 }))
+        .filter(c => [c.open, c.high, c.low, c.close].every(v => v != null && isFinite(v)));
+      if (c.length < WINDOW + 50) throw new Error('only ' + c.length + ' bars');
+      return c;
+    } catch (e) { last = e; await new Promise(r => setTimeout(r, 2000 * (a + 1))); }
+  }
+  throw last;
 }
 function group(c, h) {   // candele orarie → h ore (bucket UTC)
   const out = [];
@@ -163,6 +177,8 @@ function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela succ
     .sort((a, b) => b.passed.avgR - a.passed.avgR);
   const out = { generated: new Date().toISOString(), years, timeframe: TF, horizonBars: HORIZON, split: mid, sets,
                 markets: Object.keys(SYMBOLS), errors, total: stat(trades), totalPassed: stat(trades.filter(t => t.gate === 'passed')), rows };
+  // 2026-12-18: se più di metà dei mercati non ha dati il report non vale: errore, niente file
+  if (errors.length > Object.keys(SYMBOLS).length / 2) { console.error('Too many fetch errors:', errors.join('; ')); process.exit(1); }
   fs.mkdirSync('backtest', { recursive: true });
   fs.writeFileSync(`backtest/report-${TF}.json`, JSON.stringify(out, null, 1));
   fs.writeFileSync(`backtest/trades-${TF}.json`, JSON.stringify(trades));

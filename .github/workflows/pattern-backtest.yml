@@ -1,6 +1,7 @@
 # XenosFinance — backtest of every Signal Engine pattern (signals.html) on real Yahoo data.
 # 2026-12-04: D1 (5y), H4 and H1 (2y) in parallel. Manual run or push to branch backtest-run.
-# Output: artifact per timeframe + SETS_JSON line in the log (rule sets per pattern, two halves).
+# 2026-12-18: results are also committed to branch backtest-results (backtest/report-*.json|md)
+# so they can be read without downloading artifacts.
 name: Pattern backtest
 
 on:
@@ -14,7 +15,7 @@ permissions:
 jobs:
   backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -29,3 +30,29 @@ jobs:
         with:
           name: pattern-backtest-${{ matrix.tf }}
           path: backtest/
+
+  publish:
+    needs: backtest
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Commit reports to backtest-results
+        run: |
+          mkdir -p out/backtest
+          find art -name 'report-*' -exec cp {} out/backtest/ \;
+          ls -la out/backtest
+          git config user.name "xenos-backtest"
+          git config user.email "backtest@xenosfinance.com"
+          git checkout --orphan backtest-results
+          git rm -rf . -q
+          cp -r out/backtest backtest
+          echo "Run ${{ github.run_id }} · $(date -u +%FT%TZ) · ${{ needs.backtest.result }}" > backtest/RUN.txt
+          git add backtest
+          git commit -m "Pattern backtest results $(date -u +%F)"
+          git push -f origin backtest-results
