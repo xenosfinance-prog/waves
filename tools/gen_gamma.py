@@ -594,10 +594,20 @@ def panel(key, m, hist):
 
 
 def build_page(res, hist, now):
-    title = "S&P 500 Gamma Exposure (GEX): Zero Gamma, Call & Put Walls"  # 2026-12-11: ≤70 car.
-    title_it = "Gamma Exposure (GEX) dell'S&P 500 — Zero Gamma, call e put wall | XenosFinance"
-    desc = ("Dealer gamma exposure for the S&P 500 (SPX + SPY) from real option chains: zero gamma level, "
-            "positive or negative gamma regime, call wall, put wall, gamma by strike and profile.")
+    # 2026-12-19: titolo e descrizione seguono i mercati davvero in pagina (prima dicevano solo "S&P 500"
+    # anche con Russell, Dow, oro, argento e WTI pubblicati: sembrava un monitor del solo S&P 500)
+    names_en = [MARKETS[k]["name"][0] for k in MARKETS if k in res]
+    names_it = [MARKETS[k]["name"][1] for k in MARKETS if k in res]
+    if len(res) == 1:
+        title = "S&P 500 Gamma Exposure (GEX): Zero Gamma, Call & Put Walls"  # 2026-12-11: ≤70 car.
+        title_it = "Gamma Exposure (GEX) dell'S&P 500 — Zero Gamma, call e put wall | XenosFinance"
+        desc = ("Dealer gamma exposure for the S&P 500 (SPX + SPY) from real option chains: zero gamma level, "
+                "positive or negative gamma regime, call wall, put wall, gamma by strike and profile.")
+    else:
+        title = "Gamma Exposure (GEX): S&P 500, Indices, Gold, Oil — Zero Gamma"   # ≤70 car.
+        title_it = "Gamma Exposure (GEX) di S&P 500, indici, oro e petrolio — Zero Gamma | XenosFinance"
+        desc = ("Dealer gamma exposure from real option chains for " + ", ".join(names_en[:-1]) + " and "
+                + names_en[-1] + ": zero gamma level, gamma regime, call wall, put wall, gamma by strike and profile.")
     tabs = "".join(
         f'<button class="gtab{" on" if k == "spx" else ""}" data-k="{k}">{L(MARKETS[k]["name"][0], MARKETS[k]["name"][1])}</button>'
         for k in MARKETS if k in res)
@@ -682,7 +692,8 @@ def build_page(res, hist, now):
                "publisher": {"@type": "Organization", "name": "XenosFinance"}, "mainEntityOfPage": f"{SITE}/gamma/"}]
     html = G.page_shell(title, desc, f"{SITE}/gamma/", css + "\n".join(b) + js, jsonld,
                         "gamma exposure, GEX, zero gamma, gamma flip, call wall, put wall, SPX gamma, SPY gamma, "
-                        "dealer positioning, S&P 500 options", active="/dashboard", it_title=title_it)
+                        "dealer positioning, S&P 500 options, gold gamma, oil gamma, Russell 2000 gamma",
+                        active="/dashboard", it_title=title_it)
     return html
 
 
