@@ -5,13 +5,16 @@
  *   POST /api/newsletter        { email, website? }  → sends a confirmation e-mail
  *   GET  /api/newsletter?c=TOKEN                     → confirms, adds the contact, redirects to /newsletter
  *
- * The weekly issue itself is sent by the Telegram bot (owner preview → Send),
- * through the same e-mail service, to the same segment.
+ *   GET|POST /api/newsletter?u=TOKEN                 → unsubscribe (link + one-click header in every issue)
+ *
+ * 2026-12-19: the Resend key only has "Sending access" (contacts/broadcasts not allowed), so the
+ * subscriber list lives on the Railway EW server (/newsletter/*, volume /data). The weekly issue is
+ * sent by the Telegram bot (owner preview → Send), one e-mail per subscriber.
  *
  * Zero cost: Resend free plan. Pages project variables (Settings → Variables and Secrets):
- *   RESEND_API_KEY      (secret)  API key
- *   RESEND_SEGMENT_ID   (text)    segment (audience) of the newsletter subscribers
+ *   RESEND_API_KEY      (secret)  API key (sending access is enough)
  *   NEWSLETTER_SECRET   (secret)  any long random string, signs the confirmation links
+ *   NL_STORE_KEY        (secret)  same value as on Railway (EW server + bot): list access, unsubscribe links
  *   NEWSLETTER_FROM     (text)    optional, default "XenosFinance <newsletter@xenosfinance.com>"
  *
  * Abuse protection: only xenosfinance.com pages, hidden honeypot field,
@@ -20,6 +23,7 @@
 const SIGNUP_LIMIT = 5;
 const TOKEN_TTL_H = 72;
 const SITE = 'https://xenosfinance.com';
+const STORE = 'https://waves-production-ddbf.up.railway.app/newsletter';
 const ALLOWED_HOSTS = ['xenosfinance.com', 'www.xenosfinance.com'];
 const EMAIL_RE = /^[^\s@<>()"',;:]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
 
@@ -106,7 +110,7 @@ function confirmEmailHtml(link) {
 // valori incollati nel pannello: via spazi e a-capo finali
 function cleanEnv(env) {
   const out = {};
-  for (const k of ['RESEND_API_KEY', 'RESEND_SEGMENT_ID', 'NEWSLETTER_SECRET', 'NEWSLETTER_FROM']) {
+  for (const k of ['RESEND_API_KEY', 'NEWSLETTER_SECRET', 'NL_STORE_KEY', 'NEWSLETTER_FROM']) {
     out[k] = String(env[k] || '').replace(/\\n/g, '').trim();
   }
   return out;
@@ -116,7 +120,9 @@ export async function onRequestPost(context) {
   const { request } = context;
   const env = cleanEnv(context.env);
   if (!allowedOrigin(request)) return json({ error: 'forbidden' }, 403);
-  if (!env.RESEND_API_KEY || !env.NEWSLETTER_SECRET || !env.RESEND_SEGMENT_ID) {
+  const u = new URL(request.url).searchParams.get('u');
+  if (u) return unsubscribe(env, u, true);                 // one-click unsubscribe (mail clients)
+  if (!env.RESEND_API_KEY || !env.NEWSLETTER_SECRET || !env.NL_STORE_KEY) {
     return json({ error: 'not_configured', message: 'Newsletter not available yet.' }, 503);
   }
   let body = {};
@@ -143,18 +149,33 @@ export async function onRequestGet(context) {
   const { request } = context;
   const env = cleanEnv(context.env);
   const go = (status) => Response.redirect(SITE + '/newsletter?status=' + status, 302);
-  const token = new URL(request.url).searchParams.get('c');
+  const q = new URL(request.url).searchParams;
+  if (q.get('u')) return unsubscribe(env, q.get('u'), false);
+  const token = q.get('c');
   if (!token) return go('error');
-  if (!env.RESEND_API_KEY || !env.NEWSLETTER_SECRET || !env.RESEND_SEGMENT_ID) return go('error');
+  if (!env.NEWSLETTER_SECRET || !env.NL_STORE_KEY) return go('error');
   const t = await readToken(env.NEWSLETTER_SECRET, token);
   if (t.error) return go(t.error === 'expired' ? 'expired' : 'error');
-  const r = await resend(env, '/contacts', 'POST', {
-    email: t.email, unsubscribed: false, segments: [{ id: env.RESEND_SEGMENT_ID }],
+  const r = await store(env, 'subscribe', t.email);
+  return go(r.ok ? 'ok' : 'error');
+}
+
+function store(env, action, email) {
+  return fetch(STORE + '/' + action, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: env.NL_STORE_KEY, email }),
   });
-  if (r.ok) return go('ok');
-  // already a contact (e.g. unsubscribed earlier and signing up again): re-enable and add to the segment
-  const u = await resend(env, '/contacts/' + encodeURIComponent(t.email), 'PATCH', { unsubscribed: false });
-  if (!u.ok) return go('error');
-  await resend(env, '/contacts/' + encodeURIComponent(t.email) + '/segments/' + env.RESEND_SEGMENT_ID, 'POST');
-  return go('ok');
+}
+
+// Unsubscribe token (made by the bot for every issue): base64url(email) + '.' + HMAC(NL_STORE_KEY, 'u|' + email)
+async function unsubscribe(env, token, oneClick) {
+  const done = (ok) => oneClick ? json({ ok }, ok ? 200 : 400)
+    : Response.redirect(SITE + '/newsletter?status=' + (ok ? 'unsubscribed' : 'error'), 302);
+  if (!env.NL_STORE_KEY) return done(false);
+  const [p, sig] = String(token).split('.');
+  let email = '';
+  try { email = b64uDecode(p || ''); } catch (_) { return done(false); }
+  if (!EMAIL_RE.test(email) || !sig || sig !== await hmac(env.NL_STORE_KEY, 'u|' + email)) return done(false);
+  const r = await store(env, 'unsubscribe', email);
+  return done(r.ok);
 }
