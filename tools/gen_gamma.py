@@ -178,11 +178,14 @@ def load_chain(ticker, am_roots, now, r):
                              float(x.impliedVolatility) if x.impliedVolatility == x.impliedVolatility else float("nan")))
         if not recs:
             continue
-        stats["contracts"] += len(recs)
-        stats["oi"] += sum(rr[3] for rr in recs)
         T = (_expiry_dt(recs[0][0], exp, am_roots) - now).total_seconds() / (365 * 86400)
         if T <= 0:
+            # 2026-12-19: scadenza già passata (es. dopo le 16:00 NY del giorno di scadenza): fuori anche dal totale
+            # di contratti e OI, altrimenti la copertura crolla (71-78% venerdì 18/12 dopo la scadenza trimestrale)
+            # e i mercati spariscono dalla pagina per un falso "coverage" sotto soglia
             continue
+        stats["contracts"] += len(recs)
+        stats["oi"] += sum(rr[3] for rr in recs)
         T = max(T, MIN_T)
         stats["expiries"] += 1
         rows.append((exp, T, recs))
