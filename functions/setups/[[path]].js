@@ -153,7 +153,7 @@ ${body}
 <div class="disc">${L('Educational content only. Trade setups are produced by the XenosFinance engine from public market data for market analysis and trading education. They are not investment advice or a recommendation to buy or sell any financial instrument; levels refer to the time of publication and are not updated afterwards. Trading involves a significant risk of loss. © XenosFinance',
   'Contenuto solo educativo. I trade setup sono prodotti dal motore di XenosFinance da dati di mercato pubblici a scopo di analisi di mercato e formazione al trading. Non costituiscono consulenza finanziaria né una raccomandazione ad acquistare o vendere alcuno strumento finanziario; i livelli si riferiscono al momento della pubblicazione e non vengono aggiornati. Il trading comporta un rischio significativo di perdita. © XenosFinance')}</div>
 </main>
-<script src="/xf-translate.js?v=1" defer></script>
+<script src="/xf-translate.js?v=3" defer></script>
 <script src="/xf-page-i18n.js?v=1" defer></script>
 </body>
 </html>`;

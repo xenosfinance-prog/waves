@@ -51,7 +51,7 @@
     });
     if (!document.querySelector('script[src*="xf-translate.js"]')) {
       var sc = document.createElement('script');
-      sc.src = '/xf-translate.js?v=2';
+      sc.src = '/xf-translate.js?v=3';
       document.head.appendChild(sc);
     }
   }

@@ -25,9 +25,12 @@ function _xfLoadScript(src, cb) {
 if (XF_EXTRA_LANGS.indexOf(_xfLang) >= 0) {
   if (_xfSync) document.write('<script src="/i18n/ui/' + _xfLang + '.js"><\/script>');
   else _xfLoadScript('/i18n/ui/' + _xfLang + '.js', function () { if (window.__xfInitDone) xenosApplyLang(_xfLang); });
-  if (!document.querySelector('script[src*="xf-translate.js"]')) _xfLoadScript('/xf-translate.js?v=2');
+  if (!document.querySelector('script[src*="xf-translate.js"]')) _xfLoadScript('/xf-translate.js?v=3');
   setTimeout(function () { var f = document.getElementById('xf-foil'); if (f) f.remove(); }, 3000);
 }
+// 2026-12-19: anche in italiano il traduttore della pagina (frasi curate + automatico per i testi
+// senza voce nel dizionario), prima l'IT restava in parte in inglese.
+if (_xfLang === 'it' && !document.querySelector('script[src*="xf-translate.js"]')) _xfLoadScript('/xf-translate.js?v=3');
 
 function xfDict(lang) {
   var base = (typeof XENOS_I18N !== 'undefined') ? XENOS_I18N : {};

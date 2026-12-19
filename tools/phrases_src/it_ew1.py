@@ -1,0 +1,138 @@
+# Traduzioni italiane curate — pagina Elliott Wave (sezioni 01-06)
+IT = {
+"Free Elliott Wave Analysis Today — Forex, Gold, Oil, Crypto": "Analisi gratuita delle Onde di Elliott oggi — Forex, Oro, Petrolio, Crypto",
+"VOL. I — EDUCATIONAL SERIES": "VOL. I — SERIE DIDATTICA",
+"WAVE THEORY": "TEORIA DELLE ONDE",
+"Educational Series · Market Structure": "Serie didattica · Struttura di mercato",
+"01 — Foundations": "01 — Fondamenti",
+"What is Elliott Wave Theory?": "Cos'è la Teoria delle Onde di Elliott?",
+"Developed by Ralph Nelson Elliott in the 1930s, Elliott Wave Theory is a form of technical analysis that describes how markets move in":
+  "Sviluppata da Ralph Nelson Elliott negli anni '30, la Teoria delle Onde di Elliott è una forma di analisi tecnica che descrive come i mercati si muovono secondo",
+"repetitive fractal patterns": "schemi frattali ripetitivi",
+"driven by collective investor psychology. Elliott observed that crowd behavior alternates between optimism and pessimism in natural sequences.":
+  "guidati dalla psicologia collettiva degli investitori. Elliott osservò che il comportamento della folla alterna ottimismo e pessimismo in sequenze naturali.",
+"The core insight: markets move in a basic pattern of": "L'idea centrale: i mercati si muovono secondo uno schema di base di",
+"five waves in the direction of the primary trend": "cinque onde nella direzione del trend principale",
+", followed by": ", seguite da",
+"three corrective waves": "tre onde correttive",
+"against it. This 5-3 structure repeats at every degree of trend, from minute charts to multi-decade cycles.":
+  "in senso contrario. Questa struttura 5-3 si ripete a ogni grado di trend, dai grafici a un minuto fino ai cicli pluridecennali.",
+"Complete 8-Wave Cycle — 5 Impulse + 3 Corrective": "Ciclo completo di 8 onde — 5 impulsive + 3 correttive",
+"02 — The Three Rules": "02 — Le tre regole",
+"Inviolable Rules": "Regole inviolabili",
+"These rules are": "Queste regole sono",
+"absolute": "assolute",
+". If a wave count violates any of them, the count is wrong — no exceptions.": ". Se un conteggio delle onde ne viola anche una sola, il conteggio è sbagliato — senza eccezioni.",
+"Rule I": "Regola I",
+"Wave 2 Never Retraces Wave 1 Completely": "L'onda 2 non ritraccia mai completamente l'onda 1",
+"Wave 2 cannot retrace 100% or more of Wave 1. It must end above the start of Wave 1 in a bull market. Typical retracements: 50%, 61.8%, 76.4%.":
+  "L'onda 2 non può ritracciare il 100% o più dell'onda 1. In un mercato rialzista deve chiudersi sopra l'inizio dell'onda 1. Ritracciamenti tipici: 50%, 61,8%, 76,4%.",
+"W2 bottom > W1 origin": "Minimo W2 > origine W1",
+"Rule II": "Regola II",
+"Wave 3 Is Never the Shortest Impulse Wave": "L'onda 3 non è mai la più corta delle onde impulsive",
+"Wave 3 must be longer than at least one of Wave 1 or Wave 5. It is most commonly the longest and strongest wave, extending 161.8% of Wave 1 or more.":
+  "L'onda 3 deve essere più lunga di almeno una tra l'onda 1 e l'onda 5. Il più delle volte è l'onda più lunga e più forte, con un'estensione del 161,8% dell'onda 1 o più.",
+"Rule III": "Regola III",
+"Wave 4 Does Not Overlap Wave 1": "L'onda 4 non si sovrappone all'onda 1",
+"In an impulse wave, the price territory of Wave 4 cannot overlap with the price territory of Wave 1 (except in diagonal triangles).":
+  "In un'onda impulsiva, l'area di prezzo dell'onda 4 non può sovrapporsi a quella dell'onda 1 (tranne nei triangoli diagonali).",
+"W4 low > W1 high": "Minimo W4 > massimo W1",
+"03 — Wave Characteristics": "03 — Caratteristiche delle onde",
+"Each Wave Has a Personality": "Ogni onda ha una sua personalità",
+"Wave 1": "Onda 1", "Wave 2": "Onda 2", "Wave 3": "Onda 3", "Wave 4": "Onda 4", "Wave 5": "Onda 5",
+"Wave A": "Onda A", "Wave B": "Onda B", "Wave C": "Onda C",
+"Wave 1 — The Birth": "Onda 1 — La nascita",
+"Wave 1 is typically the hardest to identify in real time. It often appears as a routine countertrend rally against the previous downtrend. Volume is modest, and the news is still negative.":
+  "L'onda 1 è di solito la più difficile da riconoscere in tempo reale. Spesso sembra un normale rimbalzo contro il trend ribassista precedente. I volumi sono modesti e le notizie ancora negative.",
+"Analysts typically still bearish. Smart money accumulates quietly. Wave 1 is often short and choppy.":
+  "Gli analisti di solito sono ancora ribassisti. Lo smart money accumula in silenzio. L'onda 1 è spesso breve e irregolare.",
+"No prior Fibonacci ref": "Nessun riferimento Fibonacci precedente",
+"Length baseline for W3, W5": "Lunghezza di riferimento per W3 e W5",
+"Wave 1 Context": "Contesto dell'onda 1",
+"Wave 2 — The Shakeout": "Onda 2 — Lo scrollone",
+"Wave 2 retraces deeply but cannot exceed Wave 1's origin. The crowd believes the prior downtrend has resumed. Pessimism returns. Volume is lower than Wave 1's peak.":
+  "L'onda 2 ritraccia in profondità ma non può superare l'origine dell'onda 1. La folla crede che il trend ribassista sia ripreso. Torna il pessimismo. I volumi sono più bassi del picco dell'onda 1.",
+"This is where weak hands are shaken out before the powerful Wave 3 begins.": "È qui che le mani deboli vengono scrollate via, prima che parta la potente onda 3.",
+"50% retrace": "Ritracciamento 50%",
+"61.8% retrace ★": "Ritracciamento 61,8% ★",
+"76.4% retrace": "Ritracciamento 76,4%",
+"Wave 2 Context": "Contesto dell'onda 2",
+"Wave 3 — The Power Move": "Onda 3 — Il movimento di forza",
+"Wave 3 is almost always the longest and most powerful impulse wave. Breakouts occur, fundamentals confirm, the news turns positive. Volume expands significantly.":
+  "L'onda 3 è quasi sempre l'onda impulsiva più lunga e più potente. Arrivano i breakout, i fondamentali confermano, le notizie diventano positive. I volumi crescono in modo netto.",
+"This is where the majority of traders enter and where the most money is made. Never the shortest impulse wave.":
+  "È qui che entra la maggior parte dei trader e che si guadagna di più. Non è mai la più corta delle onde impulsive.",
+"138.2% of W1": "138,2% di W1", "161.8% of W1 ★": "161,8% di W1 ★", "261.8% of W1": "261,8% di W1", "423.6% of W1": "423,6% di W1",
+"Wave 3 Context": "Contesto dell'onda 3",
+"Wave 4 — The Consolidation": "Onda 4 — Il consolidamento",
+"Wave 4 is typically sideways and complex — a flat, triangle, or zigzag. It corrects Wave 3's advance but must not enter Wave 1's territory. It alternates in character with Wave 2.":
+  "L'onda 4 è di solito laterale e complessa — un flat, un triangolo o uno zigzag. Corregge il rialzo dell'onda 3 ma non deve entrare nell'area dell'onda 1. Ha un carattere alternato rispetto all'onda 2.",
+"Guideline of alternation": "Linea guida dell'alternanza",
+": if Wave 2 was a sharp correction, Wave 4 tends to be flat/sideways, and vice versa.": ": se l'onda 2 è stata una correzione secca, l'onda 4 tende a essere piatta/laterale, e viceversa.",
+"38.2% of W3 ★": "38,2% di W3 ★", "23.6% of W3": "23,6% di W3", "50% of W3": "50% di W3",
+"Wave 4 Context": "Contesto dell'onda 4",
+"Wave 5 — The Final Push": "Onda 5 — La spinta finale",
+"Wave 5 is the final leg in the direction of trend. Breadth often narrows — fewer stocks participating. Divergences appear on momentum indicators (RSI, MACD). Public sentiment is extremely bullish.":
+  "L'onda 5 è l'ultima gamba nella direzione del trend. L'ampiezza del mercato spesso si restringe — partecipano meno titoli. Compaiono divergenze sugli indicatori di momentum (RSI, MACD). Il sentiment del pubblico è estremamente rialzista.",
+"Wave 5 is often the setup for the best short trade as the corrective A-B-C follows.": "L'onda 5 prepara spesso il miglior trade short, perché poi arriva la correzione A-B-C.",
+"Equal to W1": "Uguale a W1", "61.8% of W1+W3 ★": "61,8% di W1+W3 ★", "161.8% of W1": "161,8% di W1",
+"Wave 5 Context": "Contesto dell'onda 5",
+"Wave A — First Corrective Leg": "Onda A — Prima gamba correttiva",
+"Wave A is the initial counter-trend move. Most analysts still view it as a temporary pullback within the uptrend. Volume begins to pick up to the downside.":
+  "L'onda A è il primo movimento contro il trend. La maggior parte degli analisti la vede ancora come un pullback temporaneo dentro il trend rialzista. I volumi iniziano a crescere sui ribassi.",
+"Wave A can subdivide into 5 waves (zigzag) or 3 waves (flat). The structure of Wave A identifies the corrective pattern type.":
+  "L'onda A può suddividersi in 5 onde (zigzag) o in 3 onde (flat). La struttura dell'onda A indica il tipo di figura correttiva.",
+"38.2% retrace of impulse": "Ritracciamento 38,2% dell'impulso", "50% retrace ★": "Ritracciamento 50% ★", "61.8% retrace": "Ritracciamento 61,8%",
+"Wave A Context": "Contesto dell'onda A",
+"Wave B — The Bull Trap": "Onda B — La bull trap",
+"Wave B is a counter-rally against Wave A. This is the classic bull trap — the crowd believes the uptrend has resumed. Volume is typically lower and the move lacks conviction.":
+  "L'onda B è un rimbalzo contro l'onda A. È la classica bull trap — la folla crede che il trend rialzista sia ripreso. I volumi di solito sono più bassi e il movimento manca di convinzione.",
+"Wave B rarely retraces more than 100% of Wave A. If it does, re-evaluate the entire count.": "L'onda B raramente ritraccia più del 100% dell'onda A. Se lo fa, rivaluta l'intero conteggio.",
+"38.2% of A": "38,2% di A", "61.8% of A ★": "61,8% di A ★", "76.4% of A": "76,4% di A",
+"Wave B Context": "Contesto dell'onda B",
+"Wave C — The Decisive Decline": "Onda C — Il ribasso decisivo",
+"Wave C is almost always a 5-wave structure and is the most devastating corrective wave. It confirms the correction is real. Panic selling emerges, fundamentals turn negative.":
+  "L'onda C è quasi sempre una struttura in 5 onde ed è l'onda correttiva più violenta. Conferma che la correzione è reale. Arrivano le vendite di panico e i fondamentali peggiorano.",
+"Wave C typically equals Wave A in length, or extends to 161.8% of Wave A.": "L'onda C di solito è lunga quanto l'onda A, oppure si estende fino al 161,8% dell'onda A.",
+"Equal to A ★": "Uguale ad A ★", "61.8% of A": "61,8% di A", "161.8% of A": "161,8% di A",
+"Wave C Context": "Contesto dell'onda C",
+"04 — Corrective Patterns": "04 — Figure correttive",
+"The Four Corrective Structures": "Le quattro strutture correttive",
+"Zigzag (5-3-5)": "Zigzag (5-3-5)",
+"Sharp correction. Wave A and C each subdivide into 5 waves; Wave B into 3. Most common corrective pattern. Wave C typically equals or exceeds Wave A. Used in Wave 2 positions most frequently.":
+  "Correzione secca. Le onde A e C si suddividono ciascuna in 5 onde, l'onda B in 3. È la figura correttiva più comune. L'onda C di solito eguaglia o supera l'onda A. Compare più spesso in posizione di onda 2.",
+"Flat (3-3-5)": "Flat (3-3-5)",
+"Sideways correction. All three subwaves (A, B, C) are roughly equal in size. Wave B retraces nearly 100% of Wave A. Common in Wave 4 positions. Three sub-variants: regular, expanded, running.":
+  "Correzione laterale. Le tre sotto-onde (A, B, C) hanno più o meno la stessa ampiezza. L'onda B ritraccia quasi il 100% dell'onda A. Frequente in posizione di onda 4. Tre varianti: regolare, espanso, running.",
+"Triangle (3-3-3-3-3)": "Triangolo (3-3-3-3-3)",
+"Five overlapping waves (A-B-C-D-E) that contract within converging trendlines. Almost always in Wave 4 or Wave B positions. The thrust out of the triangle often equals the widest part of the triangle.":
+  "Cinque onde sovrapposte (A-B-C-D-E) che si contraggono tra trendline convergenti. Quasi sempre in posizione di onda 4 o di onda B. La spinta in uscita dal triangolo spesso è pari alla sua parte più larga.",
+"Double/Triple Zigzag": "Doppio/Triplo zigzag",
+"Complex corrections joining two or three simple patterns via connector waves labeled X. More common in Wave 4 and large Wave 2 corrections. Signals a strong underlying trend when complete.":
+  "Correzioni complesse che uniscono due o tre figure semplici tramite onde di collegamento chiamate X. Più frequenti nell'onda 4 e nelle grandi correzioni di onda 2. A completamento segnalano un trend di fondo forte.",
+"Zigzag · Flat · Triangle — Side by Side": "Zigzag · Flat · Triangolo — a confronto",
+"05 — Fibonacci Relationships": "05 — Relazioni di Fibonacci",
+"Key Fibonacci Ratios": "I rapporti di Fibonacci chiave",
+"Fibonacci ratios are the mathematical foundation of Elliott Wave analysis. Every wave has predictable relationships to adjacent waves.":
+  "I rapporti di Fibonacci sono la base matematica dell'analisi delle Onde di Elliott. Ogni onda ha relazioni prevedibili con le onde vicine.",
+"Wave": "Onda",
+"Retracement of": "Ritracciamento di",
+"Common Ratios": "Rapporti comuni",
+"Key Level": "Livello chiave",
+"Wave 1 extension": "Estensione dell'onda 1",
+"= Wave 1 or ext.": "= Onda 1 o estensione",
+"Prior impulse": "Impulso precedente",
+"= Wave A or ext.": "= Onda A o estensione",
+"06 — Wave Degrees": "06 — Gradi delle onde",
+"The Fractal Hierarchy": "La gerarchia frattale",
+"Elliott Wave operates simultaneously at all timeframes. A Wave 3 on a monthly chart contains 5 waves on a weekly chart, each of which contains 5 waves on a daily chart.":
+  "Le Onde di Elliott agiscono contemporaneamente su tutti i timeframe. Un'onda 3 sul grafico mensile contiene 5 onde sul settimanale, ognuna delle quali contiene 5 onde sul giornaliero.",
+"Grand Supercycle": "Gran Superciclo", "Multi-century": "Più secoli",
+"Supercycle": "Superciclo", "Multi-decade": "Più decenni",
+"Cycle": "Ciclo", "1–10 years": "1–10 anni",
+"Primary": "Primario", "Months–Years": "Mesi–anni",
+"Intermediate": "Intermedio", "Weeks–Months": "Settimane–mesi",
+"Minor": "Minore", "Weeks": "Settimane",
+"Minute": "Minuto", "Days": "Giorni",
+"Minuette": "Minuetto", "Hours": "Ore",
+}

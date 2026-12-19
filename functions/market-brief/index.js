@@ -147,7 +147,7 @@ export async function onRequestGet(context) {
       .on('body', new AppendHtml(NAV_JS))
       .on('body', new AppendHtml('<script src="/tg-banner.js?v=2" defer></script>'))  // 2026-10-27: banner Telegram
       // 2026-10-27: brief in italiano quando la lingua del sito è IT (traduzione gratuita nel browser)
-      .on('body', new AppendHtml('<script src="/xf-translate.js?v=1" defer></script><script src="/mb-it.js?v=1" defer></script>'))
+      .on('body', new AppendHtml('<script src="/xf-translate.js?v=3" defer></script><script src="/mb-it.js?v=1" defer></script>'))
       .on('.ai-title', new ToH1(`Overnight Market Moves — US, Europe & Asia · ${date}`))
       .on('body', new AppendHtml(archiveLinks(dates, dates[0] || null)))   // il giorno corrente è questa pagina
       .transform(res);

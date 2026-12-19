@@ -62,8 +62,29 @@ def load(lang):
         return {}, {}
 
 
+OVERRIDES_FILE = os.path.join(ROOT, "tools", "ui_overrides.json")
+# 2026-12-19: il marchio non si traduce mai (era uscito "КСЕНОФИНАНС", "XENOSFINANCIA", "ДВИГАТЕЛЬ КСЕНОСА")
+BRAND_RE = re.compile(r"(?:xenos\s?(?:financ|finanz|финанс|фінанс)|ксенофинанс|ксенофінанс)[\wа-яёіїєґ]*", re.I)
+
+
+def fix_brand(v):
+    return BRAND_RE.sub(lambda m: "XENOSFINANCE" if m.group(0).isupper() else "XenosFinance", v)
+
+
+def overrides(lang):
+    try:
+        with open(OVERRIDES_FILE, encoding="utf-8") as f:
+            return json.load(f).get(lang, {})
+    except Exception:
+        return {}
+
+
 def save(lang, dct, src):
     os.makedirs(UI_DIR, exist_ok=True)
+    for k in list(dct):
+        if isinstance(dct[k], str):
+            dct[k] = fix_brand(dct[k])
+    dct.update(overrides(lang))                  # correzioni manuali: sempre l'ultima parola
     TC.write_json(os.path.join(UI_DIR, lang + ".json"), {"lang": lang, "dict": dct, "src": src})
     body = json.dumps(dct, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     js = ("/* XenosFinance UI — " + lang + " (generato da tools/translate_ui.py, non modificare a mano) */\n"
