@@ -25,7 +25,23 @@
     [/\bonde di Elliot\b/g, 'onde di Elliott'],
     [/\bOnda di Elliot\b/g, 'Onda di Elliott'],
     [/\bpetrolio greggio WTI\b/gi, 'petrolio WTI'],
-    [/\bBuste per il petrolio\b/gi, 'Scorte di petrolio']
+    [/\bBuste per il petrolio\b/gi, 'Scorte di petrolio'],
+    // 2026-12-19: altri termini di trading resi male dal traduttore automatico
+    [/\btrappola per (?:i )?tori\b/gi, 'bull trap'],
+    [/\btrappola per (?:gli )?orsi\b/gi, 'bear trap'],
+    [/\bzig[- ]zag\b/gi, 'zigzag'],
+    [/\binvalidamento\b/gi, 'invalidazione'],
+    [/\bposizion([ei]) lung(?:he|a)\b/gi, 'posizion$1 long'],
+    [/\bposizion([ei]) cort(?:e|a)\b/gi, 'posizion$1 short'],
+    [/\bandare lungo\b/gi, 'andare long'],
+    [/\bandare corto\b/gi, 'andare short'],
+    [/\bprezzo di esercizio\b/gi, 'strike'],
+    [/\bmuro di chiamata\b/gi, 'call wall'],
+    [/\bmuro di put\b/gi, 'put wall'],
+    [/\bintervallo medio vero\b/gi, 'ATR'],
+    [/\bRichieste iniziali di disoccupazione\b/gi, 'Richieste iniziali di sussidio di disoccupazione'],
+    [/\bSchiocco\b/g, 'Snap'],
+    [/\bOnde Elliott\b/g, 'Onde di Elliott']
   ];
 
   function hash(s) {
@@ -155,16 +171,101 @@
   // frase (memoria + localStorage). Numeri, ticker e codice non vengono toccati.
   // Un elemento con class "notranslate", translate="no" o data-no-xft resta com'è.
   // ════════════════════════════════════════════════════════════════════════
-  var AUTO_LANGS = ['es', 'ru', 'uk'];
+  // 2026-12-19: anche l'italiano. Prima l'IT contava solo sulle versioni fatte a mano: tutto ciò che non
+  // aveva una voce nel dizionario (calendario, pagina Elliott Wave, testi generati dagli script) restava
+  // in inglese. Ora vale per tutte le lingue: 1) frasi curate a mano (/i18n/phrases/<lingua>.js, hanno
+  // sempre la precedenza), 2) dizionario delle etichette, 3) traduttore automatico per il resto.
+  var AUTO_LANGS = ['it', 'es', 'ru', 'uk'];
   var AUTO = window.xfLang();
   if (AUTO_LANGS.indexOf(AUTO) < 0 || window.__xfAuto) return;
   window.__xfAuto = true;
+
+  // 2026-12-19: date, giorni e orari tradotti in locale (niente traduttore online: "UPDATED AT 07:29 CET"
+  // cambia ogni minuto e "Mon 21 Dec" va reso con i nomi corretti della lingua).
+  var DATE_MAP = null;
+  function dateMap() {
+    if (DATE_MAP) return DATE_MAP;
+    DATE_MAP = {};
+    try {
+      var loc = { it: 'it-IT', es: 'es-ES', ru: 'ru-RU', uk: 'uk-UA' }[AUTO];
+      for (var m = 0; m < 12; m++) {
+        var d = new Date(Date.UTC(2026, m, 15, 12));
+        var en = d.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' });
+        var ens = d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+        // nominativo ("dicembre"), non genitivo ("декабря"): con il numero del giorno il genitivo è giusto in RU/UK
+        DATE_MAP[en.toLowerCase()] = (AUTO === 'ru' || AUTO === 'uk')
+          ? d.toLocaleString(loc, { day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(/[\d\s.]+/g, ' ').trim()   // "декабря"
+          : d.toLocaleString(loc, { month: 'long', timeZone: 'UTC' });                                                     // "dicembre", "diciembre"
+        DATE_MAP[ens.toLowerCase()] = d.toLocaleString(loc, { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/[\d\s]+/g, ' ').trim();
+      }
+      for (var w = 0; w < 7; w++) {
+        var dd = new Date(Date.UTC(2026, 10, 1 + w, 12));
+        DATE_MAP[dd.toLocaleString('en-US', { weekday: 'long', timeZone: 'UTC' }).toLowerCase()] = dd.toLocaleString(loc, { weekday: 'long', timeZone: 'UTC' });
+        DATE_MAP[dd.toLocaleString('en-US', { weekday: 'short', timeZone: 'UTC' }).toLowerCase()] = dd.toLocaleString(loc, { weekday: 'short', timeZone: 'UTC' }).replace(/\.$/, '');
+      }
+    } catch (e) {}
+    return DATE_MAP;
+  }
+  var DATE_WORDS = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)';
+  var DATE_ONLY = new RegExp('^(?:' + DATE_WORDS + '|\\d{1,4}|\\d{1,2}:\\d{2}|CET|CEST|UTC|ET|GMT|[\\s,·\\-–—/()])+$', 'i');
+  var LOCAL_TXT = {
+    it: { upd: 'AGGIORNATO ALLE', in_d: 'tra $1 g', today: 'oggi', tomorrow: 'domani', ltd: '$1: ultimo giorno di negoziazione' },
+    es: { upd: 'ACTUALIZADO A LAS', in_d: 'en $1 d', today: 'hoy', tomorrow: 'mañana', ltd: '$1: último día de negociación' },
+    ru: { upd: 'ОБНОВЛЕНО В', in_d: 'через $1 дн.', today: 'сегодня', tomorrow: 'завтра', ltd: '$1: последний торговый день' },
+    uk: { upd: 'ОНОВЛЕНО О', in_d: 'через $1 дн.', today: 'сьогодні', tomorrow: 'завтра', ltd: '$1: останній торговий день' }
+  }[AUTO] || {};
+  function localPattern(t) {
+    var m = t.match(/^UPDATED AT (\d{1,2}:\d{2}) (CET|CEST|UTC)$/i);
+    if (m && LOCAL_TXT.upd) return LOCAL_TXT.upd + ' ' + m[1] + ' ' + m[2];
+    m = t.match(/^in (\d+)d$/);
+    if (m && LOCAL_TXT.in_d) return LOCAL_TXT.in_d.replace('$1', m[1]);
+    m = t.match(/^(⏳ )?(.+?) last trading day$/);        // scadenze futures: "⏳ WTI Jan-27 (CLF7) last trading day"
+    if (m && LOCAL_TXT.ltd) return (m[1] || '') + LOCAL_TXT.ltd.replace('$1', m[2]);
+    if (/^today$/i.test(t) && LOCAL_TXT.today) return LOCAL_TXT.today;
+    if (/^tomorrow$/i.test(t) && LOCAL_TXT.tomorrow) return LOCAL_TXT.tomorrow;
+    if (/[A-Za-z]{3}/.test(t) && DATE_ONLY.test(t)) {
+      var map = dateMap(), upper = t === t.toUpperCase();
+      var out = t.replace(new RegExp('\\b' + DATE_WORDS + '\\b', 'gi'), function (w, off) {
+        var v = map[w.toLowerCase()];
+        if (v === undefined) return w;
+        if (upper) return v.toUpperCase();
+        // maiuscola solo a inizio testo: in IT/ES/RU/UK mesi e giorni dentro la frase sono minuscoli
+        return off === 0 ? v.charAt(0).toUpperCase() + v.slice(1) : v;
+      });
+      // "DECEMBER 19, 2026" → "19 DICEMBRE 2026" (ordine europeo)
+      out = out.replace(/^([^\d\s,]+) (\d{1,2}), (\d{4})$/, AUTO === 'es' ? '$2 de $1 de $3' : '$2 $1 $3');
+      return upper ? out.toUpperCase() : out;
+    }
+    return undefined;
+  }
+
+  // frasi curate: testo inglese esatto → traduzione (caricate subito, prima della prima scansione)
+  var PHRASES = {};
+  function phrase(t) {
+    t = String(t || '').replace(/\s+/g, ' ').trim();     // nel sorgente HTML i testi lunghi vanno a capo
+    var lp = localPattern(t);
+    if (lp !== undefined) return lp;
+    var d = (window.XF_PHRASES || {})[AUTO];
+    if (d && Object.prototype.hasOwnProperty.call(d, t)) return d[t];
+    var c = (window.XF_PHRASES || {}).all;                 // invariati in ogni lingua (marchi, ticker…)
+    if (c && Object.prototype.hasOwnProperty.call(c, t)) return c[t] === null ? t : c[t];
+    return undefined;
+  }
+  try {
+    if (!document.querySelector('script[src*="/i18n/phrases/' + AUTO + '.js"]')) {
+      var _ps = document.createElement('script');
+      _ps.src = '/i18n/phrases/' + AUTO + '.js?v=1';
+      _ps.onload = _ps.onerror = function () { window.__xfPhrasesReady = true; if (window.__xfStartWaiting) window.__xfStartWaiting(); };
+      (document.head || document.documentElement).appendChild(_ps);
+    }
+  } catch (e) {}
 
   var AMEM = {};
   var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, CODE: 1, PRE: 1, TEXTAREA: 1, SVG: 1, CANVAS: 1,
     IFRAME: 1, KBD: 1, SAMP: 1, VAR: 1, MATH: 1, INPUT: 1, SELECT: 0 };
   var SKIP_SEL = '.notranslate,[translate="no"],[data-no-xft],#xenos-lang-switcher,.xf-lang,[contenteditable="true"],' +
     '.masthead-name,.footer-logo,.brand,.nav-logo,.logo';   // logo XENOS FINANCE
+  if (AUTO === 'it') SKIP_SEL += ',[data-it]';              // pagine editoriali: testo italiano già nella pagina
   var TICKER = /^[A-Z0-9&\/\.\-:+%$€£¥()·•|,\s]+$/;
   var seen = new WeakMap();          // nodo di testo → testo che ci abbiamo scritto noi
   var dictVals = null;
@@ -183,11 +284,27 @@
     if (!dictVals) {
       dictVals = new Set();
       try {
-        var d = (window.XF_I18N_EXTRA || {})[AUTO] || {};
+        var d = (AUTO === 'it' && typeof XENOS_I18N !== 'undefined') ? (XENOS_I18N.it || {})
+          : ((window.XF_I18N_EXTRA || {})[AUTO] || {});
         Object.keys(d).forEach(function (k) { dictVals.add(String(d[k]).trim()); });
       } catch (e) {}
+      try {
+        var ph = (window.XF_PHRASES || {})[AUTO] || {};
+        Object.keys(ph).forEach(function (k) { dictVals.add(String(ph[k]).trim()); });
+      } catch (e) {}
+      if (!dictVals.size) dictVals = null;                // dizionari non ancora caricati: riprova dopo
     }
-    return dictVals.has(t);
+    return !!dictVals && dictVals.has(t);
+  }
+
+  // 2026-12-19 (IT): testo già in italiano (articoli e lezioni pre-tradotti, pagine con data-it) → non si
+  // manda al traduttore. Conta parole funzione italiane contro inglesi.
+  var IT_W = /\b(il|lo|la|gli|le|di|del|della|delle|dei|che|per|non|una|sono|nel|nella|con|alla|anche|più|questo|questa|come|dalla|dal|sul|sulla|ed|ma|si)\b/gi;
+  var EN_W = /\b(the|and|of|to|is|in|for|with|that|this|are|on|by|from|as|it|be|or|at|an|its|was|has|have|will|not)\b/gi;
+  function alreadyTarget(t) {
+    if (AUTO !== 'it') return false;
+    var it = (t.match(IT_W) || []).length, en = (t.match(EN_W) || []).length;
+    return it > 0 && it > en;
   }
 
   // Parole che restano come sono (marchio, nomi di sezioni) e brevi etichette che
@@ -211,12 +328,14 @@
   }
 
   function wanted(t) {
+    if (t && phrase(t) !== undefined) return true;          // frase curata: vince su tutto (anche sui nomi tenuti in inglese)
     if (KEEP[t.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '')]) return false;   // anche con icone/punteggiatura intorno
     if (!t || t.length < 2 || t.length > 4000) return false;
     if (!/[A-Za-z]{2,}/.test(t)) return false;                // niente lettere latine: numeri o già tradotto (cirillico)
     if (TICKER.test(t) && t.split(/[\s\/]+/).every(function (w) { return w.length <= 4 || /\d/.test(w); })) return false;
     if (/^(https?:\/\/|www\.)\S+$/.test(t) || /^[\w.+-]+@[\w-]+\.[\w.]+$/.test(t)) return false;
-    if (knownTranslation(t) || window.__xfDone(t)) return false;
+    if (/^[A-Z][A-Z0-9.\-]{0,6} · /.test(t)) return false;  // "AAPL · Apple": ticker + nome società, non si traduce
+    if (knownTranslation(t) || window.__xfDone(t) || alreadyTarget(t)) return false;
     return true;
   }
 
@@ -229,6 +348,8 @@
 
   function enqueue(item) {
     var key = item.src;
+    var ph = phrase(key);
+    if (ph !== undefined) { apply(item, ph); return; }
     if (FIXED[key]) { apply(item, FIXED[key]); return; }
     var hit = cacheGet(key);
     if (hit !== null && hit !== undefined) { apply(item, hit); return; }
@@ -256,9 +377,23 @@
     }
   }
 
+  function dictLabel(el) {
+    try {
+      var host = el && el.closest && el.closest('[data-i18n]');
+      if (!host) return undefined;
+      var k = host.getAttribute('data-i18n');
+      var d = (AUTO === 'it' && typeof XENOS_I18N !== 'undefined') ? XENOS_I18N.it : (window.XF_I18N_EXTRA || {})[AUTO];
+      return d && d[k] !== undefined ? String(d[k]) : undefined;
+    } catch (e) { return undefined; }
+  }
+
   function scanText(node) {
     if (seen.get(node) === node.nodeValue) return;            // scritto da noi
     var t = node.nodeValue.trim();
+    var dl = t && dictLabel(node.parentElement);              // etichetta aggiunta dopo dagli script della pagina
+    if (dl !== undefined && dl.trim() !== t && node.parentElement.childNodes.length === 1) {
+      seen.set(node, dl); node.nodeValue = dl; return;
+    }
     if (!wanted(t) || skipped(node.parentElement)) return;
     enqueue({ node: node, src: t });
   }
@@ -319,7 +454,7 @@
       return Promise.all(src.map(function (s) { return gtx(s, AUTO, 'auto').catch(function () { return s; }); }));
     }).then(function (lines) {
       batch.forEach(function (s, i) {
-        var t = brand(s, (lines[i] || '').trim());
+        var t = fixTerms(brand(s, (lines[i] || '').trim()), AUTO);
         if (!t) return;
         cacheSet(s, t);
         (uniq[s] || []).forEach(function (it) { apply(it, t); });
@@ -336,6 +471,7 @@
   }
 
   function start() {
+    window.__xfStarted = true;
     try {
       document.documentElement.lang = AUTO;
       var t = (document.title || '').trim();
@@ -352,8 +488,16 @@
     } catch (e) { /* mai bloccare la pagina */ }
   }
 
-  // dopo il motore lingua (dizionario applicato) e gli script della pagina
-  function later() { setTimeout(start, 400); }
+  // dopo il motore lingua (dizionario applicato) e gli script della pagina; 2026-12-19: e dopo le frasi
+  // curate (/i18n/phrases), altrimenti un testo poteva uscire nella versione automatica — al massimo 2,5 s
+  function later() {
+    setTimeout(function () {
+      if ((window.XF_PHRASES || {})[AUTO] || window.__xfPhrasesReady) { start(); return; }
+      var done = false, go = function () { if (!done) { done = true; start(); } };
+      window.__xfStartWaiting = go;
+      setTimeout(go, 2500);
+    }, 400);
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', later);
   else later();
 })();
