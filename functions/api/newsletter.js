@@ -103,8 +103,18 @@ function confirmEmailHtml(link) {
 </table></td></tr></table></body></html>`;
 }
 
+// valori incollati nel pannello: via spazi e a-capo finali
+function cleanEnv(env) {
+  const out = {};
+  for (const k of ['RESEND_API_KEY', 'RESEND_SEGMENT_ID', 'NEWSLETTER_SECRET', 'NEWSLETTER_FROM']) {
+    out[k] = String(env[k] || '').replace(/\\n/g, '').trim();
+  }
+  return out;
+}
+
 export async function onRequestPost(context) {
-  const { request, env } = context;
+  const { request } = context;
+  const env = cleanEnv(context.env);
   if (!allowedOrigin(request)) return json({ error: 'forbidden' }, 403);
   if (!env.RESEND_API_KEY || !env.NEWSLETTER_SECRET || !env.RESEND_SEGMENT_ID) {
     return json({ error: 'not_configured', message: 'Newsletter not available yet.' }, 503);
@@ -130,7 +140,8 @@ export async function onRequestPost(context) {
 }
 
 export async function onRequestGet(context) {
-  const { request, env } = context;
+  const { request } = context;
+  const env = cleanEnv(context.env);
   const go = (status) => Response.redirect(SITE + '/newsletter?status=' + status, 302);
   const token = new URL(request.url).searchParams.get('c');
   if (!token) return go('error');
