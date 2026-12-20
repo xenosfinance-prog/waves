@@ -24,6 +24,7 @@ move). Both now use only completed sessions (bars dated before today UTC).
 """
 
 import json
+import math
 import os
 import sys
 from datetime import date, datetime, timedelta, timezone
@@ -180,7 +181,35 @@ def quadrant(pchg, oichg, oi_tot=None):
     return "Long liquidation"
 
 
-def analyse(prod, rows, prev_rows, vol_now, vol_avg):
+def oi_not_updated(snap, prev_snap, tol=0.001, share=0.75, min_share_products=0.6):
+    """2026-12-20: OI della fonte NON aggiornato, anche solo in parte. Il sabato (12/12 e 19/12) Yahoo
+    ha ancora l'open interest del giovedì su quasi tutti i contratti: ritocchi di poche decine di
+    contratti (WTI -7 su 1,2 milioni, Brent +23, gas +11, argento +15) uscivano in pagina e nel post
+    come variazione d/d e l'AI ci costruiva sopra "expiry roll" e "OI little changed". La regola del
+    05/12 (OI identico su TUTTI i contratti) non scattava perché qualche contratto era cambiato.
+    Regola: un prodotto è "fermo" se almeno il 75% del suo OI sta in contratti cambiati meno dello
+    0,1%; se lo è la maggioranza dei prodotti (60%), l'OI della seduta non è aggiornato per tutti.
+    Nei giorni normali (01–18/12) al massimo 2 prodotti su 8 superano la soglia, il sabato 7 su 8."""
+    if not prev_snap or not snap:
+        return False
+    n = flat_products = 0
+    for k, rows in snap.items():
+        pm = {r["sym"]: r for r in (prev_snap.get(k) or [])}
+        tot = flat = 0
+        for r in rows:
+            p = pm.get(r["sym"])
+            if p and p.get("oi") and r.get("oi"):
+                tot += r["oi"]
+                if abs(r["oi"] - p["oi"]) <= tol * p["oi"]:
+                    flat += r["oi"]
+        if tot:
+            n += 1
+            if flat >= share * tot:
+                flat_products += 1
+    return n > 0 and flat_products >= max(1, math.ceil(min_share_products * n))
+
+
+def analyse(prod, rows, prev_rows, vol_now, vol_avg, oi_stale=False):
     key, root, ex, name, cont, n, dec, unit = prod
     rows = [r for r in rows if r["oi"] > 0 or r["vol"] > 0]
     if len(rows) < 2:
@@ -212,6 +241,8 @@ def analyse(prod, rows, prev_rows, vol_now, vol_avg):
     # dalla fonte (energia e metalli il 04/12: "OI 0" su tutti, e il flusso risultava vuoto). Non è una
     # variazione zero vera: si mostra "n/a" invece di 0.
     if oi_chg == 0 and prev_map and all(prev_map[r["sym"]]["oi"] == r["oi"] for r in rows if r["sym"] in prev_map):
+        oi_chg = None
+    if oi_stale:   # 2026-12-20: OI della seduta non aggiornato dalla fonte (vedi oi_not_updated)
         oi_chg = None
     ref = active  # price change measured on the most active month (avoids expiry noise)
     pchg = None
@@ -453,7 +484,7 @@ def main():
             hist = json.load(open(HIST, encoding="utf-8"))
         except Exception:
             hist = {}
-    snap, res = {}, []
+    snap, res, fetched = {}, [], []
     prev_day = max((d for d in hist if d < today.isoformat()), default=None)
     prev_snap = hist.get(prev_day) if prev_day else None
     for prod in PRODUCTS:
@@ -472,10 +503,17 @@ def main():
             if r["sym"] in last:
                 r["price"], r["prev_close"], r["vol"] = last[r["sym"]]
         snap[prod[0]] = rows
+        fetched.append((prod, rows, vn, va))
+    # 2026-12-20: prima si raccolgono tutti gli snapshot, poi si decide se l'OI della fonte è aggiornato
+    # (il controllo guarda tutti i prodotti insieme) e solo dopo si calcolano le variazioni
+    oi_stale = oi_not_updated(snap, prev_snap)
+    if oi_stale:
+        print("  ! open interest not updated by the source for most products — OI d/d shown as n/a")
+    for prod, rows, vn, va in fetched:
         try:
-            res.append(analyse(prod, rows, (prev_snap or {}).get(prod[0]), vn, va))
+            res.append(analyse(prod, rows, (prev_snap or {}).get(prod[0]), vn, va, oi_stale=oi_stale))
         except Exception as e:
-            print(f"  ! skipped: {e}")
+            print(f"  ! skipped {prod[3]}: {e}")
     if len(res) < 4:
         print("Too few products — aborting without changes.")
         return 1
@@ -489,6 +527,9 @@ def main():
             same = sum(1 for k in (prev_snap or {})
                        if sum(r["oi"] for r in prev_snap[k]) == sum(r["oi"] for r in hist[older].get(k, [])))
             if prev_snap and same >= len(prev_snap) - 1:
+                oi_sessions = 2
+            # 2026-12-20: anche lo snapshot precedente aggiornato solo in parte (sabato) conta come fermo
+            elif prev_snap and not oi_stale and oi_not_updated(prev_snap, hist[older]):
                 oi_sessions = 2
     for r in res:
         r["oi_sessions"] = oi_sessions
