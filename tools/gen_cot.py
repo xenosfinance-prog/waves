@@ -287,7 +287,7 @@ def telegram_html(res, report_date, release_date, desk=None, oil=None, bias=None
     ext = [r for r in res if r["flag"].startswith("Crowded")]
     divs = [r for r in res if r["divergence"]]
     lines = ["<b>XENOS WAVE · COT POSITIONING</b>",
-             f"<b>Week to Tue {datetime.strptime(report_date, '%Y-%m-%d'):%d %b} · CFTC</b>", "",
+             f"<b>Week to {datetime.strptime(report_date, '%Y-%m-%d'):%a %d %b} · CFTC</b>", "",
              "<pre>" + H.escape("\n".join(rows).rstrip()) + "</pre>"]
     if desk:
         lines += ["<b>Desk read</b>", H.escape(desk), ""]
@@ -320,13 +320,15 @@ def build_page(res, report_date, release_date, now, desk=None, oil=None, bias=No
     desc = (f"Weekly Commitments of Traders analysis (week to {report_date}): managed money and leveraged fund "
             "positioning in WTI, natural gas, gold, silver, copper, S&P 500, Nasdaq 100, euro, yen, pound and "
             "Treasuries, with 3-year COT index and extremes.")
+    # 2026-12-20: il giorno della settimana viene dalla data del report (il CFTC ha datato il report del
+    # 19/12 mercoledì 16/12: in pagina usciva "Week to Tuesday 16 December")
     rd = datetime.strptime(report_date, "%Y-%m-%d")
     mono_note = 'style="font-family:var(--mono);font-size:10px;color:var(--muted)"'
     b = [f'<div class="crumb"><a href="/">Home</a> › {L("COT Positioning", "Posizionamento COT")}</div>',
          f'<h1>{L("COT Report — Futures Positioning", "Report COT — Posizionamento sui futures")}</h1>',
          '<div class="upd">' + L(
-             f'Week to Tuesday {rd:%d %B %Y} · CFTC release {release_date} · Updated {now:%d %b %Y, %H:%M} UTC',
-             f'Settimana fino a martedì {PI.d_long(rd)} · pubblicazione CFTC {PI.release_it(release_date)} · '
+             f'Week to {rd:%A %d %B %Y} · CFTC release {release_date} · Updated {now:%d %b %Y, %H:%M} UTC',
+             f'Settimana fino a {PI.d_day_long(rd)} · pubblicazione CFTC {PI.release_it(release_date)} · '
              f'aggiornato {PI.d_short_time(now)} UTC') + '</div>',
          "<p>" + L(
              "Positioning of speculative traders in the main futures markets, from the CFTC Commitments of Traders "
