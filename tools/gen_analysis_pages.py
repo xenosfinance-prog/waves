@@ -655,6 +655,8 @@ def build_instrument_page(inst, d, ai, now, all_rows):
             + f"{bias_word.lower()} bias on the 1-hour chart"
             + (f", support {s1}" if s1 else "") + (f", resistance {r1}" if r1 else "")
             + ". Elliott Wave and trade scenarios.")   # 2026-11-26: ~160 car., oltre Google taglia
+    if len(desc) > 160:          # 2026-12-21: zone larghe (FTSE, DAX) → chiusura breve
+        desc = desc.replace(". Elliott Wave and trade scenarios.", ". Elliott Wave view.")
 
     b = [f'<div class="crumb"><a href="/">Home</a> › <a href="/analysis/">{L("Daily Analysis", "Analisi giornaliera")}</a> › '
          f'{L(esc(name), esc(name_it))}</div>',
@@ -918,7 +920,7 @@ def build_index(rows, now):
     url = f"{SITE}/analysis/"
     title = "Daily Technical Analysis: Gold, Oil, Forex, Crypto | XenosFinance"  # 2026-12-11: ≤70 car.
     title_it = "Analisi tecnica giornaliera — oro, petrolio, forex, crypto e indici | XenosFinance"
-    desc = "Daily technical analysis for Gold, Oil, Forex, Bitcoin and stock indices: bias, confluence zones, Elliott Wave and trade scenarios with risk/reward. Levels updated live."
+    desc = "Daily technical analysis for Gold, Oil, Forex, Bitcoin and stock indices: bias, support and resistance, Elliott Wave and trade scenarios."  # 2026-12-21 SEO: ≤160 car., oltre viene tagliata
     b = [f'<div class="crumb"><a href="/">Home</a> › {L("Daily Analysis", "Analisi giornaliera")}</div>',
          f"<h1>{L('Daily Technical Analysis', 'Analisi tecnica giornaliera')}</h1>",
          '<div id="lv-upd" hidden></div>',

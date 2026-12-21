@@ -654,8 +654,8 @@ def build_page(r, now):
     mono = 'style="font-family:var(--mono);font-size:10px;color:var(--muted)"'
     title = "Gold Macro Dashboard: Dollar, Real Yields, Fed | XenosFinance"  # 2026-12-11: ≤70 car.
     title_it = "Dashboard macro dell'oro — Dollaro, rendimenti reali, Fed e posizionamento | XenosFinance"
-    desc = ("Gold macro dashboard: US dollar, 10-year real yield (TIPS), Fed rate expectations from Fed funds futures, "
-            "CFTC positioning and GLD flows combined in a transparent −5 to +5 score, with the Elliott Wave count.")
+    desc = ("What is driving gold today: dollar, real yields, Fed expectations, fund positioning and ETF flows "
+            "in one score from −5 to +5, plus the Elliott Wave count.")  # 2026-12-21 SEO: ≤160 car., oltre viene tagliata
     gp = r.get("gold")
     b = [f'<div class="crumb"><a href="/">Home</a> › <a href="/dashboard">Dashboard</a> › '
          f'{L("Gold Macro", "Macro oro")}</div>',

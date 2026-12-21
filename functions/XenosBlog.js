@@ -275,7 +275,9 @@ export async function onRequestGet(context) {
     const rawTitle = plain(a.title);
     const headline = rawTitle.length < 25 && plain(a.intro).length > rawTitle.length
       ? clip(a.intro, 90) : rawTitle;
-    const fullTitle = `${clip(headline, 65)} | XenosFinance`;
+    // 2026-12-21 SEO: ≤70 caratteri (Bing "title too long", Google taglia). Prima 65 + " | XenosFinance"
+    // arrivava a 80 su quasi metà degli articoli: il nome del sito resta solo se ci sta.
+    const fullTitle = headline.length <= 55 ? `${headline} | XenosFinance` : clip(headline, 68);
     const desc = clip(a.excerpt || a.intro || a.conclusion || headline, 158);
     const enUrl = `${SITE}/XenosBlog?slug=${encodeURIComponent(slug)}`;
     const langUrl = l => `${enUrl}&lang=${l}`;
