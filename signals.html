@@ -690,7 +690,7 @@
     <!-- 2026-12-10: setup attivi degli altri motori (MKO, EWS) — dati reali dei tracker del bot -->
     <div id="engine-setups" style="margin:18px 0 22px;border:1px solid var(--border);background:var(--bg2);">
       <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);">
-        <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--gold2);font-weight:700;">Active setups · other engines</div>
+        <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--gold2);font-weight:700;">Published signals · tracking (not broker positions)</div>
         <button onclick="loadEngineSetups(true)" style="background:none;border:1px solid var(--border2);color:#8aa2bb;font-size:10px;letter-spacing:1px;padding:5px 10px;cursor:pointer;">↻ Refresh</button>
       </div>
       <div id="engine-setups-body" style="padding:10px 16px;font-size:12px;color:#8aa2bb;">Loading…</div>
@@ -879,9 +879,9 @@ async function loadEngineSetups(force) {
     const lim = x.entry_type === 'limit';
     if (lim && x.status === 'pending' && x.valid_h && now > x.ts + x.valid_h * 3600) return;   // limit scaduto
     const left = lim && x.status === 'pending' && x.valid_h ? Math.max(0, x.ts + x.valid_h * 3600 - now) / 3600 : null;
-    rows.push({ eng: 'MKO', sym: x.sym, dir: x.dir, order: lim ? 'LIMIT' : 'MARKET', entry: x.entry, sl: x.sl,
+    rows.push({ eng: 'MKO', sym: x.sym, dir: x.dir, order: lim ? 'LIMIT' : 'MARKET', filled: x.status === 'open', entry: x.entry, sl: x.sl,
                 tg: [x.tp1, x.tp2], rr: x.rr1, ts: x.ts,
-                state: x.status === 'open' ? 'open' : ('waiting fill' + (left != null ? ' · ' + left.toFixed(1) + 'h left' : '')) });
+                state: x.status === 'open' ? 'signal active' : ('waiting fill' + (left != null ? ' · ' + left.toFixed(1) + 'h left' : '')) });
   });
   (Array.isArray(ews) ? ews : []).forEach(x => {
     if (x.status !== 'open') return;
@@ -890,7 +890,7 @@ async function loadEngineSetups(force) {
     const t1 = (x.targets || [])[0];
     rows.push({ eng: 'EWS', sym: x.name || x.sym, dir: x.dir, order: 'MARKET', entry: x.entry, sl: x.inv,
                 tg: x.targets || [], rr: risk && t1 != null ? Math.abs(t1 - x.entry) / risk : null, ts: x.ts,
-                state: 'open · wave ' + (x.wave || '?') });
+                state: 'signal active · wave ' + (x.wave || '?') });
   });
   rows.sort((a, b) => b.ts - a.ts);
   // track record reale dei motori (esiti chiusi)
@@ -899,16 +899,18 @@ async function loadEngineSetups(force) {
     return w + l ? `${w}/${w + l} won (${Math.round(100 * w / (w + l))}%)` : 'no closed trades yet';
   };
   const recLine = `<div style="font-size:10px;color:#6f86a3;margin:2px 0 10px;letter-spacing:.5px;">Track record — MKO: ${rec(mko || [], ['tp1', 'tp2'], ['sl'])} · EWS: ${rec(ews || [], ['t1', 't2'], ['sl'])}</div>`;
+  // 2026-12-21: "open" sembrava una posizione sul conto. Qui si segue il segnale pubblicato, non MT5.
+  const note = '<div style="font-size:11px;color:#8aa2bb;margin:0 0 10px;">Follows each published signal until target, stop or expiry. Real positions are in the <a href="/portfolio" style="color:var(--gold2)">Trading Journal</a>.</div>';
   if (!rows.length) { box.innerHTML = recLine + '<div style="padding:8px 0;">No active setups right now.</div>'; return; }
   const th = 'style="text-align:left;padding:6px 8px;font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:#6f86a3;border-bottom:1px solid var(--border);"';
   const td = (x) => `style="padding:7px 8px;border-bottom:1px solid rgba(46,69,112,.5);white-space:nowrap;${x || ''}"`;
-  box.innerHTML = recLine + `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">
+  box.innerHTML = recLine + note + `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">
     <tr><th ${th}>Engine</th><th ${th}>Market</th><th ${th}>Side</th><th ${th}>Order</th><th ${th}>Entry</th><th ${th}>Stop</th><th ${th}>Targets</th><th ${th}>R:R</th><th ${th}>Status</th><th ${th}>Age</th></tr>` +
     rows.map(r => `<tr>
       <td ${td()}><b style="color:var(--gold2)">${r.eng}</b></td>
       <td ${td()}><b style="color:#e2eaf4">${String(r.sym).replace(/</g, '&lt;')}</b></td>
       <td ${td('color:' + (r.dir === 'BUY' ? 'var(--green2)' : 'var(--red2)') + ';font-weight:700;')}>${r.dir === 'BUY' ? '▲ LONG' : '▼ SHORT'}</td>
-      <td ${td()}>${r.order === 'LIMIT' ? '<span style="color:#fbbf24">⏳ LIMIT</span>' : '⚡ MARKET'}</td>
+      <td ${td()}>${r.order === 'LIMIT' ? (r.filled ? '✓ LIMIT · entry reached' : '<span style="color:#fbbf24">⏳ LIMIT</span>') : '⚡ MARKET'}</td>
       <td ${td()}>${f(r.entry)}</td><td ${td('color:var(--red2);')}>${f(r.sl)}</td>
       <td ${td('color:var(--green2);')}>${r.tg.filter(v => v != null).map(f).join(' · ') || '—'}</td>
       <td ${td()}>${r.rr ? '1:' + Number(r.rr).toFixed(1) : '—'}</td>
