@@ -8,6 +8,13 @@ on:
   schedule:
     - cron: "40 6 * * 1-5"
     - cron: "40 21 * * 1-5"
+  # 2026-12-21: il COT esce il sabato e il conteggio 4H cambia con /analysis, ma la pagina oro si
+  # rigenerava solo lun-ven (e il cron di GitHub parte con ore di ritardo): il 21/12 mostrava ancora
+  # il COT dell'8/12 (score -3) e un conteggio 4H opposto a quello di /analysis/gold.
+  workflow_run:
+    workflows: ["COT report", "Daily analysis pages"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch: {}
 
 permissions:
@@ -19,6 +26,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
