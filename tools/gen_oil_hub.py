@@ -129,6 +129,30 @@ def eia_report():
     return None, None, None
 
 
+def natgas_storage(rep, now=None):
+    """Stoccaggi gas più recenti. 2026-12-21: il bot salva il report il mercoledì, ma gli stoccaggi del gas
+    escono il giovedì: dal giovedì al mercoledì dopo la pagina restava indietro di una settimana (21/12:
+    mostrava la settimana al 4/12 invece dell'11/12). Se il dato salvato ha più di 12 giorni (il successivo
+    esce a 13 giorni dalla fine della settimana) si chiede quello nuovo al Worker; mai uno più vecchio."""
+    now = now or datetime.now(timezone.utc)
+    ng = ((rep or {}).get("stats") or {}).get("natgas") or {}
+    try:
+        age = (now.date() - datetime.strptime(ng["period"], "%Y-%m-%d").date()).days
+    except (KeyError, TypeError, ValueError):
+        age = 999
+    if age <= 12:
+        return ng
+    try:
+        r = requests.post(EIA_WORKER_URL, json={"type": "eia_wpsr"}, timeout=45)
+        new = (r.json().get("stats") or {}).get("natgas") or {}
+        if (new.get("change") is not None and new.get("change_5y_avg") is not None
+                and str(new.get("period") or "") > str(ng.get("period") or "")):
+            return new
+    except Exception as e:
+        print(f"  ! natgas storage: EIA worker: {e}")
+    return ng
+
+
 def oil_calendar(now):
     """Eventi del petrolio (scorte, OPEC) da ora in avanti, settimana corrente e prossima."""
     try:

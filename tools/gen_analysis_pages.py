@@ -1051,6 +1051,8 @@ def build_market_clocks(built):
         by = {inst[0]: d for inst, d, ai in built}
         ff, cot = OH._load("futures-flow/latest.json"), OH._load("cot/latest.json")
         rep = OH.eia_report()[0]
+        if rep:     # copia: solo per l'orologio del gas, il report del petrolio non cambia
+            rep = {**rep, "stats": {**(rep.get("stats") or {}), "natgas": OH.natgas_storage(rep)}}
         tnx_f = OC._tnx_factor()     # 2026-11-30: giornaliero da yfinance (/analysis-data non accetta ^TNX)
         for slug in ("natural-gas", "gold", "silver"):
             if slug not in by:
