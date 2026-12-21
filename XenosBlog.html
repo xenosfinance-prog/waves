@@ -234,6 +234,21 @@
   .footer-note { font-family:'IBM Plex Mono',monospace; font-size:0.56rem; color:var(--text-dim); text-align:right; line-height:1.7; }
   @keyframes spin { to{transform:rotate(360deg)} }
   .spinner { display:inline-block; width:14px; height:14px; border:1.5px solid rgba(59,130,246,0.2); border-top-color:var(--gold); border-radius:50%; animation:spin 0.7s linear infinite; vertical-align:middle; margin-right:8px; }
+  /* 2026-12-21: archivio articoli (stesso schema di Trading Ideas), diviso per mese */
+  #blogArchive { margin-top:32px; }
+  .arch-toggle { display:flex; align-items:center; gap:10px; width:100%; background:none; border:none; border-top:1px solid var(--border); padding:16px 0; cursor:pointer; font-family:'IBM Plex Mono',monospace; font-size:0.65rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--gold); text-align:left; }
+  .arch-toggle .arch-arrow { margin-left:auto; font-size:0.7rem; letter-spacing:0; }
+  .arch-month { border-top:1px solid var(--border); }
+  .arch-month summary { display:flex; align-items:center; gap:10px; padding:14px 4px; cursor:pointer; list-style:none; font-family:'IBM Plex Mono',monospace; font-size:0.75rem; color:var(--text-bright); }
+  .arch-month summary::-webkit-details-marker { display:none; }
+  .arch-month summary::after { content:'▾'; margin-left:auto; color:var(--text-dim); }
+  .arch-month[open] summary::after { content:'▴'; }
+  .arch-month summary:hover { color:var(--gold); }
+  .arch-n { color:var(--text-dim); }
+  .arch-links { list-style:none; margin:0; padding:0 4px 16px; }
+  .arch-links li { padding:5px 0; font-size:0.85rem; }
+  .arch-links a { color:var(--text); text-decoration:none; }
+  .arch-month .blog-grid { margin-bottom:20px; }
   @media(max-width:800px){ .blog-grid{grid-template-columns:1fr 1fr;} }
   @media(max-width:500px){ .blog-grid{grid-template-columns:1fr;} .article-meta{flex-direction:column;gap:6px;} }
   .legal-disclaimer {
@@ -439,6 +454,15 @@ var XF=(function(){
   </div>
   <div id="blogGrid" class="blog-grid">
     <div class="loading"><span class="spinner"></span><span data-i18n="label_blog_loading">Loading articles...</span></div>
+  </div>
+  <!-- 2026-12-21: in vista solo gli ultimi BLOG_VISIBLE articoli; gli altri nell'archivio, per mese -->
+  <div id="blogArchive" style="display:none">
+    <button type="button" class="arch-toggle" id="blogArchiveBtn" aria-expanded="false" aria-controls="blogArchiveMonths" onclick="toggleBlogArchive()">
+      <span data-i18n="label_archive">Archive</span>
+      <span id="blogArchiveCount"></span>
+      <span class="arch-arrow" id="blogArchiveArrow">▾</span>
+    </button>
+    <div id="blogArchiveMonths" style="display:none"></div>
   </div>
 </div>
 
@@ -720,7 +744,13 @@ function generateArticleImage(title, category, market) {
   return canvas.toDataURL('image/jpeg',0.92);
 }
 
+// 2026-12-21: articoli in vista; i più vecchi vanno nell'archivio.
+// Stesso numero in functions/XenosBlog.js (BLOG_VISIBLE): se lo cambi qui, cambialo anche lì.
+var BLOG_VISIBLE = 9;
+var _gridRun = 0, _gridLang = null;
+
 async function loadGrid() {
+  var run = ++_gridRun;
   try {
     var res = await fetch(GITHUB_RAW + 'articles/index.json?t=' + Date.now());
     if (!res.ok) throw new Error('Index not found');
@@ -730,16 +760,79 @@ async function loadGrid() {
       grid.innerHTML = '<div class="empty-state"><span data-i18n="label_blog_no_articles">No articles published yet.</span><br><span>' + (typeof window.t === 'function' ? window.t('label_check_back_soon') : 'Check back soon.') + '</span></div>';
       return;
     }
-    grid.innerHTML = '';
     window._blogArticlesRaw = articles; // cache for lang-switch reload
     var lang = getCurrentLang();
     // 2026-10-25: versione italiana pre-generata (i18n/it/articles/index.json);
     // gli articoli non ancora tradotti vengono tradotti al volo in un'unica richiesta.
     // 2026-11-14: stessa cosa per ES/RU/UK (i18n/<lingua>/articles/)
     var itMap = (lang !== 'en') ? await loadItArticleIndex() : {};
-    if (lang !== 'en') await fillMissingCardTranslations(articles, itMap);
-    for (var _ai = 0; _ai < articles.length; _ai++) {
-      var a = articles[_ai];
+    var shown = articles.slice(0, BLOG_VISIBLE), archived = articles.slice(BLOG_VISIBLE);
+    if (lang !== 'en') await fillMissingCardTranslations(shown, itMap);
+    if (run !== _gridRun) return;   // nel frattempo è partito un altro caricamento (cambio lingua)
+    grid.innerHTML = '';
+    shown.forEach(function (a) { grid.appendChild(buildBlogCard(a, itMap)); });
+    renderBlogArchive(archived, itMap);
+    _gridLang = lang;
+  } catch(err) {
+    if (run !== _gridRun) return;
+    document.getElementById('blogGrid').innerHTML = '<div class="empty-state"><span data-i18n="label_blog_error">Error loading articles.</span><br>' + err.message + '</div>';
+  }
+}
+
+function toggleBlogArchive() {
+  var w = document.getElementById('blogArchiveMonths'), open = w.style.display === 'none';
+  w.style.display = open ? 'block' : 'none';
+  document.getElementById('blogArchiveArrow').textContent = open ? '▴' : '▾';
+  document.getElementById('blogArchiveBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+// Un blocco per mese: chiuso contiene solo i link, le card si creano quando si apre il mese.
+function renderBlogArchive(list, itMap) {
+  var wrap = document.getElementById('blogArchiveMonths');
+  document.getElementById('blogArchive').style.display = list.length ? 'block' : 'none';
+  document.getElementById('blogArchiveCount').textContent = '· ' + list.length;
+  var months = [], by = {};
+  list.forEach(function (a) {
+    var k = String(a.publishedAt || '').slice(0, 7);
+    if (!by[k]) { by[k] = []; months.push(k); }
+    by[k].push(a);
+  });
+  wrap.innerHTML = '';
+  months.forEach(function (k) {
+    var items = by[k], d = document.createElement('details');
+    d.className = 'arch-month';
+    d.dataset.month = k;
+    var sum = document.createElement('summary'), name = document.createElement('span'), n = document.createElement('span');
+    name.textContent = k ? monthName(parseInt(k.slice(5), 10) - 1) + ' ' + k.slice(0, 4) : '—';
+    name.setAttribute('data-no-xft', '');
+    n.className = 'arch-n';
+    n.textContent = '· ' + items.length;
+    sum.appendChild(name); sum.appendChild(n); d.appendChild(sum);
+    var ul = document.createElement('ul');
+    ul.className = 'arch-links';
+    ul.setAttribute('data-no-xft', '');
+    items.forEach(function (a) {
+      var li = document.createElement('li'), l = document.createElement('a');
+      l.href = 'https://xenosfinance.com/XenosBlog?slug=' + encodeURIComponent(a.slug);
+      l.textContent = (itMap[a.slug] && itMap[a.slug].title) || a.title || '';
+      li.appendChild(l); ul.appendChild(li);
+    });
+    d.appendChild(ul);
+    var done = false;
+    d.addEventListener('toggle', async function () {
+      if (!d.open || done) return;
+      done = true;
+      if (getCurrentLang() !== 'en') await fillMissingCardTranslations(items, itMap);
+      var g = document.createElement('div');
+      g.className = 'blog-grid';
+      items.forEach(function (a) { g.appendChild(buildBlogCard(a, itMap)); });
+      ul.replaceWith(g);
+    });
+    wrap.appendChild(d);
+  });
+}
+
+function buildBlogCard(a, itMap) {
       var card = document.createElement('div');
       card.className = 'blog-card';
       var itA = itMap[a.slug] || null;
@@ -788,11 +881,7 @@ async function loadGrid() {
           loadArticle(slug);
         });
       })(a.slug, cardTitle, cardExcerpt, thumbHtml, a.readTime || '', (itA && itA.category) || a.category || '');
-      grid.appendChild(card);
-    }
-  } catch(err) {
-    document.getElementById('blogGrid').innerHTML = '<div class="empty-state"><span data-i18n="label_blog_error">Error loading articles.</span><br>' + err.message + '</div>';
-  }
+      return card;
 }
 
 // ── LibreTranslate integration ────────────────────────────────────────────
@@ -1069,6 +1158,8 @@ function showGrid() {
   history.pushState({}, '', window.location.pathname);
   resetDefaultSEO();
   window.scrollTo(0,0);
+  // 2026-12-21: chi arriva direttamente su un articolo non ha ancora la griglia → caricarla ora
+  if (_gridLang !== getCurrentLang()) loadGrid();
 }
 
 window.onpopstate = function(e) {
