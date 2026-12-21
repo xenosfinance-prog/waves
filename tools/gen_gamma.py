@@ -601,13 +601,13 @@ def build_page(res, hist, now):
     if len(res) == 1:
         title = "S&P 500 Gamma Exposure (GEX): Zero Gamma, Call & Put Walls"  # 2026-12-11: ≤70 car.
         title_it = "Gamma Exposure (GEX) dell'S&P 500 — Zero Gamma, call e put wall | XenosFinance"
-        desc = ("Dealer gamma exposure for the S&P 500 (SPX + SPY) from real option chains: zero gamma level, "
-                "positive or negative gamma regime, call wall, put wall, gamma by strike and profile.")
+        desc = ("S&P 500 gamma exposure from real option chains: zero gamma level, call wall, put wall and "
+                "whether dealers calm or amplify today's moves.")  # 2026-12-21 SEO: ≤160 car., oltre viene tagliata
     else:
         title = "Gamma Exposure (GEX): S&P 500, Indices, Gold, Oil — Zero Gamma"   # ≤70 car.
         title_it = "Gamma Exposure (GEX) di S&P 500, indici, oro e petrolio — Zero Gamma | XenosFinance"
-        desc = ("Dealer gamma exposure from real option chains for " + ", ".join(names_en[:-1]) + " and "
-                + names_en[-1] + ": zero gamma level, gamma regime, call wall, put wall, gamma by strike and profile.")
+        desc = ("Gamma exposure for " + ", ".join(names_en[:3]) + (" and more" if len(names_en) > 3 else "")
+                + ": zero gamma, call wall, put wall and whether dealers calm or amplify moves.")  # 2026-12-21 SEO: ≤160 car., oltre viene tagliata
     tabs = "".join(
         f'<button class="gtab{" on" if k == "spx" else ""}" data-k="{k}">{L(MARKETS[k]["name"][0], MARKETS[k]["name"][1])}</button>'
         for k in MARKETS if k in res)

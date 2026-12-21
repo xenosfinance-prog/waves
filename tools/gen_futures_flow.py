@@ -393,9 +393,9 @@ def build_page(res, prev_snap, day, now, desk=None, oil=None, bias=None, it=None
     _st = _cl.get("structure") if _cl else None
     title = "WTI & Brent Futures Curve Today: Contango or Backwardation?"  # 2026-12-16 SEO: parole delle ricerche Bing (wti brent futures curve today)
     title_it = "Curva forward WTI: contango o backwardation? Futures flow petrolio, gas, oro | XenosFinance"
-    desc = ((f"WTI crude oil forward curve on {day:%d %B %Y}: {_st} (M1–M6 spread {_cl['spread_m1m6']:+.2f} {_cl['unit']}). "
-             if _st else f"WTI crude oil forward curve on {day:%d %B %Y}. ") +
-            "Open interest, volume and curves for WTI, Brent, natural gas, gold, silver, copper, S&P 500 and Nasdaq 100 futures.")
+    desc = ((f"WTI futures curve on {day:%d %b %Y}: {_st}, M1–M6 spread {_cl['spread_m1m6']:+.2f} {_cl['unit']}. "
+             if _st else f"WTI futures curve on {day:%d %b %Y}. ") +
+            "Brent, natural gas, gold and index futures: curves, open interest and volume.")  # 2026-12-21 SEO: ≤160 car., oltre viene tagliata
     mono_note = 'style="font-family:var(--mono);font-size:10px;color:var(--muted)"'
     b = ['<div class="crumb"><a href="/">Home</a> › Futures Flow</div>',
          f"<h1>{L('Futures Flow — Open Interest &amp; Curves', 'Futures Flow — Open interest e curve')}</h1>",

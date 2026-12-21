@@ -644,8 +644,7 @@ def build(G, built, now):
     title = "Crude Oil Market Today: WTI & Brent, Forward Curve, EIA | XenosFinance"  # 2026-12-11: ≤70 car. (Bing "title too long")
     title_it = "Petrolio oggi — WTI e Brent, curva forward dei futures, scorte EIA | XenosFinance"
     desc = (f"Crude oil market on {date_h}: WTI {G.fmt(wti['live'], 2)} ({wti['bias']['direction']} bias), "
-            f"Brent {G.fmt(brent['live'], 2)}, Brent–WTI spread, futures curve, latest EIA inventories with desk read "
-            f"and CFTC positioning.")
+            f"Brent {G.fmt(brent['live'], 2)}, futures curve, latest EIA inventories and fund positioning.")  # 2026-12-21 SEO: ≤160 car., oltre viene tagliata
     jsonld = [{"@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc, "url": URL,
                "dateModified": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                "publisher": {"@type": "Organization", "name": "XenosFinance", "url": SITE},

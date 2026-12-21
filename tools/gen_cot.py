@@ -317,9 +317,8 @@ def build_page(res, report_date, release_date, now, desk=None, oil=None, bias=No
     L, it = PI.L, (it or {})
     title = "COT Report: Futures Positioning in Oil, Gold, FX | XenosFinance"  # 2026-12-11: ≤70 car.
     title_it = "Report COT — Posizionamento sui futures: petrolio, oro, indici, valute | XenosFinance"
-    desc = (f"Weekly Commitments of Traders analysis (week to {report_date}): managed money and leveraged fund "
-            "positioning in WTI, natural gas, gold, silver, copper, S&P 500, Nasdaq 100, euro, yen, pound and "
-            "Treasuries, with 3-year COT index and extremes.")
+    desc = (f"COT report, week to {report_date}: how funds are positioned in oil, gold, silver, S&P 500, euro "
+            "and yen, with 3-year extremes and a clear bias read.")  # 2026-12-21 SEO: ≤160 car., oltre viene tagliata
     # 2026-12-20: il giorno della settimana viene dalla data del report (il CFTC ha datato il report del
     # 19/12 mercoledì 16/12: in pagina usciva "Week to Tuesday 16 December")
     rd = datetime.strptime(report_date, "%Y-%m-%d")

@@ -509,8 +509,8 @@ def build_page(res, day, now, en, it, bl, bl_it, chg):
     esc = G.esc
     title = "Crude Oil Implied Volatility Today (OVX): Skew & Options Flow"   # 2026-12-16 SEO: "crude oil options flow/activity" nelle ricerche Bing
     title_it = "Oil Options Monitor — Volatilità implicita, skew e open interest sul petrolio | XenosFinance"
-    desc = (f"Crude oil implied volatility on {day:%d %B %Y}: OVX {res.get('ovx', '')} vs realised volatility, "
-            "put/call skew, open-interest walls and unusual activity in USO options, with WTI-equivalent levels.")
+    desc = (f"Crude oil implied volatility on {day:%d %b %Y}: OVX {res.get('ovx', '')}, put/call skew, "
+            "open-interest walls and unusual options activity, in WTI-equivalent levels.")  # 2026-12-21 SEO: ≤160 car., oltre viene tagliata
     note = 'style="font-family:var(--mono);font-size:10px;color:var(--muted)"'
     # 2026-11-25: se Yahoo non ha ancora la barra OVX della seduta, lo dichiariamo
     ovx_note_en = ovx_note_it = ""
