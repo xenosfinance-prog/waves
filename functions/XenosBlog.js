@@ -13,8 +13,8 @@
  * Article JSON-LD block, and the article title + text pre-filled in
  * #artTitle / #artBody. The page's own JavaScript still runs exactly as
  * before (it re-renders the same article), so users see no difference.
- * Blog index (no ?slug=): the article grid is pre-rendered with real
- * <a href> links to every article (same markup the page's JS builds), so
+ * Blog index (no ?slug=): the latest articles are pre-rendered as cards and
+ * the older ones as real <a href> links in the monthly archive, so
  * Google can discover articles through internal links, not only the
  * sitemap. Any error falls back to the original page.
  */
@@ -198,6 +198,22 @@ function gridHtml(list) {
   }).join('');
 }
 
+// 2026-12-21: in griglia solo gli ultimi BLOG_VISIBLE articoli (stesso numero in XenosBlog.html);
+// gli altri nell'archivio per mese, come semplici link: Google continua a trovarli tutti.
+const BLOG_VISIBLE = 9;
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function archiveHtml(list) {
+  const by = new Map();
+  for (const a of list) {
+    const k = String(a.publishedAt || '').slice(0, 7);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(a);
+  }
+  return [...by].map(([k, items]) => `<details class="arch-month" data-month="${esc(k)}"><summary><span>${k ? `${MONTHS[parseInt(k.slice(5), 10) - 1]} ${esc(k.slice(0, 4))}` : '—'}</span><span class="arch-n">· ${items.length}</span></summary><ul class="arch-links">`
+    + items.map(a => `<li><a href="${SITE}/XenosBlog?slug=${encodeURIComponent(a.slug)}">${esc(plain(a.title || 'XenosFinance market analysis'))}</a></li>`).join('')
+    + '</ul></details>').join('');
+}
+
 // 2026-10-17: barra dei temi sopra la griglia (link reali verso /topics/...)
 const TOPIC_BAR = '<div id="xf-topic-bar" style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;font-family:\'IBM Plex Mono\',monospace;font-size:11px">'
   + `<a href="${SITE}/topics" style="padding:5px 10px;border:1px solid currentColor;text-decoration:none">All topics</a>`
@@ -208,7 +224,13 @@ class Prepend { constructor(html) { this.html = html; } element(el) { el.prepend
 async function renderIndex(env, url, res) {
   const list = await loadIndex(env, url.origin);
   if (!Array.isArray(list) || !list.length) return new HTMLRewriter().on('#gridView', new Prepend(TOPIC_BAR)).transform(res);
-  return new HTMLRewriter().on('#gridView', new Prepend(TOPIC_BAR)).on('#blogGrid', new SetText(gridHtml(list), true)).transform(res);
+  const ok = list.filter(a => a && a.slug && SLUG_RE.test(a.slug));
+  const old = ok.slice(BLOG_VISIBLE);
+  const rw = new HTMLRewriter().on('#gridView', new Prepend(TOPIC_BAR)).on('#blogGrid', new SetText(gridHtml(ok.slice(0, BLOG_VISIBLE)), true));
+  if (old.length) rw.on('#blogArchive', new SetAttr('style', 'display:block'))
+    .on('#blogArchiveCount', new SetText(`· ${old.length}`))
+    .on('#blogArchiveMonths', new SetText(archiveHtml(old), true));
+  return rw.transform(res);
 }
 
 export async function onRequestGet(context) {
