@@ -56,6 +56,12 @@ export async function onRequestGet(context) {
 ${older ? `<a href="/market-brief/${older}" style="color:var(--gold2,#60a5fa);text-decoration:none;">← ${dateLabel(older)}</a>` : ''}
 <a href="/market-brief" style="color:var(--gold2,#60a5fa);text-decoration:none;">Latest brief</a>
 ${newer ? `<a href="/market-brief/${newer}" style="color:var(--gold2,#60a5fa);text-decoration:none;">${dateLabel(newer)} →</a>` : ''}</div>`;
+  // 2026-12-21 SEO: i brief con la data raccolgono migliaia di impressioni in posizione 5-6 ma quasi nessun
+  // clic. Chi arriva (e Google) trova subito le analisi aggiornate dei mercati di cui parla il brief.
+  const A = [['gold', 'Gold'], ['wti-crude-oil', 'WTI crude oil'], ['oil-market', 'Oil market'], ['sp500', 'S&amp;P 500'],
+    ['nasdaq', 'Nasdaq 100'], ['eur-usd', 'EUR/USD'], ['bitcoin', 'Bitcoin']];
+  const todayLinks = `<div style="max-width:1100px;margin:10px auto 0;padding:0 22px;font-family:var(--mono);font-size:12px;line-height:1.9;color:var(--ink2,#b0c4d8);">Where these markets stand today: `
+    + A.map(([h, t]) => `<a href="/analysis/${h}" style="color:#f5c542;text-decoration:none;font-weight:600">${t}</a>`).join(' · ') + '</div>';
   const schema = {
     '@context': 'https://schema.org', '@type': 'NewsArticle', headline: title.split(' | ')[0],
     datePublished: iso, dateModified: iso, url, description: desc,
@@ -90,6 +96,7 @@ ${newer ? `<a href="/market-brief/${newer}" style="color:var(--gold2,#60a5fa);te
       .on('head', new AppendHtml(NAV_CSS))
       .on('nav.masthead-nav', new SetInner(NAV_HTML))
       .on('nav.masthead-nav', new AppendHtml(navDays))
+      .on('nav.masthead-nav', new AppendHtml(todayLinks))
       .on('body', new AppendHtml(NAV_JS))
       .on('body', new AppendHtml('<script src="/tg-banner.js?v=2" defer></script>'))
       .on('body', new AppendHtml('<script src="/xf-translate.js?v=3" defer></script><script src="/mb-it.js?v=1" defer></script>'))
