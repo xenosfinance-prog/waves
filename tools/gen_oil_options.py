@@ -621,12 +621,12 @@ def build_page(res, day, now, en, it, bl, bl_it, chg):
                      "di open interest sono strike con molti contratti aperti — livelli che spesso fanno da magnete o da "
                      "barriera, soprattutto vicino alla scadenza.") + "</p>",
           f'<p {note}>' + Lg(
-              f"Sources: CBOE OVX and NYMEX WTI front month (CL=F) daily closes, USO option chain — via Yahoo Finance. "
+              f"Sources: CBOE OVX and NYMEX WTI front month (CL=F) daily closes, USO option chain. "
               f"WTI-equivalent levels = USO strike × WTI/USO close ratio of {res.get('ratio_date') or '—'} "
               f"({res.get('ratio') or '—'}); approximate because USO holds a mix of contract months. "
               "Not investment advice.",
-              f"Fonti: chiusure giornaliere CBOE OVX e WTI front month NYMEX (CL=F), catena opzioni USO — tramite Yahoo "
-              f"Finance. Livelli equivalenti WTI = strike USO × rapporto WTI/USO del {res.get('ratio_date') or '—'} "
+              f"Fonti: chiusure giornaliere CBOE OVX e WTI front month NYMEX (CL=F), catena opzioni USO. "
+              f"Livelli equivalenti WTI = strike USO × rapporto WTI/USO del {res.get('ratio_date') or '—'} "
               f"({res.get('ratio') or '—'}); approssimati perché USO detiene un mix di scadenze. Non è consulenza "
               "finanziaria.") + "</p>",
           f'<div class="box"><p><b>{Lg("Related", "Correlati")}</b></p><div class="cta">'
