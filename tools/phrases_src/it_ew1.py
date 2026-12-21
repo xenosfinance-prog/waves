@@ -1,6 +1,6 @@
 # Traduzioni italiane curate — pagina Elliott Wave (sezioni 01-06)
 IT = {
-"Free Elliott Wave Analysis Today — Forex, Gold, Oil, Crypto": "Analisi gratuita delle Onde di Elliott oggi — Forex, Oro, Petrolio, Crypto",
+"Free Elliott Wave Forecast & Analysis Today: Gold, Oil, Forex": "Analisi gratuita delle Onde di Elliott oggi — Forex, Oro, Petrolio, Crypto",
 "VOL. I — EDUCATIONAL SERIES": "VOL. I — SERIE DIDATTICA",
 "WAVE THEORY": "TEORIA DELLE ONDE",
 "Educational Series · Market Structure": "Serie didattica · Struttura di mercato",

@@ -168,7 +168,7 @@ P["it"]={
 "Forecast": "Previsione",
 "Forex economic calendar": "Calendario economico forex",
 "Fractal Nature": "Natura frattale",
-"Free Elliott Wave Analysis Today — Forex, Gold, Oil, Crypto": "Analisi gratuita delle Onde di Elliott oggi — Forex, Oro, Petrolio, Crypto",
+"Free Elliott Wave Forecast & Analysis Today: Gold, Oil, Forex": "Analisi gratuita delle Onde di Elliott oggi — Forex, Oro, Petrolio, Crypto",
 "Full Analysis": "Analisi completa",
 "Germany is Europe's largest economy. Above 100 = optimism. Key leading indicator for Eurozone growth.": "La Germania è la prima economia europea. Sopra 100 = ottimismo. Indicatore anticipatore chiave per la crescita dell'Eurozona.",
 "Gold (XAU/USD)": "Oro (XAU/USD)",
