@@ -470,12 +470,6 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
     <div id="ai-im-body" style="padding:20px 24px;min-height:100px;font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.8;background:var(--bg);">
       <span style="letter-spacing:1px;"><span data-i18n="label_click_prefix">Click </span><b style="color:var(--gold)" data-i18n="label_analyse">Analyse</b><span data-i18n="label_click_suffix"> to generate a real-time intermarket analysis based on current live prices — correlations between DXY, Gold, Oil, Bonds, Equities and Crypto.</span></span>
     </div>
-    <!-- PREMIUM GATE OVERLAY — 2026-12-04: nascosto di default (Premium eliminato, AI aperta a tutti) -->
-    <div id="ai-im-gate" style="position:absolute;inset:0;background:rgba(20,29,48,0.93);z-index:10;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:28px 20px;">
-      <div style="font-family:var(--mono);font-size:9px;letter-spacing:3px;color:#3b82f6;">✦ PREMIUM FEATURE</div>
-      <p style="font-size:11px;color:#c8d7e6;margin:0;max-width:280px;line-height:1.6;"><span data-i18n="label_premium_intermarket">Full AI Intermarket Analysis available to Premium members only.</span></p>
-      <button onclick="showPremiumModal()" style="font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:7px 22px;background:#3b82f6;color:#fff;border:none;cursor:pointer;"><span data-i18n="label_unlock_premium">UNLOCK WITH PREMIUM</span></button>
-    </div>
   </div>
 
   <!-- 2026-12-04: TECHNICAL SUMMARY + AI OPTIONS INTERPRETER (spostati da /live-setups, pagina eliminata).
@@ -494,21 +488,6 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
   });
   </script>
 
-  <!-- PREMIUM UNLOCK MODAL -->
-  <div id="premium-modal" style="display:none;position:fixed;inset:0;background:rgba(20,29,48,0.92);z-index:1000;align-items:center;justify-content:center;min-height:200px;">
-    <div style="background:#1a273d;border:1px solid #3b82f6;padding:28px 32px;max-width:360px;width:90%;text-align:center;">
-      <div style="font-family:var(--mono);font-size:9px;letter-spacing:3px;color:#3b82f6;margin-bottom:12px;">✦ PREMIUM ACCESS</div>
-      <p style="font-size:11px;color:#c8d7e6;line-height:1.6;margin:0 0 16px;"><span data-i18n="label_premium_unlock_msg">Enter your premium code to unlock the full AI Intermarket Analysis.</span></p>
-      <input id="premium-code-input" type="text" placeholder="XENOS-PREMIUM-XXXX" style="width:100%;box-sizing:border-box;background:#283851;border:1px solid #3b5273;color:#edf2f8;font-family:var(--mono);font-size:11px;padding:8px 12px;margin-bottom:8px;text-align:center;text-transform:uppercase;"/>
-      <div id="premium-error" style="font-size:9px;color:#ef4444;margin-bottom:8px;display:none;"><span data-i18n="label_invalid_code">Invalid code. Try again.</span></div>
-      <div style="display:flex;gap:8px;justify-content:center;">
-        <button onclick="checkPremiumCode()" style="font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:6px 18px;background:#3b82f6;color:#fff;border:none;cursor:pointer;"><span data-i18n="label_unlock">UNLOCK</span></button>
-        <button onclick="closePremiumModal()" style="font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:6px 18px;background:transparent;color:#8892a4;border:1px solid #3b5273;cursor:pointer;"><span data-i18n="label_cancel">CANCEL</span></button>
-      </div>
-      <p style="font-size:9px;color:#8892a4;margin:12px 0 0;"><span data-i18n="label_no_code">No code?</span> <a href="/support" style="color:#3b82f6;text-decoration:none;">Support XenosFinance →</a></p>
-      <p style="font-size:9px;color:#8892a4;margin:8px 0 0;"><a href="#" onclick="promptFreeAccessDash();return false;" style="color:#5a6b85;text-decoration:none;">Accesso gratuito autorizzato?</a></p>
-    </div>
-  </div>
 
   <div class="bottom-bar">
     <span>© XENOSFINANCE 2026</span>
@@ -877,7 +856,6 @@ async function toggleTA(id) {
     if (window._lastTableResults) buildTable(window._lastTableResults);
     return;
   }
-  if (!isPremium() && !isFreeUnlocked()) { showPremiumModal(); return; }
   const sym = SYMS.find(s => s.id === id);
   if (!sym) return;
   const lang = localStorage.getItem('xenos_lang') || 'en';
@@ -1651,23 +1629,6 @@ function isFreeUnlocked() {
   // 2026-12-02: Premium eliminato — AI gratis per tutti (via /api/ai-free, vedi xf-free-access.js)
   return true;
 }
-function promptFreeAccessDash() {
-  const email = (prompt('Accesso gratuito autorizzato — inserisci la tua email:') || '').trim();
-  if (!email) return;
-  if (typeof xfFreeOk === 'function' && !xfFreeOk(email)) { alert('Accesso gratuito non disponibile per questa email.'); return; }
-  localStorage.setItem('xenos_free_email', email.toLowerCase());
-  closePremiumModal();
-  const gate = document.getElementById('ai-im-gate');
-  if (gate) gate.style.display = 'none';
-  if (typeof xfUpdateLogoutBtn === 'function') xfUpdateLogoutBtn();
-  // FIX 2026-09-21: senza questo, il bottone restava agganciato a
-  // showPremiumModal (impostato al caricamento pagina per i non-premium)
-  // invece che a runIntermarketAI — l'utente vedeva il bottone ma
-  // cliccandolo riapriva sempre il popup, mai l'analisi vera.
-  const btn = document.getElementById('ai-im-btn');
-  if (btn) { btn.textContent = '⟳ ' + String(typeof window.t === 'function' ? window.t('label_analyse') : 'Analyse').replace(/^⟳\s*/, ''); btn.onclick = runIntermarketAI; }
-}
-
 // ── Admin-only check (separato da isPremium: qui vogliamo SOLO te,
 // non i premium generici né gli utenti free-whitelist, per evitare che
 // chiunque possa pubblicare sul canale Telegram reale) ──
@@ -1709,37 +1670,6 @@ async function sendIntermarketToChannel() {
   } catch(e) {
     console.error('[sendIntermarketToChannel] failed:', e);
     if (sendBtn) { sendBtn.textContent = '⚠ Failed'; sendBtn.disabled = false; setTimeout(() => { sendBtn.textContent = '📤 Send to Channel'; }, 3000); }
-  }
-}
-
-function showPremiumModal() {
-  const modal = document.getElementById('premium-modal');
-  const wrapper = document.querySelector('.ai-im-wrapper');
-  if (modal) { modal.style.display = 'flex'; }
-}
-
-function closePremiumModal() {
-  const modal = document.getElementById('premium-modal');
-  if (modal) modal.style.display = 'none';
-}
-
-async function checkPremiumCode() {
-  const codes = window.XF_PREMIUM;
-  const adminCodes = [window.XF_ADMIN_TOKEN];
-  let val = (document.getElementById('premium-code-input').value || '').trim();
-  if (await xfAdminVerify(val)) val = window.XF_ADMIN_TOKEN;
-  else await xfPremiumVerify(val);   // codice premium verificato dal Worker
-  const valUpper = val.toUpperCase();
-  if (codes.includes(valUpper) || adminCodes.includes(val)) {
-    localStorage.setItem('xenos_premium_code', adminCodes.includes(val) ? val : valUpper);
-    xfUpdateLogoutBtn();
-    closePremiumModal();
-    const gate = document.getElementById('ai-im-gate');
-    if (gate) gate.style.display = 'none';
-    const btn = document.getElementById('ai-im-btn');
-    if (btn) { btn.textContent = '⟳ ' + String(typeof window.t === 'function' ? window.t('label_analyse') : 'Analyse').replace(/^⟳\s*/, ''); btn.onclick = runIntermarketAI; }
-  } else {
-    document.getElementById('premium-error').style.display = 'block';
   }
 }
 
@@ -1926,7 +1856,6 @@ function imContextText(ctx) {
 }
 
 async function runIntermarketAI() {
-  if (!isPremium() && !isFreeUnlocked()) { showPremiumModal(); return; }
 
   const btn = document.getElementById('ai-im-btn');
   const body = document.getElementById('ai-im-body');
@@ -2178,16 +2107,6 @@ document.addEventListener('DOMContentLoaded', () => {
   loadUSStocks();
   setInterval(updateAll, 60000);
   setInterval(loadUSStocks, 60000);
-
-  // Gate overlay: hide if premium OR free-unlocked, keep visible otherwise
-  const gate = document.getElementById('ai-im-gate');
-  const btn = document.getElementById('ai-im-btn');
-  if (isPremium() || isFreeUnlocked()) {
-    if (gate) gate.style.display = 'none';
-  } else {
-    // Gate stays visible — btn in header also triggers modal
-    if (btn) { btn.textContent = '✦ Premium'; btn.onclick = showPremiumModal; }
-  }
 
   setInterval(updateSessions, 30000);
 });

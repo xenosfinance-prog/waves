@@ -444,12 +444,6 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
     <div id="ai-cal-brief" style="background:var(--bg2);border:1px solid var(--border);border-left:3px solid var(--gold);padding:20px 24px;font-size:13px;color:var(--ink2);line-height:1.85;min-height:120px;">
       <span style="color:var(--muted);font-family:var(--mono);font-size:11px;" data-i18n="label_click_generate_brief">Click "Generate" to create this week's AI macro brief.</span>
     </div>
-    <!-- PREMIUM GATE OVERLAY — 2026-12-04: nascosto di default (Premium eliminato, AI aperta a tutti) -->
-    <div id="ai-brief-gate" style="position:absolute;inset:0;background:rgba(20,29,48,0.93);display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:28px 20px;z-index:10;">
-      <div style="font-family:var(--mono);font-size:9px;letter-spacing:3px;color:#3b82f6;">✦ PREMIUM FEATURE</div>
-      <p style="font-size:11px;color:#c8d7e6;margin:0;max-width:280px;line-height:1.6;" data-i18n="label_premium_weekly_brief">Full AI Weekly Macro Brief available to Premium members only.</p>
-      <button onclick="showPremiumModal()" style="font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:7px 22px;background:#3b82f6;color:#fff;border:none;cursor:pointer;" data-i18n="label_unlock_premium">UNLOCK WITH PREMIUM</button>
-    </div>
   </div>
 
   <div style="background:var(--bg2);border-top:1px solid var(--border);padding:20px 32px;">
@@ -470,21 +464,6 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
     <span><span data-i18n="label_not_investment_advice">⚠ Not investment advice</span></span>
   </div>
 
-<!-- PREMIUM MODAL -->
-<div id="premium-modal" style="display:none;position:fixed;inset:0;background:rgba(20,29,48,0.92);z-index:9999;align-items:center;justify-content:center;">
-  <div style="background:#1a273d;border:1px solid #3b82f6;padding:28px 32px;max-width:360px;width:90%;text-align:center;">
-    <div style="font-family:var(--mono);font-size:9px;letter-spacing:3px;color:#3b82f6;margin-bottom:12px;">✦ PREMIUM ACCESS</div>
-    <p style="font-size:11px;color:#c8d7e6;line-height:1.6;margin:0 0 16px;"><span data-i18n="label_premium_unlock_calendar">Enter your premium code to unlock AI analysis features.</span></p>
-    <input id="premium-code-input" type="text" placeholder="XENOS-PREMIUM-XXXX" style="width:100%;box-sizing:border-box;background:#283851;border:1px solid #3b5273;color:#edf2f8;font-family:var(--mono);font-size:11px;padding:8px 12px;margin-bottom:8px;text-align:center;text-transform:uppercase;"/>
-    <div id="premium-error" style="font-size:9px;color:#ef4444;margin-bottom:8px;display:none;"><span data-i18n="label_invalid_code">Invalid code. Try again.</span></div>
-    <div style="display:flex;gap:8px;justify-content:center;">
-      <button onclick="checkPremiumCode()" style="font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:6px 18px;background:#3b82f6;color:#fff;border:none;cursor:pointer;"><span data-i18n="label_unlock">UNLOCK</span></button>
-      <button onclick="closePremiumModal()" style="font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:6px 18px;background:transparent;color:#8892a4;border:1px solid #3b5273;cursor:pointer;"><span data-i18n="label_cancel">CANCEL</span></button>
-    </div>
-    <p style="font-size:9px;color:#8892a4;margin:12px 0 0;"><span data-i18n="label_no_code">No code?</span> <a href="/support" style="color:#3b82f6;text-decoration:none;">Support XenosFinance →</a></p>
-    <p style="font-size:9px;color:#8892a4;margin:8px 0 0;"><a href="#" onclick="promptFreeAccessCal();return false;" style="color:#5a6b85;text-decoration:none;">Accesso gratuito autorizzato?</a></p>
-  </div>
-</div>
 
 </div>
 
@@ -1153,41 +1132,6 @@ function isFreeUnlocked() {
   // 2026-12-02: Premium eliminato — AI gratis per tutti (via /api/ai-free, vedi xf-free-access.js)
   return true;
 }
-function promptFreeAccessCal() {
-  const email = (prompt('Accesso gratuito autorizzato — inserisci la tua email:') || '').trim();
-  if (!email) return;
-  if (typeof xfFreeOk === 'function' && !xfFreeOk(email)) { alert('Accesso gratuito non disponibile per questa email.'); return; }
-  localStorage.setItem('xenos_free_email', email.toLowerCase());
-  closePremiumModal();
-  if (typeof xfUpdateLogoutBtn === 'function') xfUpdateLogoutBtn();
-  if (window._pendingAnalyzeIdx !== undefined) { analyzeEvent(window._pendingAnalyzeIdx); window._pendingAnalyzeIdx = undefined; }
-}
-
-function showPremiumModal() {
-  document.getElementById('premium-modal').style.display = 'flex';
-}
-
-function closePremiumModal() {
-  document.getElementById('premium-modal').style.display = 'none';
-}
-
-async function checkPremiumCode() {
-  const codes = window.XF_PREMIUM;
-  const adminCodes = [window.XF_ADMIN_TOKEN];
-  let val = (document.getElementById('premium-code-input').value || '').trim();
-  if (await xfAdminVerify(val)) val = window.XF_ADMIN_TOKEN;
-  else await xfPremiumVerify(val);   // codice premium verificato dal Worker
-  if (codes.includes(val.toUpperCase()) || adminCodes.includes(val)) {
-    localStorage.setItem('xenos_premium_code', val);
-    xfUpdateLogoutBtn();
-    closePremiumModal();
-    if (window._pendingAnalyzeIdx !== undefined) { analyzeEvent(window._pendingAnalyzeIdx); window._pendingAnalyzeIdx = undefined; }
-    else { const gate = document.getElementById('ai-brief-gate'); if (gate) gate.style.display = 'none'; }
-  } else {
-    document.getElementById('premium-error').style.display = 'block';
-  }
-}
-
 // ── LibreTranslate integration ────────────────────────────────────────────
 const _ltCacheCal = {};
 
@@ -1476,7 +1420,6 @@ function calHistoryBlock(h) {
 }
 
 async function analyzeEvent(evIdx) {
-  if (!isPremium() && !isFreeUnlocked()) { window._pendingAnalyzeIdx = evIdx; showPremiumModal(); return; }
 
   const ev = window._evData && window._evData[evIdx];
   if (!ev) return;

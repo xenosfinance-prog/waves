@@ -1415,17 +1415,6 @@ canvas { display: block; }
       </div>
     </div>
 
-    <!-- PREMIUM GATE -->
-    <div id="bot-signals-gate" style="display:none;background:var(--bg2);border:1px solid var(--border);padding:32px;text-align:center;margin-bottom:24px;">
-      <div style="font-size:9px;letter-spacing:4px;color:var(--gold);text-transform:uppercase;margin-bottom:12px;">✦ <span data-i18n="label_premium_feature">Premium Feature</span></div>
-      <p style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:20px;"><span data-i18n="label_premium_bot_signals_msg">Enter your premium code to access EW &amp; AI Bot Setups.</span></p>
-      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-        <input type="password" id="botSignalsPw" placeholder="Premium code" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px 14px;font-family:var(--mono);font-size:11px;letter-spacing:1px;outline:none;width:220px;" onkeydown="if(event.key==='Enter')unlockBotSignals()">
-        <button onclick="unlockBotSignals()" style="background:var(--gold);color:#000;border:none;padding:8px 20px;font-family:var(--mono);font-size:10px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;"><span data-i18n="label_unlock_btn">Unlock</span></button>
-      </div>
-      <div id="botSignalsErr" style="font-family:var(--mono);font-size:10px;color:#ef4444;margin-top:10px;display:none;"><span data-i18n="label_invalid_code">Invalid code. Try again.</span></div>
-      <p style="font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:12px;"><span data-i18n="label_no_code">No code?</span> <a href="/support" style="color:var(--gold);text-decoration:none;">Support XenosFinance →</a></p>
-    </div>
 
     <!-- SIGNALS FEED (hidden until unlocked) -->
     <div id="bot-signals-feed" style="display:block;">
@@ -1942,95 +1931,9 @@ function isFreeUnlocked() {
   // 2026-12-02: Premium eliminato — AI gratis per tutti (via /api/ai-free, vedi xf-free-access.js)
   return true;
 }
-function promptFreeAccessEW(feature) {
-  const email = (prompt('Accesso gratuito autorizzato — inserisci la tua email:') || '').trim();
-  if (!email) return false;
-  if (typeof xfFreeOk === 'function' && !xfFreeOk(email)) { alert('Accesso gratuito non disponibile per questa email.'); return false; }
-  localStorage.setItem('xenos_free_email', email.toLowerCase());
-  const modal = document.getElementById('xf-premium-modal');
-  if (modal) modal.style.display = 'none';
-  if (typeof xfUpdateLogoutBtn === 'function') xfUpdateLogoutBtn();
-  return true;
-}
-
 // ── Premium gate helper ───────────────────────────────────────────────────────
-const XFPremium = {
-  gate(feature) {
-    if (isPremium() || isAdmin()) return true;
-    // Free whitelist: SOLO per la feature 'elliott' (EW AI) — mai per altro,
-    // così non tocca bot-signals, admin o qualunque altro perk premium.
-    if (feature === 'elliott' && isFreeUnlocked()) return true;
-    // Mostra modal unlock
-    const modal = document.getElementById('xf-premium-modal');
-    if (modal) {
-      modal.style.display = 'flex';
-    } else {
-      // Fallback: crea modal al volo
-      const m = document.createElement('div');
-      m.id = 'xf-premium-modal';
-      m.style.cssText = 'position:fixed;inset:0;background:rgba(20,29,48,0.92);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;';
-      m.innerHTML = `<div style="background:var(--bg2);border:1px solid var(--border);padding:32px;max-width:380px;width:100%;text-align:center;">
-        <div style="font-family:var(--mono);font-size:9px;letter-spacing:3px;color:#3b82f6;margin-bottom:12px;">✦ PREMIUM FEATURE</div>
-        <p style="font-size:12px;color:var(--ink2);line-height:1.6;margin:0 0 16px;">AI Elliott Wave Analysis is available to Premium members only.</p>
-        <input type="password" id="xf-pm-input" placeholder="Enter premium code" style="width:100%;padding:8px 12px;background:var(--bg);border:1px solid var(--border);color:var(--ink);font-family:var(--mono);font-size:11px;box-sizing:border-box;margin-bottom:8px;">
-        <div id="xf-pm-err" style="display:none;font-family:var(--mono);font-size:9px;color:#ef4444;margin-bottom:8px;">⚠ Invalid code</div>
-        <div style="display:flex;gap:8px;justify-content:center;">
-          <button onclick="XFPremium._unlock()" style="font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:7px 20px;background:#3b82f6;color:#fff;border:none;cursor:pointer;">UNLOCK</button>
-          <button onclick="document.getElementById('xf-premium-modal').style.display='none'" style="font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:7px 20px;background:transparent;border:1px solid var(--border);color:var(--muted);cursor:pointer;">CANCEL</button>
-        </div>
-        <p style="font-size:9px;color:#5a6b85;margin:12px 0 0;"><a href="#" onclick="promptFreeAccessEW('elliott');return false;" style="color:#5a6b85;text-decoration:none;">Accesso gratuito autorizzato?</a></p>
-      </div>`;
-      document.body.appendChild(m);
-    }
-    return false;
-  },
-  async _unlock() {
-    const input = document.getElementById('xf-pm-input');
-    const err = document.getElementById('xf-pm-err');
-    if (!input) return;
-    let val = input.value.trim();
-    if (await xfAdminVerify(val)) { window._xfAdminPw = val; val = window.XF_ADMIN_TOKEN; } else await xfPremiumVerify(val);
-    if (PREMIUM_CODES.includes(val.toUpperCase()) || ADMIN_CODES.includes(val)) {
-      localStorage.setItem('xenos_premium_code', ADMIN_CODES.includes(val) ? val : val.toUpperCase());
-      document.getElementById('xf-premium-modal').style.display = 'none';
-      input.value = '';
-      if (err) err.style.display = 'none';
-    } else {
-      if (err) err.style.display = 'block';
-      input.value = '';
-    }
-  }
-};
-
-async function premiumLogin(){
-  if (!document.getElementById('premiumPw')) return;   // 2026-11-27: scheda Premium rimossa
-  let code = document.getElementById('premiumPw').value.trim();
-  if (await xfAdminVerify(code)) { window._xfAdminPw = code; code = window.XF_ADMIN_TOKEN; } else await xfPremiumVerify(code);
-  if(ADMIN_CODES.includes(code)){
-    localStorage.setItem('xenos_premium_code', code);
-    isAdminUnlocked = true;
-    xfShowEwsGenerator();
-    document.getElementById('admin-login-area').style.display='none';
-    document.getElementById('adminPanel').style.display='block';
-    const strip=document.getElementById('adminPublishStrip');
-    if(strip) strip.style.display='block';
-    const pubBtn=document.getElementById('publishFromAnalysisBtn');
-    if(pubBtn) pubBtn.style.display='inline-block';
-    renderPublicFeed();
-  } else if(PREMIUM_CODES.includes(code.toUpperCase())){
-    localStorage.setItem('xenos_premium_code', code.toUpperCase());
-    // Premium user: hide login gate, unlock Section 09 bot signals only
-    document.getElementById('admin-login-area').style.display='none';
-    botSignalsUnlocked = true;
-    document.getElementById('bot-signals-gate').style.display = 'none';
-    document.getElementById('bot-signals-feed').style.display = 'block';
-    loadBotSignals();
-    renderPublicFeed();
-  } else {
-    document.getElementById('adminErr').textContent='⚠ Invalid code';
-    document.getElementById('premiumPw').value='';
-  }
-}
+// 2026-12-22: Premium eliminato — nessun blocco (il limite giornaliero è in /api/ai-free)
+const XFPremium = { gate() { return true; } };
 
 // Auto-unlock se admin già loggato; mostra gate login solo se sei admin
 document.addEventListener('DOMContentLoaded', () => {
@@ -3996,23 +3899,6 @@ function renderEWSketch(analysis, symbol, tf){
 const TRADING_IDEAS_URL = '/ew_signals/signals.json';
 let botSignalsUnlocked = false;
 let currentBotTab = 'ew';
-
-async function unlockBotSignals() {
-  let code = document.getElementById('botSignalsPw').value.trim();
-  if (await xfAdminVerify(code)) { window._xfAdminPw = code; code = window.XF_ADMIN_TOKEN; } else await xfPremiumVerify(code);
-  if (PREMIUM_CODES.includes(code.toUpperCase()) || ADMIN_CODES.includes(code)) {
-    localStorage.setItem('xenos_premium_code', code);
-    botSignalsUnlocked = true;
-    document.getElementById('bot-signals-gate').style.display = 'none';
-    document.getElementById('bot-signals-feed').style.display = 'block';
-    loadBotSignals();
-  } else {
-    const err = document.getElementById('botSignalsErr');
-    err.style.display = 'block';
-    document.getElementById('botSignalsPw').value = '';
-    setTimeout(() => err.style.display = 'none', 3000);
-  }
-}
 
 function switchBotTab(tab) {
   // No-op — tabs removed, kept for compatibility with any old references
