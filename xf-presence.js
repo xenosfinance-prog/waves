@@ -11,6 +11,9 @@
       return;
     }
     if (!/(^|\.)xenosfinance\.com$/.test(host)) return;
+    /* 2026-12-22: pagine dentro un riquadro (es. /technical-summary?embed=1 nella Dashboard) non contano:
+       mandavano un secondo battito e gonfiavano le pagine viste (Dashboard/Technical Summary +1 al minuto ciascuna) */
+    if (window.top !== window.self) return;
     if (window.__xfPresenceOn) return;
     window.__xfPresenceOn = true;
     if (navigator.webdriver) return;
