@@ -81,7 +81,12 @@ export const NAV_HTML = `
         <a href="${SITE}/analysis/" data-i18n="nav_analysis">📊 Daily Analysis</a>
       </div>
     </div>
-    <a class="nav-btn" href="${SITE}/xenoswaves_charts"><span data-i18n="nav_charts">◈ Charts</span></a>
+    <div class="nav-dropdown">
+      <a class="nav-btn nav-trig" href="${SITE}/xenoswaves_charts"><span data-i18n="nav_charts">◈ Charts</span><span class="nav-caret">▾</span></a>
+      <div class="nav-dropdown-menu">
+        <a href="${SITE}/workstation">🖥 Workstation</a>
+      </div>
+    </div>
     <a class="nav-btn" href="${SITE}/XenosBlog"><span data-i18n="nav_blog">✦ AI Blog</span></a>
     <div class="nav-dropdown">
       <a class="nav-btn nav-trig" href="${SITE}/trading-ideas"><span data-i18n="nav_ideas">💡 Trading Ideas</span><span class="nav-caret">▾</span></a>
