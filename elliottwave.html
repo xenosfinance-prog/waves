@@ -1404,6 +1404,18 @@ canvas { display: block; }
       <div id="ew-public-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px;"></div>
       <div id="ew-public-empty" style="display:none;background:var(--bg2);border:1px solid var(--border);padding:24px;text-align:center;font-family:var(--mono);font-size:10px;letter-spacing:2px;color:var(--muted);">No active setups right now — new market reads appear here as soon as they are published.</div>
 
+      <!-- 2026-12-22: conteggi pubblicati senza ingresso operativo, separati dai setup -->
+      <div id="ew-counts-block" style="display:none;margin-top:32px;">
+        <div style="display:flex;align-items:center;gap:10px;font-size:9px;letter-spacing:4px;color:var(--gold);text-transform:uppercase;margin-bottom:8px;">
+          <span style="width:7px;height:7px;border-radius:50%;background:#eab308;"></span>
+          <span>Wave counts</span>
+          <span id="ew-counts-count" style="color:var(--muted);letter-spacing:2px;"></span>
+        </div>
+        <p style="font-size:13px;color:var(--ink2);line-height:1.6;margin:0 0 16px;">Where the market stands in the wave structure. There is no entry on these: they become a setup only if the conditions in the text are met.</p>
+        <div id="ew-counts-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px;"></div>
+        <div id="ew-counts-empty" style="display:none;"></div>
+      </div>
+
       <div id="ew-archive-block" style="display:none;margin-top:32px;">
         <button id="ew-archive-toggle" onclick="ewToggleArchive()" style="display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;border-top:1px solid var(--border);padding:16px 0 0;cursor:pointer;font-family:var(--mono);font-size:9px;letter-spacing:4px;color:var(--muted);text-transform:uppercase;text-align:left;">
           <span>Archive</span>
@@ -3985,6 +3997,14 @@ function ewCardLevels(idea) {
   };
 }
 
+// 2026-12-22: analisi con il solo conteggio (il testo dice "No new entry" / "No trade"): non è un setup.
+// Prima usciva tra gli "Active setups" con ENTRY e ● ACTIVE. Campo no_trade dal bot, altrimenti letto dal testo.
+function ewNoTrade(idea) {
+  if (idea.no_trade === true) return true;
+  if (idea.entry != null) return false;
+  return /\bno new entry\b|\bno trade\b/i.test(String(idea.analysis || ''));
+}
+
 function renderBotCards(ideas, listId, emptyId) {
   const list = document.getElementById(listId);
   const empty = document.getElementById(emptyId);
@@ -4001,7 +4021,8 @@ function renderBotCards(ideas, listId, emptyId) {
     const isLong = bias === 'LONG' || bias === 'BUY';
     const isShort = bias === 'SHORT' || bias === 'SELL';
     const biasColor = isLong ? '#22c55e' : isShort ? '#ef4444' : '#94a3b8';
-    const biasLabel = isLong ? '▲ LONG' : isShort ? '▼ SHORT' : '◆ NEUTRAL';
+    const noTrade = ewNoTrade(idea);
+    const biasLabel = isLong ? (noTrade ? '▲ BULLISH' : '▲ LONG') : isShort ? (noTrade ? '▼ BEARISH' : '▼ SHORT') : '◆ NEUTRAL';
     const waveIcon = {'1':'①','2':'②','3':'③','4':'④','5':'⑤','A':'🅐','B':'🅑','C':'🅒'}[idea.wave_num] || '🌊';
     const date = idea.timestamp ? new Date(idea.timestamp).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '—';
     const dec = idea.ticker && idea.ticker.includes('USD') ? 4 : 2;
@@ -4025,14 +4046,14 @@ function renderBotCards(ideas, listId, emptyId) {
           </div>
         </div>
         <div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:2px;margin-bottom:10px;">Wave ${waveIcon} · ${(idea.wave_phase||'MTF').replace(/</g,'&lt;')} · ${date}</div>
-        ${ewStatusBadge(idea._st)}
+        ${ewStatusBadge(idea._st, noTrade)}
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px;">
           <div style="background:var(--bg);padding:8px;text-align:center;">
-            <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:1px;margin-bottom:3px;">ENTRY</div>
+            <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:1px;margin-bottom:3px;">${noTrade ? 'PRICE THEN' : 'ENTRY'}</div>
             <div style="font-family:var(--mono);font-size:11px;">${fmt(ewCardLevels(idea).entry)}</div>
           </div>
           <div style="background:var(--bg);padding:8px;text-align:center;">
-            <div style="font-family:var(--mono);font-size:8px;color:#22c55e;letter-spacing:1px;margin-bottom:3px;">TARGET</div>
+            <div style="font-family:var(--mono);font-size:8px;color:#22c55e;letter-spacing:1px;margin-bottom:3px;">${noTrade ? 'OBJECTIVE' : 'TARGET'}</div>
             <div style="font-family:var(--mono);font-size:11px;color:#22c55e;">${fmt(ewCardLevels(idea).target)}</div>
           </div>
           <div style="background:var(--bg);padding:8px;text-align:center;">
@@ -4110,15 +4131,20 @@ function ewEvalSetup(idea, candles) {
   return ageDays > EW_SETUP_MAX_DAYS ? { s: 'expired', at: endTs } : { s: 'active' };
 }
 
-function ewStatusBadge(st) {
+function ewStatusBadge(st, noTrade) {
   if (!st) return '';
   const d = st.at ? ' · ' + new Date(st.at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '';
-  const cfg = {
+  const cfg = (noTrade ? {
+    active:  ['◌ WAVE COUNT · NO TRADE', '#eab308'],
+    target:  ['✓ OBJECTIVE REACHED' + d, '#22c55e'],
+    stopped: ['✕ COUNT INVALIDATED' + d, '#ef4444'],
+    expired: ['⌛ EXPIRED' + d, '#94a3b8']
+  } : {
     active:  ['● ACTIVE', '#3b82f6'],
     target:  ['🎯 TARGET HIT' + d, '#22c55e'],
     stopped: ['✕ STOP / INVALIDATION HIT' + d, '#ef4444'],
     expired: ['⌛ EXPIRED' + d, '#94a3b8']
-  }[st.s];
+  })[st.s];
   if (!cfg) return '';
   return `<div style="display:inline-block;font-family:var(--mono);font-size:9px;letter-spacing:1px;padding:3px 8px;margin-bottom:10px;border:1px solid ${cfg[1]};color:${cfg[1]};">${cfg[0]}</div>`;
 }
@@ -4140,12 +4166,17 @@ async function ewRenderSplit(ideas) {
     need[key].forEach(i => { i._st = ewEvalSetup(i, candles); });
   }));
 
-  const active = sorted.filter(i => i._st.s === 'active');
+  const open = sorted.filter(i => i._st.s === 'active');
+  const active = open.filter(i => !ewNoTrade(i));
+  const counts = open.filter(ewNoTrade);
   const closed = sorted.filter(i => i._st.s !== 'active');
   const archive = isAdmin() ? closed : closed.slice(0, EW_ARCHIVE_PUBLIC);
 
   renderBotCards(active, 'ew-public-list', 'ew-public-empty');
   document.getElementById('ew-active-count').textContent = active.length ? '· ' + active.length : '';
+  document.getElementById('ew-counts-block').style.display = counts.length ? 'block' : 'none';
+  document.getElementById('ew-counts-count').textContent = counts.length ? '· ' + counts.length : '';
+  renderBotCards(counts, 'ew-counts-list', 'ew-counts-empty');
   const blk = document.getElementById('ew-archive-block');
   blk.style.display = archive.length ? 'block' : 'none';
   document.getElementById('ew-archive-count').textContent = archive.length ? '· ' + archive.length : '';
@@ -4194,7 +4225,8 @@ async function openEWSignalModal(id) {
   const isLong = bias === 'LONG' || bias === 'BUY';
   const isShort = bias === 'SHORT' || bias === 'SELL';
   const biasColor = isLong ? '#22c55e' : isShort ? '#ef4444' : '#94a3b8';
-  const biasLabel = isLong ? '▲ LONG' : isShort ? '▼ SHORT' : '◆ NEUTRAL';
+  const noTrade = ewNoTrade(idea);
+  const biasLabel = isLong ? (noTrade ? '▲ BULLISH' : '▲ LONG') : isShort ? (noTrade ? '▼ BEARISH' : '▼ SHORT') : '◆ NEUTRAL';
   const waveIcon = {'1':'①','2':'②','3':'③','4':'④','5':'⑤','A':'🅐','B':'🅑','C':'🅒'}[idea.wave_num] || '🌊';
   const date = idea.timestamp ? new Date(idea.timestamp).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
   const dec = idea.ticker && idea.ticker.includes('USD') ? 4 : 2;
@@ -4218,8 +4250,8 @@ async function openEWSignalModal(id) {
     </div>
     ${idea.image_url ? `<div style="margin-bottom:14px;position:relative;"><img src="${idea.image_url}" style="width:100%;max-height:360px;object-fit:contain;display:block;border:1px solid var(--border);background:#000;" onerror="this.parentElement.style.display='none'">${adminMode?`<button onclick="event.stopPropagation();deleteEWChartImg('${idea.id}')" style="position:absolute;top:8px;right:8px;font-family:var(--mono);font-size:9px;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.5);color:#ef4444;padding:4px 10px;cursor:pointer;">✕ DEL CHART</button>`:''}</div>` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;">
-      <div style="background:var(--bg);padding:10px;text-align:center;border:1px solid var(--border);"><div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:1px;margin-bottom:3px;">ENTRY</div><div style="font-family:var(--mono);font-size:13px;">${fmt(ewCardLevels(idea).entry)}</div></div>
-      <div style="background:var(--bg);padding:10px;text-align:center;border:1px solid var(--border);"><div style="font-family:var(--mono);font-size:8px;color:#22c55e;letter-spacing:1px;margin-bottom:3px;">TARGET</div><div style="font-family:var(--mono);font-size:13px;color:#22c55e;">${fmt(ewCardLevels(idea).target)}</div></div>
+      <div style="background:var(--bg);padding:10px;text-align:center;border:1px solid var(--border);"><div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:1px;margin-bottom:3px;">${noTrade ? 'PRICE THEN' : 'ENTRY'}</div><div style="font-family:var(--mono);font-size:13px;">${fmt(ewCardLevels(idea).entry)}</div></div>
+      <div style="background:var(--bg);padding:10px;text-align:center;border:1px solid var(--border);"><div style="font-family:var(--mono);font-size:8px;color:#22c55e;letter-spacing:1px;margin-bottom:3px;">${noTrade ? 'OBJECTIVE' : 'TARGET'}</div><div style="font-family:var(--mono);font-size:13px;color:#22c55e;">${fmt(ewCardLevels(idea).target)}</div></div>
       <div style="background:var(--bg);padding:10px;text-align:center;border:1px solid var(--border);"><div style="font-family:var(--mono);font-size:8px;color:#ef4444;letter-spacing:1px;margin-bottom:3px;">${ewCardLevels(idea).stopLabel}</div><div style="font-family:var(--mono);font-size:13px;color:#ef4444;">${fmt(ewCardLevels(idea).stop)}</div></div>
     </div>
     <div style="background:var(--bg);padding:14px;margin-bottom:14px;border-left:2px solid var(--gold);">
