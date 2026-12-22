@@ -7,7 +7,7 @@ un'unica pagina indicizzabile, rigenerata insieme alle pagine /analysis (sei
 volte al giorno, GitHub Actions). Solo dati reali:
   - WTI e Brent: prezzo, bias, supporti/resistenze, Elliott 4H → dagli stessi
     calcoli delle pagine /analysis (passati da gen_analysis_pages.py)
-  - spread Brent–WTI: chiusure giornaliere dei futures (Yahoo), ultimi 6 mesi
+  - spread Brent–WTI: settlement giornalieri, stesso mese di consegna (futures-flow/history.json)
   - curva dei futures e flussi: futures-flow/latest.json (CME)
   - scorte EIA: data/eia_wpsr_last.json (salvato dal bot quando pubblica il
     report, con il consenso della settimana) oppure il Worker EIA; lettura del
@@ -21,7 +21,7 @@ Un errore qui non ferma mai le pagine /analysis (chiamato in try/except).
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -95,23 +95,45 @@ def _load(rel):
 
 
 # ───────────────────────── dati ─────────────────────────
-def spread_history(E):
-    """Chiusure giornaliere WTI e Brent, serie CONTINUE front-month di entrambi → [(data, spread)].
-    Non fetch_candles: per CL=F usa il contratto esplicito (es. CLZ26), e mesi fa quel contratto era
-    un mese lontano, sotto il front in backwardation → spread storico gonfiato (+$10–15)."""
-    # 2026-11-30: yfinance/pandas importati qui — il modulo E (client del motore su Railway) non li espone più
-    # dallo spostamento del motore nel repo privato ("E has no attribute yf": grafico dello spread assente)
-    import pandas as pd
-    import yfinance as yf
+MESI_IT = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
+           "novembre", "dicembre"]
 
-    def closes(sym):
-        df = yf.download(sym, interval="1d", period="6mo", progress=False, auto_adjust=True)
-        if pd.api.types.is_list_like(df.columns) and getattr(df.columns, "nlevels", 1) > 1:
-            df.columns = df.columns.get_level_values(0)
-        return {str(i)[:10]: float(v) for i, v in df["Close"].dropna().items()}
-    a, b = closes("CL=F"), closes("BZ=F")
-    days = sorted(set(a) & set(b))
-    return [(d, b[d] - a[d]) for d in days]
+
+def ym_label(ym):
+    """'2027-03' → ('March 2027', 'marzo 2027')."""
+    d = datetime.strptime(ym, "%Y-%m")
+    return f"{d:%B %Y}", f"{MESI_IT[d.month - 1]} {d.year}"
+
+
+def spread_history(hist=None, flow=None):
+    """2026-12-22: spread Brent–WTI sullo STESSO mese di consegna → (mese 'YYYY-MM', [(sessione, spread)]).
+    Prima si usavano le serie continue CL=F e BZ=F: cambiano contratto in giorni diversi (il Brent è un mese avanti)
+    e lo storico faceva salti finti, es. 4,66 → 10,92 $ tra il 22 e il 23/9; media e percentile erano sbagliati.
+    Ora: settlement salvati ogni mattina da gen_futures_flow (futures-flow/history.json), un solo mese per TUTTO
+    lo storico = il primo mese (M1) del Brent nella tabella della curva. Nessun cambio di contratto nella serie."""
+    hist = hist if hist is not None else (_load("futures-flow/history.json") or {})
+    flow = flow if flow is not None else (_load("futures-flow/latest.json") or {})
+    m1 = next((p.get("m1") for p in flow.get("products", []) if p.get("key") == "bz"), None)
+    if not hist or not m1:
+        return None, []
+    ym = next((r["ym"] for r in hist[max(hist)].get("bz", []) if r["sym"] == m1), None)
+    out, last = [], None
+    for day in sorted(hist):
+        px = [next((r["price"] for r in hist[day].get(k, []) if r["ym"] == ym), None) for k in ("cl", "bz")]
+        if None in px or px == last:      # manca un contratto, oppure mercato chiuso (stessi prezzi del giorno prima)
+            continue
+        last = px
+        d = datetime.strptime(day, "%Y-%m-%d") - timedelta(days=1)   # file scritto la mattina dopo la sessione
+        while d.weekday() >= 5:
+            d -= timedelta(days=1)
+        out.append((f"{d:%Y-%m-%d}", px[1] - px[0]))
+    return ym, out
+
+
+def spread_now():
+    """(spread, mese) dell'ultimo settlement, per la riga sulle pagine WTI e Brent. None se manca."""
+    ym, h = spread_history()
+    return (h[-1][1], ym) if h else None
 
 
 def eia_report():
@@ -421,26 +443,30 @@ def build(G, built, now):
 
     # 2) spread Brent–WTI
     try:
-        hist = spread_history(E)
+        sp_ym, hist = spread_history()
     except Exception as e:
         print(f"  ! oil hub: spread history: {e}")
-        hist = []
+        sp_ym, hist = None, []
     if len(hist) >= 20:
+        m_en, m_it = ym_label(sp_ym)
         now_sp = hist[-1][1]
-        last3 = [v for _, v in hist[-63:]]
+        hist = hist[-63:]
+        last3 = [v for _, v in hist]
+        d0 = datetime.strptime(hist[0][0], "%Y-%m-%d")
+        since_en, since_it = f"since {d0.day} {d0:%b}", f"dal {d0.day} {MESI_IT[d0.month - 1][:3]}"
         avg3, lo3, hi3 = sum(last3) / len(last3), min(last3), max(last3)
         pct = sum(1 for v in last3 if v <= now_sp) / len(last3) * 100
         b.append(f"<h2>{L('Brent–WTI spread', 'Spread Brent–WTI')}</h2>")
         b.append('<div class="kpis">'
                  f'<div class="kpi"><div class="k">{L("Spread now", "Spread ora")}</div><div class="v">${now_sp:.2f}</div>'
                  f'<div class="s">{L("Brent premium" if now_sp >= 0 else "WTI premium", "premio Brent" if now_sp >= 0 else "premio WTI")} · {hist[-1][0]}</div></div>'
-                 f'<div class="kpi"><div class="k">{L("3-month average", "Media 3 mesi")}</div><div class="v">${avg3:.2f}</div>'
-                 f'<div class="s">{L("daily closes", "chiusure giornaliere")}</div></div>'
-                 f'<div class="kpi"><div class="k">{L("3-month range", "Range 3 mesi")}</div><div class="v">${lo3:.2f}–{hi3:.2f}</div>'
+                 f'<div class="kpi"><div class="k">{L(f"Average {since_en}", f"Media {since_it}")}</div><div class="v">${avg3:.2f}</div>'
+                 f'<div class="s">{L("daily settlements", "settlement giornalieri")}</div></div>'
+                 f'<div class="kpi"><div class="k">{L(f"Range {since_en}", f"Range {since_it}")}</div><div class="v">${lo3:.2f}–{hi3:.2f}</div>'
                  f'<div class="s">{L(f"now at the {_ord(pct)} percentile", f"ora al {pct:.0f}° percentile")}</div></div></div>')
-        b.append(svg_line(hist, fmt=lambda v: f"{v:.1f}", label="Brent–WTI spread, daily close ($/bbl)", unit=" $/bbl"))
-        b.append('<div class="legend"><i></i>' + L("Brent minus WTI, front-month futures, daily close ($/bbl)",
-                                                   "Brent meno WTI, futures front month, chiusura giornaliera ($/bbl)") + "</div>")
+        b.append(svg_line(hist, fmt=lambda v: f"{v:.1f}", label="Brent–WTI spread, daily settlement ($/bbl)", unit=" $/bbl"))
+        b.append('<div class="legend"><i></i>' + L(f"Brent minus WTI, {m_en} contracts for both, daily settlement ($/bbl)",
+                                                   f"Brent meno WTI, contratti {m_it} per entrambi, settlement giornaliero ($/bbl)") + "</div>")
         b.append("<p>" + L(
             "Brent is the seaborne benchmark priced off North Sea crude; WTI is delivered inland at Cushing, Oklahoma. "
             "A wider spread usually reflects ample U.S. supply or tight global seaborne markets; a narrower spread reflects "
