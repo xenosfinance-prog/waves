@@ -846,32 +846,6 @@ let isAdmin=false;
 // silently suppressed by the browser (Chrome's "prevent additional dialogs" after
 // repeated popups) or by extensions, with NO console error — the click just does
 // nothing. These DOM-based replacements can't be blocked that way.
-function tiModalPrompt(title, placeholder){
-  return new Promise(resolve=>{
-    const overlay=document.getElementById('ti-modal-overlay');
-    const input=document.getElementById('ti-modal-input');
-    const msg=document.getElementById('ti-modal-msg');
-    const err=document.getElementById('ti-modal-err');
-    document.getElementById('ti-modal-title').textContent=title;
-    input.style.display='block';
-    input.placeholder=placeholder||'';
-    input.value='';
-    msg.style.display='none';
-    err.textContent='';
-    overlay.classList.add('active');
-    setTimeout(()=>input.focus(),50);
-    const ok=document.getElementById('ti-modal-ok');
-    const cancel=document.getElementById('ti-modal-cancel');
-    function cleanup(val){
-      overlay.classList.remove('active');
-      ok.onclick=null; cancel.onclick=null; input.onkeydown=null;
-      resolve(val);
-    }
-    ok.onclick=()=>cleanup(input.value||null);
-    cancel.onclick=()=>cleanup(null);
-    input.onkeydown=(e)=>{ if(e.key==='Enter') cleanup(input.value||null); if(e.key==='Escape') cleanup(null); };
-  });
-}
 function tiModalConfirm(message){
   return new Promise(resolve=>{
     const overlay=document.getElementById('ti-modal-overlay');
@@ -907,6 +881,45 @@ async function simpleHash(str){
   return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
 }
 
+// 2026-12-22: finestra di login che resta aperta se la password è sbagliata, dice il motivo probabile
+// (tastiera in cirillico, Bloc Maiusc) e permette di vedere cosa si è scritto.
+function tiAdminLogin(){
+  return new Promise(resolve=>{
+    const $=id=>document.getElementById(id);
+    const overlay=$('ti-modal-overlay'),input=$('ti-modal-input'),err=$('ti-modal-err'),ok=$('ti-modal-ok'),cancel=$('ti-modal-cancel'),show=$('ti-modal-show');
+    let caps=false,busy=false;
+    $('ti-modal-title').textContent='Admin password';
+    $('ti-modal-msg').style.display='none';
+    input.style.display='block'; input.type='password'; input.value=''; input.placeholder='Password'; err.textContent='';
+    show.style.display='block'; show.textContent='Mostra password';
+    overlay.classList.add('active');
+    setTimeout(()=>input.focus(),50);
+    function done(val){
+      overlay.classList.remove('active'); show.style.display='none'; input.type='password'; input.value='';
+      ok.onclick=cancel.onclick=show.onclick=input.onkeydown=input.oninput=null;
+      resolve(val);
+    }
+    function hint(){
+      if(/[\u0400-\u04FF]/.test(input.value)) return '⚠ Tastiera in cirillico: passa a EN';
+      return caps?'⚠ Bloc Maiusc attivo':'';
+    }
+    async function submit(){
+      if(busy||!input.value.trim()) return;
+      busy=true; ok.disabled=true; err.textContent='Verifica…';
+      const good=await xfAdminVerify(input.value);
+      busy=false; ok.disabled=false;
+      if(good) return done(true);
+      err.textContent='❌ Password errata. '+(hint()||'Premi "Mostra password" e controlla cosa c\'è scritto.');
+      input.focus(); input.select();
+    }
+    ok.onclick=submit;
+    cancel.onclick=()=>done(false);
+    show.onclick=()=>{ const v=input.type==='password'; input.type=v?'text':'password'; show.textContent=v?'Nascondi password':'Mostra password'; input.focus(); };
+    input.oninput=()=>{ err.textContent=hint(); };
+    input.onkeydown=e=>{ caps=!!(e.getModifierState&&e.getModifierState('CapsLock')); if(e.key==='Enter') submit(); if(e.key==='Escape') done(false); };
+  });
+}
+
 async function toggleAdmin(){
   if(isAdmin){
     isAdmin=false;
@@ -915,10 +928,10 @@ async function toggleAdmin(){
     renderGrid();
     return;
   }
-  const pwd=await tiModalPrompt('Admin password:','Password');
-  if(!pwd) return;
-  if(!(await xfAdminVerify(pwd))){tiModalError('❌ Password errata');return;}
-  window._xfAdminPw=pwd.trim();
+  // 2026-12-22: login già fatto su un'altra pagina (password ricordata da xf-admin.js) → si entra senza richiederla
+  if(!(window._xfAdminPw && await xfAdminVerify(window._xfAdminPw))){
+    if(!(await tiAdminLogin())) return;
+  }
   isAdmin=true;
   document.getElementById('admin-btn').classList.add('admin-active');
   document.getElementById('ideas-grid').classList.add('admin-mode');
@@ -1054,6 +1067,7 @@ loadIdeas();
     <h3 id="ti-modal-title">Admin</h3>
     <p class="ti-modal-msg" id="ti-modal-msg" style="display:none;"></p>
     <input type="password" id="ti-modal-input" placeholder="Password" style="display:none;">
+    <button type="button" id="ti-modal-show" style="display:none;background:none;border:none;padding:0;margin:-6px 0 14px;color:#93c5fd;font-family:inherit;font-size:12px;cursor:pointer;">Mostra password</button>
     <div class="ti-modal-err" id="ti-modal-err"></div>
     <div class="ti-modal-actions">
       <button class="ti-modal-cancel" id="ti-modal-cancel">Annulla</button>
