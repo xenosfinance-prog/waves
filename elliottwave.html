@@ -1168,8 +1168,10 @@ canvas { display: block; }
 
   <!-- SECTION 8: LIVE ANALYSIS -->
   <!-- 2026-12-16: il generatore (Generate Analysis) è SOLO per l'admin. Gli altri vedono solo gli Active Setups
-       pubblicati, con grafico. Si mostra dopo il login dal lucchetto 🔒 (xfShowEwsGenerator). -->
-  <div class="ew-section">
+       pubblicati, con grafico. Si mostra dopo il login dal lucchetto 🔒 (xfShowEwsGenerator).
+       2026-12-22: tutta la sezione è nascosta ai visitatori finché non c'è almeno una nota pubblicata (xfSyncLiveSection):
+       i setup pubblici stanno nella sezione 08 qui sotto, dove c'è anche il lucchetto del login. -->
+  <div class="ew-section" id="ew-live-analysis" style="display:none;">
 
     <!-- ── EW STRATEGY LAYOUT ── -->
     <!-- 2026-12-16: nascosto SOLO il pannello del generatore. La sezione 08 pubblica (Active Setups)
@@ -1336,7 +1338,7 @@ canvas { display: block; }
     <!-- Original section below (unchanged) -->
   <div class="ew-section">
     <div class="ew-section-header">
-      <span class="ew-section-num" style="cursor:default;">08 — Live Analysis <span id="admin-lock-trigger" onclick="document.getElementById('admin-login-area').style.display='block';" style="cursor:pointer;opacity:0.3;font-size:10px;user-select:none;" title="Admin">🔒</span></span>
+      <span class="ew-section-num" style="cursor:default;">Live Analysis</span>
       <div class="ew-section-line"></div>
     </div>
     <h2 class="ew-section-title"><span data-i18n="label_ew_signals">Elliott Wave Setups</span></h2>
@@ -1359,6 +1361,23 @@ canvas { display: block; }
       </div>
     </div>
 
+    <!-- ADMIN PANEL — rimosso (2026-10): generazione analisi ora solo dal pannello EW sopra
+         (Generate Analysis → Send to Telegram / Save as Active Setup). Contenitore vuoto
+         lasciato perché il login admin lo usa. -->
+    <div id="adminPanel" style="display:none;"></div>
+  </div><!-- end ew-section -->
+  </div><!-- /original-sec8 -->
+
+
+  <!-- SECTION 9: BOT SIGNALS — solo Elliott Wave (2026-12-16: i setup AI non stanno qui) -->
+  <div class="ew-section" id="bot-signals-section">
+    <div class="ew-section-header">
+      <span class="ew-section-num" style="cursor:default;">08 — Elliott Wave Setups <span id="admin-lock-trigger" onclick="document.getElementById('admin-login-area').style.display='block';" style="cursor:pointer;opacity:0.3;font-size:10px;user-select:none;" title="Admin">🔒</span></span>
+      <div class="ew-section-line"></div>
+    </div>
+    <h2 class="ew-section-title"><span data-i18n="label_ew_bot_title">Elliott Wave Setups</span></h2>
+    <p class="ew-prose" data-i18n="label_ew_bot_desc">Elliott Wave setups from the XenosFinance engine: entry, target and invalidation for every market read.</p>
+
     <!-- ADMIN LOGIN GATE -->
     <div class="admin-gate" id="admin-login-area" style="display:none;">
       <div class="admin-gate-title"><span data-i18n="label_ew_engine">Analysis Engine — Restricted Access</span></div>
@@ -1372,23 +1391,6 @@ canvas { display: block; }
       </div>
       <div class="admin-err" id="adminErr"></div>
     </div>
-
-    <!-- ADMIN PANEL — rimosso (2026-10): generazione analisi ora solo dal pannello EW sopra
-         (Generate Analysis → Send to Telegram / Save as Active Setup). Contenitore vuoto
-         lasciato perché il login admin lo usa. -->
-    <div id="adminPanel" style="display:none;"></div>
-  </div><!-- end ew-section -->
-  </div><!-- /original-sec8 -->
-
-
-  <!-- SECTION 9: BOT SIGNALS — solo Elliott Wave (2026-12-16: i setup AI non stanno qui) -->
-  <div class="ew-section" id="bot-signals-section">
-    <div class="ew-section-header">
-      <span class="ew-section-num">09 — Elliott Wave Setups</span>
-      <div class="ew-section-line"></div>
-    </div>
-    <h2 class="ew-section-title"><span data-i18n="label_ew_bot_title">Elliott Wave Setups</span></h2>
-    <p class="ew-prose" data-i18n="label_ew_bot_desc">Elliott Wave setups from the XenosFinance engine: entry, target and invalidation for every market read.</p>
 
     <!-- 2026-12-12: setup divisi in ATTIVI e ARCHIVIO. Lo stato è calcolato sui prezzi reali
          (candele Yahoo via Worker) dalla pubblicazione: target toccato / stop-invalidazione toccato /
@@ -1668,6 +1670,11 @@ async function renderEwsTrack(notes) {
   });
 }
 
+// 2026-12-22: sezione Live Analysis visibile solo all'admin, oppure a tutti se c'è almeno una nota pubblicata
+function xfSyncLiveSection(count) {
+  var sec = document.getElementById('ew-live-analysis');
+  if (sec) sec.style.display = (isAdminUnlocked || isAdmin() || count > 0) ? '' : 'none';
+}
 async function renderPublicFeed(preloadedNotes) {
   var notes = preloadedNotes || await loadNotes();
   var list = document.getElementById('publicNotesList');
@@ -1679,6 +1686,7 @@ async function renderPublicFeed(preloadedNotes) {
     if (isAdminUnlocked) wrap.classList.add('admin-active');
     else wrap.classList.remove('admin-active');
   }
+  xfSyncLiveSection(notes.length);
   if (typeof ewsRefreshAdminButtons === 'function') ewsRefreshAdminButtons();
   renderEwsTrack(notes);
   if (typeof ewsBackfillNoteCharts === 'function') ewsBackfillNoteCharts(notes);
@@ -1898,6 +1906,7 @@ async function adminLogin(){
     if(pubBtn) pubBtn.style.display='inline-block';
     isAdminUnlocked=true;
     xfShowEwsGenerator();
+    document.getElementById('ew-live-analysis').scrollIntoView({ behavior: 'smooth', block: 'start' });
     // 2026-11-29: il login dal lucchetto attiva anche i pulsanti ✕ DEL sulle schede Elliott Wave Setups
     localStorage.setItem('xenos_premium_code', window.XF_ADMIN_TOKEN);
     botSignalsUnlocked = true;
@@ -4032,7 +4041,7 @@ function renderBotCards(ideas, listId, emptyId) {
           </div>
         </div>
         <div style="background:var(--bg);padding:10px;margin-bottom:12px;border-left:2px solid var(--gold);">
-          <div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;margin-bottom:4px;">Confidence: ${conf}%</div>
+          ${conf > 0 ? `<div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;margin-bottom:4px;">Confidence: ${conf}%</div>` : ''}
           <div style="font-size:11px;color:var(--text);line-height:1.5;max-height:80px;overflow:hidden;">${(idea.analysis||'').substring(0,200)}${(idea.analysis||'').length>200?'…':''}</div>
         </div>
         ${tgLink}
@@ -4214,7 +4223,7 @@ async function openEWSignalModal(id) {
       <div style="background:var(--bg);padding:10px;text-align:center;border:1px solid var(--border);"><div style="font-family:var(--mono);font-size:8px;color:#ef4444;letter-spacing:1px;margin-bottom:3px;">${ewCardLevels(idea).stopLabel}</div><div style="font-family:var(--mono);font-size:13px;color:#ef4444;">${fmt(ewCardLevels(idea).stop)}</div></div>
     </div>
     <div style="background:var(--bg);padding:14px;margin-bottom:14px;border-left:2px solid var(--gold);">
-      <div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;margin-bottom:6px;">Confidence: ${idea.confidence||0}%</div>
+      ${idea.confidence > 0 ? `<div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;margin-bottom:6px;">Confidence: ${idea.confidence}%</div>` : ''}
       <div style="font-size:12px;color:var(--ink2);line-height:1.75;">${analysis||'—'}</div>
     </div>
     ${idea.tg_url ? `<a href="${idea.tg_url}" target="_blank" rel="noopener" style="font-family:var(--mono);font-size:9px;color:var(--gold);text-decoration:none;letter-spacing:1px;">📡 VIEW ON TELEGRAM →</a>` : ''}
@@ -5452,6 +5461,7 @@ async function ewsSaveAsActiveSetup() {
 var _ewsGenShown = false;
 function xfShowEwsGenerator() {
   var g = document.getElementById('ews-generator');
+  xfSyncLiveSection(0);                 // prima del grafico: in un contenitore nascosto avrebbe larghezza 0
   if (g) g.style.display = '';
   if (_ewsGenShown) return;
   _ewsGenShown = true;
