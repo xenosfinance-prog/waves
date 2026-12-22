@@ -145,13 +145,15 @@ def spread_html():
     if not SPREAD:
         return ""
     import page_i18n as PI
-    v = SPREAD
+    v, ym = SPREAD
+    import gen_oil_hub as OH
+    m_en, m_it = OH.ym_label(ym)
     side = "Brent premium" if v >= 0 else "WTI premium"
     side_it = "premio del Brent" if v >= 0 else "premio del WTI"
-    en = (f"Brent–WTI spread: <b>${abs(v):.2f}</b> ({side}). "
+    en = (f"Brent–WTI spread: <b>${abs(v):.2f}</b> ({side}, {m_en} contracts, last settlement). "
           "The two benchmarks usually move together, but on 1-hour charts they can show different biases "
           "while the spread is widening or narrowing.")
-    it = (f"Spread Brent–WTI: <b>${abs(v):.2f}</b> ({side_it}). "
+    it = (f"Spread Brent–WTI: <b>${abs(v):.2f}</b> ({side_it}, contratti {m_it}, ultimo settlement). "
           "I due benchmark di solito si muovono insieme, ma sui grafici a 1 ora possono mostrare bias diversi "
           "mentre lo spread si allarga o si restringe.")
     # 2026-11-01: collegamento all'hub del petrolio (SEO: link interno dalle pagine WTI/Brent e dall'indice)
@@ -1094,10 +1096,14 @@ def main():
         print("Nothing built — aborting without changes.")
         return 1
     global SPREAD
-    px = {inst[0]: d.get("live") for inst, d, ai in built}
-    if px.get("wti-crude-oil") and px.get("brent-crude-oil"):
-        SPREAD = float(px["brent-crude-oil"]) - float(px["wti-crude-oil"])
-        print(f"  Brent–WTI spread: {SPREAD:+.2f}")
+    # 2026-12-22: stesso mese di consegna per entrambi (prima: Brent M1 meno WTI M1, due scadenze diverse)
+    try:
+        import gen_oil_hub as OH
+        SPREAD = OH.spread_now()
+        if SPREAD:
+            print(f"  Brent–WTI spread: {SPREAD[0]:+.2f} ({SPREAD[1]})")
+    except Exception as e:
+        print(f"  ! Brent–WTI spread: {e}")
     # 2026-10-25: commento AI in italiano — tutti gli strumenti in una sola richiesta (Gemini free),
     # con il controllo che ogni numero resti identico; se fallisce, il commento resta in inglese.
     try:
