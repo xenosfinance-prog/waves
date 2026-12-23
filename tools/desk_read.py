@@ -58,6 +58,9 @@ _UP_W = (r"rose|rises?|rising|gained|gains?|gaining|climbed|climbs?|climbing|adv
 _DOWN_W += (r"|pulled\s+back|pulls?\s+back|pulling\s+back|pullback\s+of|"
             r"(?:reduction|decline|drop|fall|loss|decrease|dip)\s+of")
 _UP_W += r"|(?:increase|gain|rise|addition|jump)\s+of"
+# 2026-12-23 checkup: anche al plurale ("the S&P 500 saw price declines of -0.42%", Futures Flow 23/12)
+_DOWN_W += r"|(?:reductions|declines|drops|falls|losses|decreases|dips)\s+of"
+_UP_W += r"|(?:increases|gains|rises|additions|jumps)\s+of"
 
 
 def _no_double_sign(txt):
