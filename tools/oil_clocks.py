@@ -31,6 +31,26 @@ STATES = (  # soglia minima del voto → (EN, IT, classe)
     (0, "Bearish", "Ribassista", "dn"),
 )
 
+def _intraday(b):
+    """Bias tecnico 1H/4H. 2026-12-23: se il motore dice "neutral" l'orologio è 50/Mixed
+    (prima +1/7 diventava "Leaning bullish" accanto a "Neutral" nella tabella della stessa pagina)."""
+    sc = int(b["score"])
+    dr = b.get("direction", "")
+    return (0 if dr == "neutral" else sc, f"Technical bias 1H/4H: score {sc:+d}/7 ({dr})",
+            f"Bias tecnico 1H/4H: punteggio {sc:+d}/7", 7)
+
+
+def _flow_denied(day, pc):
+    """2026-12-23: i dati Futures Flow sono della seduta PRECEDENTE. Se oggi il prezzo va almeno dell'1%
+    nel verso opposto (ieri +3% con nuovi long, oggi −4%), quel segnale non vale più come voto."""
+    return day is not None and pc is not None and abs(day) >= 1 and day * pc < 0
+
+
+def _denied_txt(day):
+    return (f"Previous session's futures flow not confirmed: price {day:+.1f}% today",
+            f"Flusso futures della seduta precedente non confermato: prezzo {day:+.1f}% oggi")
+
+
 CLOCKS = (  # chiave, EN, IT, orizzonte EN, orizzonte IT
     ("intraday", "Intraday", "Intraday", "hours · 1–2 days", "ore · 1–2 giorni"),
     ("swing", "Swing", "Swing", "1–3 weeks", "1–3 settimane"),
@@ -92,10 +112,8 @@ def compute(d_wti, futures_flow, cot, eia_rd, options):
     # ── Intraday: bias 1H/4H (punteggio −7..+7 del motore delle pagine /analysis)
     b = (d_wti or {}).get("bias") or {}
     if b.get("score") is not None:
-        sc = int(b["score"])
         ind = d_wti.get("indicators") or {}
-        f = [(sc, f"Technical bias 1H/4H: score {sc:+d}/7 ({b.get('direction', '')})",
-              f"Bias tecnico 1H/4H: punteggio {sc:+d}/7", 7)]
+        f = [_intraday(b)]
         out["intraday"] = (f, [f"RSI {ind['rsi']}" if ind.get("rsi") is not None else None])
     # ── Swing: Elliott 4H + Futures Flow (curva e OI)
     # 2026-12-03: stesso conteggio 4H della pagina WTI (d_wti["elliott"]), non /ews-chart
@@ -112,12 +130,16 @@ def compute(d_wti, futures_flow, cot, eia_rd, options):
                        f"Futures curve in {stc} (M1–M6 {p.get('spread_m1m6', 0):+.2f})",
                        f"Curva dei futures in {stc} (M1–M6 {p.get('spread_m1m6', 0):+.2f})", 1))
         ch6 = p.get("spread_m1m6_chg")
-        if ch6 is not None and abs(ch6) >= 0.05:
+        day = (d_wti or {}).get("change_pct_day")
+        denied = _flow_denied(day, p.get("price_chg"))
+        if ch6 is not None and abs(ch6) >= 0.05 and not denied:
             sw.append((1 if ch6 > 0 else -1,
                        f"M1–M6 spread {'widening' if ch6 > 0 else 'narrowing'} ({ch6:+.2f}): prompt market {'tighter' if ch6 > 0 else 'looser'}",
                        f"Spread M1–M6 {'in allargamento' if ch6 > 0 else 'in restringimento'} ({ch6:+.2f}): mercato immediato {'più teso' if ch6 > 0 else 'più lasco'}", 1))
         oi, pc = p.get("oi_chg"), p.get("price_chg")
-        if oi is not None and pc is not None and abs(pc) >= 0.2:
+        if denied:
+            sw.append((0, *_denied_txt(day), 1))
+        elif oi is not None and pc is not None and abs(pc) >= 0.2:
             if oi > 0:
                 sw.append((1 if pc > 0 else -1,
                            f"Open interest up with price {'up' if pc > 0 else 'down'}: new {'longs' if pc > 0 else 'shorts'}",
@@ -302,7 +324,7 @@ MARKET_CFG = {
 }
 
 
-def _flow_factors(futures_flow, key):
+def _flow_factors(futures_flow, key, day=None):
     p = None
     for x in (futures_flow or {}).get("products", []):
         if x.get("key") == key:
@@ -317,7 +339,9 @@ def _flow_factors(futures_flow, key):
         out.append((1 if stc == "backwardation" else -1,
                     f"Futures curve in {stc}", f"Curva dei futures in {stc}", 1))
     oi, pc = p.get("oi_chg"), p.get("price_chg")
-    if oi is not None and pc is not None and pc != 0:
+    if _flow_denied(day, pc):
+        out.append((0, *_denied_txt(day), 1))
+    elif oi is not None and pc is not None and pc != 0:
         if oi > 0:
             out.append((1 if pc > 0 else -1,
                         f"Open interest up with price {'up' if pc > 0 else 'down'}: new {'longs' if pc > 0 else 'shorts'}",
@@ -419,15 +443,13 @@ def compute_market(slug, d, futures_flow, cot, eia_rd=None, eia_rep=None, macro=
     out = {}
     b = (d or {}).get("bias") or {}
     if b.get("score") is not None:
-        sc = int(b["score"])
-        out["intraday"] = [(sc, f"Technical bias 1H/4H: score {sc:+d}/7 ({b.get('direction', '')})",
-                            f"Bias tecnico 1H/4H: punteggio {sc:+d}/7", 7)]
+        out["intraday"] = [_intraday(b)]
     # 2026-12-03: l'Elliott 4H dell'orologio "Swing" è lo STESSO conteggio della sezione "Struttura"
     # della pagina (d["elliott"], /ew-chart H4). Prima veniva da /ews-chart e sulla stessa pagina
     # comparivano due conteggi diversi (NG: "wave 3 up, inv 3.35" sopra, "wave C, inv 3.647" sotto).
     f4 = _page_ew_factor((d or {}).get("elliott"), (d or {}).get("live"))
     # niente conteggio sulla pagina (motore senza onda valida) = niente Elliott 4H neanche qui
-    out["swing"] = [f4] + _flow_factors(futures_flow, cfg["flow"])
+    out["swing"] = [f4] + _flow_factors(futures_flow, cfg["flow"], (d or {}).get("change_pct_day"))
     cy = []
     efd = _ew_factor(_ews("D1", cfg["ews"]), "Daily", "Daily")
     if efd:

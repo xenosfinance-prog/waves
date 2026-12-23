@@ -50,7 +50,7 @@ TABS = {
     "asia": ["Japan", "China", "India", "South Korea", "Singapore", "Taiwan", "Hong Kong", "Australia"],
     "em": ["Brazil", "Mexico", "South Africa", "Turkey", "Russia", "Saudi Arabia", "UAE", "Indonesia"],
 }
-MAX_AGE = {"rate": 75, "cpi": 200}      # giorni: oltre, il dato non si mostra
+MAX_AGE = {"rate": 45, "cpi": 200}      # giorni: oltre, il dato non si mostra
 
 
 def _get(url, tries=3, **kw):
@@ -98,6 +98,27 @@ def bis(flow, freq, areas, tail=""):
     z = zipfile.ZipFile(io.BytesIO(_get(f"https://data.bis.org/static/bulk/{flow}_csv_flat.zip").content))
     with z.open(z.namelist()[0]) as fh:
         return _parse(io.TextIOWrapper(fh, encoding="utf-8"), areas, want)
+
+
+def official_rates(rates, today):
+    """BIS arriva con qualche giorno di ritardo sulle decisioni: per BCE e Fed si legge il tasso
+    in vigore oggi direttamente dalla fonte (deposit facility · limite alto del target Fed)."""
+    out = {k: tuple(v) for k, v in rates.items()}
+    if "US" in out:                                       # BIS dà il punto medio (4.125) → limite alto (4.25)
+        out["US"] = (out["US"][0] + 0.125, out["US"][1])
+    src = {"XM": ("https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV?lastNObservations=1&format=csvdata",
+                  "TIME_PERIOD", "OBS_VALUE"),
+           "US": ("https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFEDTARU", "observation_date", "DFEDTARU")}
+    for area, (url, cp, cv) in src.items():
+        try:
+            rows = [(x[cp], float(x[cv])) for x in csv.DictReader(io.StringIO(_get(url, tries=2).text))
+                    if x.get(cv) not in (None, "", ".")]
+            rows = [x for x in rows if x[0] <= today.isoformat()]
+            if rows and max(rows)[0] >= out.get(area, (0, ""))[1]:
+                out[area] = (max(rows)[1], max(rows)[0])
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! official rate {area}: {e}")
+    return out
 
 
 def imf(ind, year):
@@ -152,7 +173,7 @@ def main():
     for ind in ("PCPIPCH", "NGDP_RPCH", "LUR", "GGXWDG_NGDP"):
         grab(f"{ind}:{today.year}", lambda ind=ind: {k: v for k, v in imf(ind, today.year).items() if k in isos})
     weo = {i: raw[f"{i}:{today.year}"] for i in ("PCPIPCH", "NGDP_RPCH", "LUR", "GGXWDG_NGDP")}
-    rows = build(raw["rates"], raw["cpi"], weo, today)
+    rows = build(official_rates(raw["rates"], today), raw["cpi"], weo, today)
     for r in rows.values():
         print(r["n"], r["r"], r["r_p"], "|", r["cpi"], r["cpi_p"], "|", r["gdp"], r["u"], r["debt"])
     us = rows["United States"]
