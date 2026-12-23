@@ -114,8 +114,13 @@
       if (ew.invalidation != null) rows += "<tr><td>" + T("Elliott invalidation", "Invalidazione Elliott") + "</td><td>" + f(ew.invalidation) + "</td></tr>";
       // 2026-11-29 checkup: target già superato dal prezzo → "(raggiunto)"
       var tps = [ew.tp1, ew.tp2].filter(function (t) { return t != null; }).map(function (t) {
-        var inv = ew.invalidation, hit = inv != null && d.live != null &&
-          ((t > inv && d.live >= t) || (t < inv && d.live <= t));
+        // 2026-12-23 checkup: conta anche l'estremo dell'ultimo swing se non ha oltrepassato l'invalidazione
+        var inv = ew.invalidation, hit = false;
+        if (inv != null && d.live != null && t !== inv) {
+          var up = t > inv, pts = [d.live], sp = d.swing ? [d.swing.from, d.swing.to] : [];
+          if (sp.length && sp.concat(pts).every(function (p) { return p != null && (up ? p > inv : p < inv); })) pts = pts.concat(sp);
+          hit = up ? Math.max.apply(null, pts) >= t : Math.min.apply(null, pts) <= t;
+        }
         return f(t) + (hit ? " " + T("(reached)", "(raggiunto)") : "");
       });
       if (tps.length) rows += "<tr><td>" + T("Elliott targets", "Target Elliott") + "</td><td>" + tps.join(" · ") + "</td></tr>";

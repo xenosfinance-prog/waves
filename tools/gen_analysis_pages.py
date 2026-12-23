@@ -107,6 +107,25 @@ TF_LABEL_IT = "Commento aggiornato durante le sessioni EU e USA · livelli live 
 SPREAD = None
 
 
+
+def _ew_target_hit(t, live, inv, swing=None):
+    """Target Elliott già raggiunto? 2026-11-29: prezzo oltre il target.
+    2026-12-23 checkup (WTI 4H: target 83.99 senza "(reached)" col massimo a 85.08 e il prezzo
+    tornato a 83.74): conta anche l'estremo dell'ultimo swing 1H, ma solo se lo swing non ha mai
+    oltrepassato l'invalidazione (allora è tutto dentro l'onda in corso). Un target toccato e poi
+    abbandonato resta raggiunto, come nel motore EW."""
+    if t is None or live is None or inv is None or t == inv:
+        return False
+    up = t > inv
+    pts = [float(live)]
+    try:
+        sp = [float(swing["from"]), float(swing["to"])] if swing else []
+    except (KeyError, TypeError, ValueError):
+        sp = []
+    if sp and all((p > inv) if up else (p < inv) for p in pts + sp):
+        pts += sp
+    return max(pts) >= t if up else min(pts) <= t
+
 def market_closed(now, group):
     """Forex, materie prime e indici chiusi nel weekend (ven 21:00 UTC → dom 22:00 UTC). Crypto sempre aperte."""
     if group == "Crypto":
@@ -788,8 +807,7 @@ def build_instrument_page(inst, d, ai, now, all_rows):
         _live, _inv = d.get("live"), ew.get("invalidation")
 
         def _tp_txt(t):
-            hit = (_live is not None and _inv is not None
-                   and ((t > _inv and _live >= t) or (t < _inv and _live <= t)))
+            hit = _ew_target_hit(t, _live, _inv, d.get("swing"))
             return f(t) + (" " + L("(reached)", "(raggiunto)") if hit else "")
         tps = [_tp_txt(t) for t in (ew.get("tp1"), ew.get("tp2")) if t is not None]
         if tps:
@@ -912,7 +930,7 @@ def build_instrument_page(inst, d, ai, now, all_rows):
             {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]},
     ]
     kw = f"{name} technical analysis, {name} analysis today, {terms}, {short} support resistance, {short} forecast levels, Elliott Wave {name}"
-    b.append('<script src="/analysis/live.js?v=3" defer></script>')
+    b.append('<script src="/analysis/live.js?v=4" defer></script>')
     return page_shell(title, desc, url, "\n".join(b), jsonld, kw, it_title=title_it)
 
 
@@ -955,7 +973,7 @@ def build_index(rows, now):
         b.append("</table>")
         if g == "Commodities":
             b.append(spread_html())
-    b.append('<script src="/analysis/live.js?v=3" defer></script>')
+    b.append('<script src="/analysis/live.js?v=4" defer></script>')
     jsonld = [{"@context": "https://schema.org", "@type": "CollectionPage", "name": "Daily Technical Analysis",
                "description": desc, "url": url, "dateModified": now.strftime("%Y-%m-%dT%H:%M:%SZ")}]
     return page_shell(title, desc, url, "\n".join(b), jsonld,
