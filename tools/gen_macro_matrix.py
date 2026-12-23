@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import time
+import zipfile
 from datetime import date, datetime, timezone
 
 import requests
@@ -52,9 +53,9 @@ TABS = {
 MAX_AGE = {"rate": 75, "cpi": 200}      # giorni: oltre, il dato non si mostra
 
 
-def _get(url, **kw):
+def _get(url, tries=3, **kw):
     err = None
-    for i in range(3):
+    for i in range(tries):
         try:
             r = requests.get(url, headers={**UA, **kw}, timeout=60)
             r.raise_for_status()
@@ -65,24 +66,38 @@ def _get(url, **kw):
     raise err
 
 
-def bis(flow, key):
-    """{area: (valore, periodo)} — ultima osservazione disponibile di ogni serie."""
-    r = _get(f"https://stats.bis.org/api/v1/data/{flow}/{key}/all?lastNObservations=6&detail=dataonly&format=csv",
-             Accept="text/csv")
-    out = {}
-    for row in csv.DictReader(io.StringIO(r.text.lstrip("\ufeff"))):
-        a, p = row.get("REF_AREA"), row.get("TIME_PERIOD")
+def _parse(fh, areas, want):
+    """CSV BIS (API o file completo: intestazioni "REF_AREA" oppure "REF_AREA:Reference area")."""
+    out, code = {}, lambda x: (x or "").split(":")[0].strip()
+    rd = csv.reader(fh)
+    col = {code(h).lstrip("\ufeff"): i for i, h in enumerate(next(rd))}
+    for row in rd:
         try:
-            v = float(row.get("OBS_VALUE") or "nan")
-        except ValueError:
-            continue
-        if not a or not p or v != v:
+            a, p, v = code(row[col["REF_AREA"]]), row[col["TIME_PERIOD"]].strip(), float(row[col["OBS_VALUE"]])
+            if a not in areas or v != v or any(k in col and code(row[col[k]]) != w for k, w in want.items()):
+                continue
+        except (ValueError, IndexError):
             continue
         if a not in out or p > out[a][1]:
             out[a] = (v, p)
     if not out:
-        raise RuntimeError(f"{flow}: no rows")
+        raise RuntimeError("no rows")
     return out
+
+
+def bis(flow, freq, areas, tail=""):
+    """{area: (valore, periodo)}: API v2, poi API v1, poi file completo pubblicato da BIS."""
+    want = {"FREQ": freq, **({"UNIT_MEASURE": tail.strip(".")} if tail else {})}
+    key = f"{freq}.{'+'.join(areas)}{tail}"
+    for url in (f"https://stats.bis.org/api/v2/data/dataflow/BIS/{flow}/1.0/{key}?lastNObservations=6&format=csv",
+                f"https://stats.bis.org/api/v1/data/{flow}/{key}/all?lastNObservations=6&detail=dataonly&format=csv"):
+        try:
+            return _parse(io.StringIO(_get(url, tries=1).text), areas, want)
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! {flow} API: {e}")
+    z = zipfile.ZipFile(io.BytesIO(_get(f"https://data.bis.org/static/bulk/{flow}_csv_flat.zip").content))
+    with z.open(z.namelist()[0]) as fh:
+        return _parse(io.TextIOWrapper(fh, encoding="utf-8"), areas, want)
 
 
 def imf(ind, year):
@@ -131,8 +146,8 @@ def main():
             print(f"  ! {k}: {e}")
             raw[k] = old.get(k) or {}
 
-    grab("rates", lambda: bis("WS_CBPOL", "D." + "+".join(sorted({v[2] for v in C.values() if v[2]}))))
-    grab("cpi", lambda: bis("WS_LONG_CPI", "M." + "+".join(sorted({v[1] for v in C.values() if v[1]})) + ".771"))
+    grab("rates", lambda: bis("WS_CBPOL", "D", sorted({v[2] for v in C.values() if v[2]})))
+    grab("cpi", lambda: bis("WS_LONG_CPI", "M", sorted({v[1] for v in C.values() if v[1]}), ".771"))
     isos = {v[3] for v in C.values()}
     for ind in ("PCPIPCH", "NGDP_RPCH", "LUR", "GGXWDG_NGDP"):
         grab(f"{ind}:{today.year}", lambda ind=ind: {k: v for k, v in imf(ind, today.year).items() if k in isos})
