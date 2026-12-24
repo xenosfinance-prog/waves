@@ -60,8 +60,12 @@ def main():
             i0 = eng["pivots"][-2]["i"]
             seg = df4.iloc[i0:]
             real = float(seg["high"].max()) if td > 0 else float(seg["low"].min())
-            if (real - lvl) * td < 0:
-                v.append(f"B3 'reached' {lvl:.2f} but wave extreme is {real:.2f}")
+            # 2026-12-24: dal 21/12 il motore conta "raggiunto" anche un livello mancato di un soffio
+            # (_ew_touch_tol = 2% dell'onda, stessa regola di _ew_target_plan): l'audit usa la stessa
+            # tolleranza, altrimenti NVDA 23-24/12 (reached 147.78, estremo 145.93) risultava violazione.
+            tol = getattr(B, "_ew_touch_tol", lambda f: 0.0)(eng.get("fibs") or [])
+            if (real + td * tol - lvl) * td < 0:
+                v.append(f"B3 'reached' {lvl:.2f} but wave extreme is {real:.2f} (tolerance {tol:.2f})")
         v += [f"B4 {e}" for e in geometry(eng)]
         if not eng.get("triangle") and td:
             exp = {"1": 1, "3": 1, "5": 1, "2": 1, "4": 1, "A": -1, "B": -1, "C": -1}.get(wn)
