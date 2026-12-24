@@ -212,6 +212,17 @@ def oi_not_updated(snap, prev_snap, tol=0.001, share=0.75, min_share_products=0.
 def analyse(prod, rows, prev_rows, vol_now, vol_avg, oi_stale=False):
     key, root, ex, name, cont, n, dec, unit = prod
     rows = [r for r in rows if r["oi"] > 0 or r["vol"] > 0]
+    # 2026-12-24: contratti GIÀ SCADUTI fuori dalla curva. Yahoo a giorni alterni rimanda CLZ26 (scaduto il
+    # 19/11) con l'ultimo OI rimasto (2,494, volume 0) e CLF27 (scaduto il 22/12) con OI 0: CLZ26 aveva più
+    # OI di CLF27, il salto del front si fermava lì e la pagina del 24/12 mostrava M1 = CLZ26 a 83.98
+    # (prezzo di novembre) e "CLZ26-CLK27 spread +5.61" nel testo AI. Un contratto il cui ultimo giorno
+    # di negoziazione è prima della seduta letta non è più quotato: si toglie prima di scegliere M1.
+    sess_ = datetime.now(timezone.utc).date() - timedelta(days=1)
+    while sess_.weekday() >= 5:
+        sess_ -= timedelta(days=1)
+    live = [r for r in rows if (lambda l: l is None or l >= sess_)(last_trade_day(key, r["ym"]))]
+    if len(live) >= 2:
+        rows = live
     if len(rows) < 2:
         raise ValueError("not enough live contracts")
     front = rows[0]
