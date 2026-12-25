@@ -101,6 +101,7 @@ export const NAV_HTML = `
       <div class="nav-dropdown-menu">
         <a href="${SITE}/support" data-i18n="nav_premium">☕ Support</a>
         <a href="${SITE}/topics" data-i18n="nav_topics">🏷 Topics</a>
+        <a href="https://xenosfinancewaves.substack.com/" target="_blank" rel="noopener"><span>✉️ Substack</span></a>
       </div>
     </div>
 `;
