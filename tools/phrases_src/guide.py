@@ -7,6 +7,16 @@ GUIDE = {
 "33 pages · PDF · in English": "33 pagine · PDF · in inglese",
 "Read the guide": "Leggi la guida",
 "Download PDF": "Scarica il PDF",
+"Get it free with the weekly letter: one e-mail every Saturday with the market recap and the week ahead.": "Ricevila gratis con la newsletter settimanale: una mail ogni sabato con il recap dei mercati e la settimana in arrivo.",
+"Send me the guide": "Inviami la guida",
+"You will receive a confirmation e-mail: the guide opens after you click the link. Unsubscribe at any time.": "Riceverai una mail di conferma: la guida si apre dopo il clic sul link. Puoi disiscriverti quando vuoi.",
+"See a 6-page preview": "Guarda un'anteprima di 6 pagine",
+"Almost done: check your inbox and click the confirmation link (look in spam too).": "Quasi fatto: controlla la casella e clicca il link di conferma (guarda anche nello spam).",
+"E-mail confirmed. Your guide is ready.": "Mail confermata. La guida è pronta.",
+"This link has expired. Enter your e-mail again to get a new one.": "Questo link è scaduto. Inserisci di nuovo la mail per riceverne uno nuovo.",
+"Please enter a valid e-mail address.": "Inserisci un indirizzo e-mail valido.",
+"Too many requests today. Please try again tomorrow.": "Troppe richieste per oggi. Riprova domani.",
+"Something went wrong. Please try again.": "Qualcosa è andato storto. Riprova."
 },
 "es": {
 "Free guide": "Guía gratuita",
@@ -15,6 +25,16 @@ GUIDE = {
 "33 pages · PDF · in English": "33 páginas · PDF · en inglés",
 "Read the guide": "Leer la guía",
 "Download PDF": "Descargar PDF",
+"Get it free with the weekly letter: one e-mail every Saturday with the market recap and the week ahead.": "Recíbela gratis con el boletín semanal: un correo cada sábado con el resumen de los mercados y la semana que viene.",
+"Send me the guide": "Enviarme la guía",
+"You will receive a confirmation e-mail: the guide opens after you click the link. Unsubscribe at any time.": "Recibirás un correo de confirmación: la guía se abre al hacer clic en el enlace. Puedes darte de baja cuando quieras.",
+"See a 6-page preview": "Ver una muestra de 6 páginas",
+"Almost done: check your inbox and click the confirmation link (look in spam too).": "Casi listo: revisa tu correo y haz clic en el enlace de confirmación (mira también en spam).",
+"E-mail confirmed. Your guide is ready.": "Correo confirmado. Tu guía está lista.",
+"This link has expired. Enter your e-mail again to get a new one.": "Este enlace ha caducado. Introduce tu correo de nuevo para recibir otro.",
+"Please enter a valid e-mail address.": "Introduce una dirección de correo válida.",
+"Too many requests today. Please try again tomorrow.": "Demasiadas solicitudes por hoy. Inténtalo mañana.",
+"Something went wrong. Please try again.": "Algo ha salido mal. Inténtalo de nuevo."
 },
 "ru": {
 "Free guide": "Бесплатное руководство",
@@ -23,6 +43,16 @@ GUIDE = {
 "33 pages · PDF · in English": "33 страницы · PDF · на английском",
 "Read the guide": "Читать",
 "Download PDF": "Скачать PDF",
+"Get it free with the weekly letter: one e-mail every Saturday with the market recap and the week ahead.": "Получите его бесплатно вместе с еженедельной рассылкой: одно письмо каждую субботу с обзором рынков и планом на неделю.",
+"Send me the guide": "Получить руководство",
+"You will receive a confirmation e-mail: the guide opens after you click the link. Unsubscribe at any time.": "Вы получите письмо с подтверждением: руководство откроется после перехода по ссылке. Отписаться можно в любой момент.",
+"See a 6-page preview": "Посмотреть 6 страниц",
+"Almost done: check your inbox and click the confirmation link (look in spam too).": "Почти готово: проверьте почту и перейдите по ссылке подтверждения (загляните и в спам).",
+"E-mail confirmed. Your guide is ready.": "Адрес подтверждён. Руководство готово.",
+"This link has expired. Enter your e-mail again to get a new one.": "Срок действия ссылки истёк. Введите e-mail ещё раз, чтобы получить новую.",
+"Please enter a valid e-mail address.": "Введите действительный адрес e-mail.",
+"Too many requests today. Please try again tomorrow.": "Слишком много запросов сегодня. Попробуйте завтра.",
+"Something went wrong. Please try again.": "Что-то пошло не так. Попробуйте ещё раз."
 },
 "uk": {
 "Free guide": "Безкоштовний посібник",
@@ -31,5 +61,15 @@ GUIDE = {
 "33 pages · PDF · in English": "33 сторінки · PDF · англійською",
 "Read the guide": "Читати",
 "Download PDF": "Завантажити PDF",
-},
+"Get it free with the weekly letter: one e-mail every Saturday with the market recap and the week ahead.": "Отримайте його безкоштовно разом із щотижневою розсилкою: один лист щосуботи з оглядом ринків і планом на тиждень.",
+"Send me the guide": "Отримати посібник",
+"You will receive a confirmation e-mail: the guide opens after you click the link. Unsubscribe at any time.": "Ви отримаєте лист із підтвердженням: посібник відкриється після переходу за посиланням. Відписатися можна будь-коли.",
+"See a 6-page preview": "Переглянути 6 сторінок",
+"Almost done: check your inbox and click the confirmation link (look in spam too).": "Майже готово: перевірте пошту та перейдіть за посиланням підтвердження (загляньте і в спам).",
+"E-mail confirmed. Your guide is ready.": "Адресу підтверджено. Посібник готовий.",
+"This link has expired. Enter your e-mail again to get a new one.": "Термін дії посилання минув. Введіть e-mail ще раз, щоб отримати нове.",
+"Please enter a valid e-mail address.": "Введіть дійсну адресу e-mail.",
+"Too many requests today. Please try again tomorrow.": "Забагато запитів на сьогодні. Спробуйте завтра.",
+"Something went wrong. Please try again.": "Щось пішло не так. Спробуйте ще раз."
+}
 }

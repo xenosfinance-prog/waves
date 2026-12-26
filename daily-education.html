@@ -167,6 +167,17 @@
   .guide-btns a { font-family: var(--font-mono); font-size: 0.78rem; padding: 11px 20px; border: 1px solid var(--gold); border-radius: 6px; text-decoration: none; color: #8ab8ff; }
   .guide-btns a.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
   .guide-btns a:hover { opacity: 0.88; }
+  .guide-btns[hidden] { display: none; }
+  .guide-form { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 10px; }
+  .guide-form input[type=email] { flex: 1 1 220px; min-width: 0; background: var(--bg); border: 1px solid var(--gold-border); border-radius: 6px; color: var(--text); font-family: var(--font-body); font-size: 16px; padding: 11px 14px; }
+  .guide-form input[type=email]:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .guide-form button { font-family: var(--font-mono); font-size: 0.78rem; padding: 11px 20px; border: 1px solid #2563eb; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
+  .guide-form button:disabled { opacity: 0.6; cursor: default; }
+  .guide-hp { position: absolute; left: -9999px; }
+  .guide-body .guide-fine { font-size: 0.8rem; color: #9db0c6; margin-bottom: 8px; }
+  .guide-fine a, .guide-preview { color: #8ab8ff; }
+  .guide-preview { font-family: var(--font-body); font-size: 0.88rem; }
+  #guide-msgs p { margin: 12px 0 0; color: #4ade80; } #guide-msgs p.err { color: #fca5a5; }
   @media (max-width: 640px) { .guide-card { flex-direction: column; align-items: flex-start; padding: 22px; } .guide-cover { flex-basis: auto; width: 150px; } .guide-body h2 { font-size: 1.35rem; } }
 
   /* ── TODAY FEATURED ── */
@@ -663,14 +674,33 @@
   <section class="guide-section" id="guide">
     <div class="section-label"><span>Free guide</span></div>
     <div class="guide-card">
-      <a class="guide-cover" href="/guides/financial-markets-practical-introduction.pdf" target="_blank" rel="noopener"><img src="/guides/financial-markets-cover.webp" width="480" height="679" alt="Financial Markets: A Practical Introduction — guide cover"></a>
+      <a class="guide-cover" id="guide-cover" href="/guides/financial-markets-preview.pdf" target="_blank" rel="noopener"><img src="/guides/financial-markets-cover.webp" width="480" height="679" alt="Financial Markets: A Practical Introduction — guide cover"></a>
       <div class="guide-body">
         <h2>Financial Markets: A Practical Introduction</h2>
         <p>A complete beginner's guide by Manolis Evlogimenos: forex, commodities, shares, indices and crypto, what moves prices, how to read a chart and how to manage risk. With real market examples and a trading plan to fill in.</p>
         <p class="guide-meta">33 pages · PDF · in English</p>
-        <div class="guide-btns">
-          <a class="primary" href="/guides/financial-markets-practical-introduction.pdf" target="_blank" rel="noopener">Read the guide</a>
-          <a href="/guides/financial-markets-practical-introduction.pdf" download="Financial Markets - A Practical Introduction.pdf">Download PDF</a>
+        <!-- 2026-12-26: guida in omaggio con la newsletter (doppia conferma, /api/newsletter + functions/guides) -->
+        <div id="guide-signup">
+          <p class="guide-offer">Get it free with the weekly letter: one e-mail every Saturday with the market recap and the week ahead.</p>
+          <form id="guide-form" class="guide-form" novalidate>
+            <input type="email" id="guide-email" name="email" required autocomplete="email" placeholder="your@email.com" aria-label="E-mail address">
+            <input type="text" name="website" class="guide-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+            <button type="submit" id="guide-btn">Send me the guide</button>
+          </form>
+          <p class="guide-fine">You will receive a confirmation e-mail: the guide opens after you click the link. Unsubscribe at any time. <a href="/privacy-policy">Privacy Policy</a></p>
+          <a class="guide-preview" href="/guides/financial-markets-preview.pdf" target="_blank" rel="noopener">See a 6-page preview</a>
+        </div>
+        <div id="guide-ready" class="guide-btns" hidden>
+          <a class="primary" id="guide-open" target="_blank" rel="noopener">Read the guide</a>
+          <a id="guide-dl">Download PDF</a>
+        </div>
+        <div id="guide-msgs" role="status" aria-live="polite">
+          <p data-m="sent" hidden>Almost done: check your inbox and click the confirmation link (look in spam too).</p>
+          <p data-m="ok" hidden>E-mail confirmed. Your guide is ready.</p>
+          <p data-m="expired" class="err" hidden>This link has expired. Enter your e-mail again to get a new one.</p>
+          <p data-m="invalid" class="err" hidden>Please enter a valid e-mail address.</p>
+          <p data-m="too_many" class="err" hidden>Too many requests today. Please try again tomorrow.</p>
+          <p data-m="error" class="err" hidden>Something went wrong. Please try again.</p>
         </div>
       </div>
     </div>
@@ -740,6 +770,48 @@
   <div class="admin-status" id="adminStatus"></div>
 </div>
 
+<script>
+// ── GUIDA GRATUITA (2026-12-26) ── iscrizione con conferma via mail → link firmato valido 30 giorni
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var form = $('guide-form'); if (!form) return;
+  var KEY = 'xf_guide', PDF = '/guides/financial-markets-guide.pdf?t=';
+  function msg(k) {
+    document.querySelectorAll('#guide-msgs [data-m]').forEach(function (p) { p.hidden = p.getAttribute('data-m') !== k; });
+  }
+  function valid(t) { return /^\d{9,11}\.[\w-]{20,}$/.test(t || '') && Number(t.split('.')[0]) > Date.now() / 1000; }
+  function unlock(t) {
+    var u = PDF + encodeURIComponent(t);
+    $('guide-open').href = u; $('guide-cover').href = u; $('guide-dl').href = u + '&dl=1';
+    $('guide-ready').hidden = false; $('guide-signup').hidden = true;
+  }
+  var q = new URLSearchParams(location.search), g = q.get('guide');
+  if (g) {
+    if (valid(g)) { try { localStorage.setItem(KEY, g); } catch (e) {} unlock(g); msg('ok'); }
+    else { try { if (g === 'expired') localStorage.removeItem(KEY); } catch (e) {} msg(g === 'error' ? 'error' : 'expired'); }
+    q.delete('guide');
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + '#guide');
+  } else {
+    try { var s = localStorage.getItem(KEY); if (valid(s)) unlock(s); } catch (e) {}
+  }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = ($('guide-email').value || '').trim(), btn = $('guide-btn');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { msg('invalid'); return; }
+    btn.disabled = true; msg('');
+    fetch('/api/newsletter', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email, website: form.website.value, guide: true })
+    }).then(function (r) { return r.json().then(function (d) { return [r.ok, d]; }); })
+      .then(function (x) {
+        if (x[0]) { msg('sent'); form.reset(); }
+        else msg({ invalid_email: 'invalid', too_many: 'too_many' }[x[1].error] || 'error');
+      })
+      .catch(function () { msg('error'); })
+      .then(function () { btn.disabled = false; });
+  });
+})();
+</script>
 <script>
 // ─────────────────────────────────────────────
 // CONFIG

@@ -5,6 +5,9 @@
  *   POST /api/newsletter        { email, website? }  → sends a confirmation e-mail
  *   GET  /api/newsletter?c=TOKEN                     → confirms, adds the contact, redirects to /newsletter
  *
+ *   POST with { guide: true } (2026-12-26): same sign-up from the free guide card on /daily-education; the
+ *        confirmation link then redirects to /daily-education?guide=TOKEN, where the PDF is unlocked (see functions/guides)
+ *
  *   GET|POST /api/newsletter?u=TOKEN                 → unsubscribe (link + one-click header in every issue)
  *
  * 2026-12-19: the Resend key only has "Sending access" (contacts/broadcasts not allowed), so the
@@ -22,6 +25,7 @@
  */
 const SIGNUP_LIMIT = 5;
 const TOKEN_TTL_H = 72;
+const GUIDE_TTL_D = 30;          // days the PDF link stays valid after the confirmation
 const SITE = 'https://xenosfinance.com';
 const STORE = 'https://waves-production-ddbf.up.railway.app/newsletter';
 const ALLOWED_HOSTS = ['xenosfinance.com', 'www.xenosfinance.com'];
@@ -53,8 +57,8 @@ async function hmac(secret, msg) {
   return b64u(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(msg))));
 }
 
-async function makeToken(secret, email) {
-  const payload = b64uText(JSON.stringify({ e: email, t: Math.floor(Date.now() / 1000) }));
+async function makeToken(secret, email, guide) {
+  const payload = b64uText(JSON.stringify({ e: email, t: Math.floor(Date.now() / 1000), ...(guide ? { g: 1 } : {}) }));
   return payload + '.' + await hmac(secret, payload);
 }
 
@@ -64,8 +68,8 @@ async function readToken(secret, token) {
   let d;
   try { d = JSON.parse(b64uDecode(payload)); } catch (_) { return { error: 'invalid' }; }
   if (!d.e || !EMAIL_RE.test(d.e)) return { error: 'invalid' };
-  if (Date.now() / 1000 - (d.t || 0) > TOKEN_TTL_H * 3600) return { error: 'expired' };
-  return { email: d.e };
+  if (Date.now() / 1000 - (d.t || 0) > TOKEN_TTL_H * 3600) return { error: 'expired', guide: !!d.g };
+  return { email: d.e, guide: !!d.g };
 }
 
 async function ipKey(request) {
@@ -91,16 +95,23 @@ function resend(env, path, method, body) {
   });
 }
 
-function confirmEmailHtml(link) {
+// PDF link: expiry + signature, no personal data in the URL
+async function guideToken(secret) {
+  const exp = Math.floor(Date.now() / 1000) + GUIDE_TTL_D * 86400;
+  return exp + '.' + await hmac(secret, 'guide|' + exp);
+}
+
+function confirmEmailHtml(link, guide) {
   return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#0b1220;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b1220;padding:32px 12px;">
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#0f1724;border:1px solid #1e2a40;border-radius:10px;">
 <tr><td style="padding:28px 28px 8px;font-family:Georgia,'Times New Roman',serif;font-size:22px;color:#e8eef7;">XENOS<span style="color:#3b82f6;">FINANCE</span></td></tr>
 <tr><td style="padding:8px 28px 0;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#c9d4e5;">
-<p style="margin:0 0 14px;">Thanks for signing up for the XenosFinance weekly letter: the week's market recap, the key events of the week ahead and my best analyses from the blog, every Saturday.</p>
+<p style="margin:0 0 14px;">${guide ? `Your free guide, <b style="color:#e8eef7;">Financial Markets: A Practical Introduction</b>, is one click away.</p>
+<p style="margin:0 0 14px;">It comes with the XenosFinance weekly letter:` : 'Thanks for signing up for the XenosFinance weekly letter:'} the week's market recap, the key events of the week ahead and my best analyses from the blog, every Saturday.</p>
 <p style="margin:0 0 22px;">Please confirm your e-mail address:</p>
-<p style="margin:0 0 24px;"><a href="${link}" style="display:inline-block;background:#3b82f6;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:6px;">Confirm subscription</a></p>
+<p style="margin:0 0 24px;"><a href="${link}" style="display:inline-block;background:#3b82f6;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:6px;">${guide ? 'Confirm and get the guide' : 'Confirm subscription'}</a></p>
 <p style="margin:0 0 10px;font-size:13px;color:#7f93b0;">The link is valid for ${TOKEN_TTL_H} hours. If you did not ask for this, just ignore this e-mail: you will not be subscribed.</p>
 </td></tr>
 <tr><td style="padding:18px 28px 26px;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#5f7290;">xenosfinance.com · Market analysis and trading education · Not investment advice</td></tr>
@@ -133,13 +144,14 @@ export async function onRequestPost(context) {
   if (await bump(await ipKey(request)) > SIGNUP_LIMIT) {
     return json({ error: 'too_many', message: 'Too many requests today. Please try again tomorrow.' }, 429);
   }
-  const link = SITE + '/api/newsletter?c=' + encodeURIComponent(await makeToken(env.NEWSLETTER_SECRET, email));
+  const guide = body.guide === true;
+  const link = SITE + '/api/newsletter?c=' + encodeURIComponent(await makeToken(env.NEWSLETTER_SECRET, email, guide));
   const r = await resend(env, '/emails', 'POST', {
     from: env.NEWSLETTER_FROM || 'XenosFinance <newsletter@xenosfinance.com>',
     to: [email],
-    subject: 'Confirm your XenosFinance weekly letter',
-    html: confirmEmailHtml(link),
-    text: `Confirm your subscription to the XenosFinance weekly letter: ${link}\n\nIf you did not ask for this, ignore this e-mail.`,
+    subject: guide ? 'Your free XenosFinance guide: confirm your e-mail' : 'Confirm your XenosFinance weekly letter',
+    html: confirmEmailHtml(link, guide),
+    text: `${guide ? 'Your free guide "Financial Markets: A Practical Introduction" opens after you confirm.\n\n' : ''}Confirm your subscription to the XenosFinance weekly letter: ${link}\n\nIf you did not ask for this, ignore this e-mail.`,
   });
   if (!r.ok) return json({ error: 'send_failed', message: 'Could not send the confirmation e-mail. Please try again later.' }, 502);
   return json({ ok: true });
@@ -155,8 +167,12 @@ export async function onRequestGet(context) {
   if (!token) return go('error');
   if (!env.NEWSLETTER_SECRET || !env.NL_STORE_KEY) return go('error');
   const t = await readToken(env.NEWSLETTER_SECRET, token);
+  if (t.error && t.guide) return Response.redirect(SITE + '/daily-education?guide=expired#guide', 302);
   if (t.error) return go(t.error === 'expired' ? 'expired' : 'error');
   const r = await store(env, 'subscribe', t.email);
+  if (t.guide) {
+    return Response.redirect(SITE + '/daily-education?guide=' + (r.ok ? await guideToken(env.NEWSLETTER_SECRET) : 'error') + '#guide', 302);
+  }
   return go(r.ok ? 'ok' : 'error');
 }
 
