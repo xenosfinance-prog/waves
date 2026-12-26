@@ -282,6 +282,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
 <script src="/xf-free-access.js?v=3"></script>
 <script src="/i18n.js?v=11"></script>
 <script src="/i18n-engine.js?v=10"></script>
+<script src="/xf-quotes-fix.js?v=1"></script>
 <script src="/xf-hand.js"></script>
 <script src="/xf-admin.js?v=4"></script>
 </head>
@@ -1022,13 +1023,13 @@ function updateDateTime() {
 
 // ─── QUICK MARKET TICKER ───────────────────────────────────────────────────
 // Ticker uses Worker — no allorigins needed
-const TICKER_PAIRS = ['USOIL','XAUUSD','EURUSD=X','BTC-USD','SPY','USDJPY=X'];
+const TICKER_PAIRS = ['USOIL','XAUUSD','EURUSD=X','BTC-USD','^GSPC','USDJPY=X'];
 const TICKER_META  = {
   'USOIL':    {label:'OIL WTI', dec:2,  prefix:'$'},
   'XAUUSD':   {label:'GOLD',    dec:2,  prefix:'$'},
   'EURUSD=X': {label:'EUR/USD', dec:4,  prefix:''},
   'BTC-USD':  {label:'BTC/USD', dec:0,  prefix:'$', comma:true},
-  'SPY':      {label:'S&P 500', dec:2,  prefix:'$'},
+  '^GSPC':    {label:'S&P 500', dec:0,  prefix:'', comma:true},   // 2026-12-26: indice, non l'ETF SPY
   'USDJPY=X': {label:'USD/JPY', dec:4,  prefix:''},
 };
 
@@ -1043,6 +1044,7 @@ async function loadTicker() {
     if (!res.ok) return;
     const data = await res.json();
     const prices = data.prices || {};
+    if (window.xfFixQuotes) await window.xfFixQuotes(prices);
     let th = '';
     TICKER_PAIRS.forEach(sym => {
       const p = prices[sym];

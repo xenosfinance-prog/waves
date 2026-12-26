@@ -254,6 +254,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
 <script src="/xf-free-access.js?v=3"></script>
 <script src="/i18n.js?v=10"></script>
 <script src="/i18n-engine.js?v=10"></script>
+<script src="/xf-quotes-fix.js?v=1"></script>
 <script src="/xf-hand.js"></script>
 <script src="/xf-admin.js?v=4"></script>
 <meta property="og:image:width" content="1200">
@@ -662,6 +663,9 @@ function updateSessions() {
     } else {
       isOpen = utcH >= sess.openH || utcH < sess.closeH;
     }
+    // FX week: closed from Friday 21:00 UTC to Sunday 21:00 UTC
+    const utcD = now.getUTCDay();
+    if (utcD === 6 || (utcD === 0 && utcH < 21) || (utcD === 5 && utcH >= 21)) isOpen = false;
     const timeEl = document.getElementById('sess-' + sess.name);
     const statEl = document.getElementById('stat-' + sess.name);
     if (timeEl) timeEl.textContent = localTime;
@@ -907,7 +911,7 @@ function buildTable(results) {
       <td class="sym">${sym.label}</td>
       <td style="color:var(--muted)">${sym.name}</td>
       <td class="price">${fmtP(sym, d.price)}</td>
-      <td class="${up ? 'up' : 'dn'}">${up ? '+' : ''}${(d.price * d.chg / 100).toFixed(sym.dec)}</td>
+      <td class="${up ? 'up' : 'dn'}">${up ? '+' : ''}${(d.price - d.price / (1 + d.chg / 100)).toFixed(sym.dec)}</td>
       <td class="${up ? 'up' : 'dn'}">${up ? '▲ +' : '▼ '}${pct}%</td>
       <td><div style="background:var(--bg3);border-radius:2px;overflow:hidden;width:100px;height:5px;"><div style="width:${barW}%;height:100%;background:${up ? 'var(--green2)' : 'var(--red2)'};border-radius:2px;"></div></div></td>
       <td style="color:var(--muted);font-size:10px">${catLabel(sym.cat)}</td>
@@ -998,6 +1002,8 @@ async function updateAll() {
 
   // Single batch request for all symbols (+ Nasdaq 100 dal server waves)
   const [prices, ewPrices] = await Promise.all([fetchAllPrices(), fetchEwQuotes(['^NDX', 'CL=F'])]);
+  // 2026-12-26: variazioni % corrette dopo il roll (Nat Gas, Brent) e sulla seduta giusta (S&P, DAX, FTSE)
+  if (window.xfFixQuotes) await window.xfFixQuotes(prices);
   const nasSym = SYMS.find(s => s.id === 'NASDAQ');
   if (ewPrices['^NDX']?.price) {
     prices[WORKER_SYM_MAP['NASDAQ']] = ewPrices['^NDX'];
@@ -1519,8 +1525,8 @@ function mvTech(rows, live, fetchedAt) {
   let lvl, newExt = false;
   if (up) {
     if (last > h52) { newExt = true; lvl = 'New ' + y + ' high'; }
-    else if (last > ph) lvl = 'Through prior-day high · ' + ((h52 / last - 1) * 100).toFixed(1) + '% below ' + y + ' high';
-    else lvl = ((ph / last - 1) * 100).toFixed(1) + '% below prior-day high';
+    else if (last > ph) lvl = 'Through prior-day high · ' + ((1 - last / h52) * 100).toFixed(1) + '% below ' + y + ' high';
+    else lvl = ((1 - last / ph) * 100).toFixed(1) + '% below prior-day high';
   } else {
     if (last < l52) { newExt = true; lvl = 'New ' + y + ' low'; }
     else if (last < pl) lvl = 'Through prior-day low · ' + ((last / l52 - 1) * 100).toFixed(1) + '% above ' + y + ' low';
@@ -1881,6 +1887,7 @@ async function runIntermarketAI() {
     });
     if (!r.ok) throw new Error('price fetch failed');
     const priceData = (await r.json()).prices || {};
+    if (window.xfFixQuotes) await window.xfFixQuotes(priceData);
     // 2026-10-28: come le card — Nasdaq 100 e WTI sul contratto front dal server waves
     const ewQ = await fetchEwQuotes(['^NDX', 'CL=F']);
     if (ewQ['CL=F']?.price) priceData['CL=F'] = ewQ['CL=F'];

@@ -7,6 +7,7 @@ PRIMA del dizionario e del traduttore automatico, in tutte le pagine.
 Fonti: tools/phrases_src/
   it_common_cal.py  elementi comuni + calendario economico (IT)
   it_ew1.py, it_ew2.py  pagina Elliott Wave (IT)
+  guide.py          guida gratuita in PDF, pagina Education (IT/ES/RU/UK)
   short_other.py    etichette brevi ES/RU/UK + testi da non tradurre (ALL)
 Uso: python tools/build_phrases.py
 """
@@ -18,6 +19,9 @@ for f in ["it_common_cal.py", "it_ew1.py", "it_ew2.py"]:
     g = {}; exec(open(os.path.join(SRC, f), encoding="utf-8").read(), g); IT.update(g["IT"])
 g = {}; exec(open(os.path.join(SRC, "short_other.py"), encoding="utf-8").read(), g)
 OTHER, ALL = g["OTHER"], g["ALL"]
+g = {}; exec(open(os.path.join(SRC, "guide.py"), encoding="utf-8").read(), g)
+IT.update(g["GUIDE"]["it"])
+for _l in OTHER: OTHER[_l].update(g["GUIDE"].get(_l, {}))
 out_dir = os.path.join(ROOT, "i18n", "phrases")
 os.makedirs(out_dir, exist_ok=True)
 head = ("// XenosFinance — frasi tradotte a mano (2026-12-19). Hanno la precedenza sul traduttore automatico\n"

@@ -226,6 +226,7 @@ body { background: var(--bg); color: var(--ink); font-family: var(--mono); min-h
 <script src="/i18n.js?v=9"></script>
 <script src="/i18n-engine.js?v=10"></script>
 <script src="/xf-admin.js?v=4"></script>
+<script src="/xf-quotes-fix.js?v=1"></script>
 </head>
 <body>
 <h1 style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">Free Interactive Trading Charts</h1>
@@ -2330,6 +2331,7 @@ async function fetchTickSym(wsym) {
     });
     if (!r.ok) return null;
     const d = await r.json();
+    if (window.xfFixQuotes && d.prices) await window.xfFixQuotes(d.prices);   // 2026-12-26
     const p = d.prices?.[wsym];
     if (!p || !p.price) return null;
     return { price: p.price, chg: p.change_pct || 0 };
