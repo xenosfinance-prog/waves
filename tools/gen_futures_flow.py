@@ -209,6 +209,27 @@ def oi_not_updated(snap, prev_snap, tol=0.001, share=0.75, min_share_products=0.
     return n > 0 and flat_products >= max(1, math.ceil(min_share_products * n))
 
 
+def no_new_session(snap, prev_snap, share=0.75):
+    """2026-12-26: giorno festivo senza seduta (25/12, Natale: CME chiuso). Il run del 26/12 rileggeva da
+    Yahoo la seduta del 24/12 (prezzi, volumi e OI identici su 7 prodotti su 8) e la pubblicava come
+    "Session Friday 25 December", con le stesse variazioni del giorno prima e un'altra voce in history.json.
+    Un prodotto è "fermo" se ogni contratto già presente nello snapshot precedente ha prezzo, volume e OI
+    invariati; se lo è almeno il 75% dei prodotti non c'è una seduta nuova e il run non cambia niente."""
+    if not prev_snap or not snap:
+        return False
+    n = flat = 0
+    for k, rows in snap.items():
+        pm = {r["sym"]: r for r in (prev_snap.get(k) or [])}
+        common = [(r, pm[r["sym"]]) for r in rows if r["sym"] in pm]
+        if not common:
+            continue
+        n += 1
+        if all(abs((r.get("price") or 0) - (p.get("price") or 0)) <= 1e-6 * max(1.0, abs(p.get("price") or 0))
+               and r.get("vol") == p.get("vol") and r.get("oi") == p.get("oi") for r, p in common):
+            flat += 1
+    return n > 0 and flat >= math.ceil(share * n)
+
+
 def analyse(prod, rows, prev_rows, vol_now, vol_avg, oi_stale=False):
     key, root, ex, name, cont, n, dec, unit = prod
     rows = [r for r in rows if r["oi"] > 0 or r["vol"] > 0]
@@ -515,6 +536,9 @@ def main():
                 r["price"], r["prev_close"], r["vol"] = last[r["sym"]]
         snap[prod[0]] = rows
         fetched.append((prod, rows, vn, va))
+    if no_new_session(snap, prev_snap) and os.environ.get("FORCE_FLOW") != "1":
+        print(f"No new session since the {prev_day} snapshot (holiday: same prices, volumes and OI) — nothing to do.")
+        return 0
     # 2026-12-20: prima si raccolgono tutti gli snapshot, poi si decide se l'OI della fonte è aggiornato
     # (il controllo guarda tutti i prodotti insieme) e solo dopo si calcolano le variazioni
     oi_stale = oi_not_updated(snap, prev_snap)
