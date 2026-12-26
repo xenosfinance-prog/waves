@@ -28,6 +28,8 @@
     }
     var ref = '';
     try { if (document.referrer) { var h = new URL(document.referrer).hostname.replace(/^www\./, ''); if (h && h.indexOf('xenosfinance.com') < 0) ref = h; } } catch (e) {}
+    /* 2026-12-26: ChatGPT e altre app spesso non passano la provenienza, ma la scrivono nel link (utm_source=chatgpt.com) */
+    if (!ref) { var um = /[?&]utm_source=([A-Za-z0-9._-]{2,40})(?:&|$)/.exec(location.search); if (um) ref = um[1].toLowerCase().replace(/^www\./, ''); }
     if (/[?&]src=tg\b/.test(location.search)) ref = 'telegram channel';   /* 2026-12-05: pulsanti dei post brevi del canale */
     var URL_P = 'https://waves-production-ddbf.up.railway.app/presence';
     var payload = function () {
