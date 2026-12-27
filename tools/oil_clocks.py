@@ -73,7 +73,7 @@ def _ews(tf, symbol="OIL"):
 
 def _ew_factor(ew, tf_en, tf_it):
     """Fattore Elliott: +1 / −1 nel verso del conteggio, ±0.5 se l'onda è terminale (5 o C)."""
-    if not ew or not ew.get("count"):
+    if not ew or not ew.get("count") or ew.get("blocked"):   # 2026-12-27: bloccato dal controllo automatico = non pubblicato
         return None
     b = ew.get("bias")
     if b not in ("bullish", "bearish"):
@@ -419,6 +419,8 @@ def _tnx_factor():
 def _page_ew_factor(ew, live):
     """Fattore Elliott 4H dal conteggio della pagina /analysis: verso dedotto dall'invalidazione
     (sotto il prezzo = rialzista, sopra = ribassista); peso dimezzato se l'onda è terminale (5 / C)."""
+    if ew and ew.get("dir") == "neutral":
+        return (0, "Elliott 4H: no directional count", "Elliott 4H: nessun conteggio direzionale", 1)
     if not ew or ew.get("invalidation") is None or live is None:
         return None
     inv, live = float(ew["invalidation"]), float(live)
@@ -428,6 +430,8 @@ def _page_ew_factor(ew, live):
     desc = str(ew.get("desc") or "")
     wave = str(ew.get("wave") or "?")
     term = bool(re.search(r"final|completion|terminal", desc, re.I)) or wave in ("5", "C", "⑤", "🅒", "Ⓒ", "Ⓔ", "E")
+    if ew.get("engine") == "ews":
+        term = bool(ew.get("terminal"))
     w = 0.5 if term else 1.0
     lab = re.split(r"\s+[—-]\s+", desc)[0].replace("Wave ", "").strip() or wave
     inv_txt = f"{inv:,.{max(0, min(5, len(str(ew['invalidation']).split('.')[-1]) if '.' in str(ew['invalidation']) else 0))}f}"
