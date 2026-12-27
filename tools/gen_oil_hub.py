@@ -7,7 +7,7 @@ un'unica pagina indicizzabile, rigenerata insieme alle pagine /analysis (sei
 volte al giorno, GitHub Actions). Solo dati reali:
   - WTI e Brent: prezzo, bias, supporti/resistenze, Elliott 4H → dagli stessi
     calcoli delle pagine /analysis (passati da gen_analysis_pages.py)
-  - spread Brent–WTI: chiusure giornaliere dei futures (Yahoo), ultimi 6 mesi
+  - spread Brent–WTI: settlement giornalieri, stesso mese di consegna (futures-flow/history.json)
   - curva dei futures e flussi: futures-flow/latest.json (CME)
   - scorte EIA: data/eia_wpsr_last.json (salvato dal bot quando pubblica il
     report, con il consenso della settimana) oppure il Worker EIA; lettura del
@@ -21,11 +21,12 @@ Un errore qui non ferma mai le pagine /analysis (chiamato in try/except).
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import requests
 
 import page_i18n as PI
+import oil_clocks as OC   # 2026-11-29: orologi del WTI (intraday / swing / ciclo / fondamentali)
 
 L = PI.L
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -38,6 +39,40 @@ FF_URL = "https://waves-production-ddbf.up.railway.app/ff-calendar?weeks=thiswee
 def _esc(t):
     import html
     return html.escape(str(t if t is not None else ""), quote=True)
+
+
+def _ew_dir(d):
+    """+1 / -1 dal conteggio Elliott 4H della pagina /analysis (invalidazione sotto/sopra il prezzo)."""
+    ew, live = (d or {}).get("elliott") or {}, (d or {}).get("live")
+    inv = ew.get("invalidation")
+    if not ew.get("wave") or inv is None or live is None or inv == live:
+        return 0
+    return 1 if inv < live else -1
+
+
+def _ew_split_note(by, fmt):
+    """2026-12-09: il 9/12 gli orologi dicevano "WTI onda C al rialzo" e "Brent onda C al ribasso" uno
+    sotto l'altro, senza spiegazione. I due conteggi sono calcolati separatamente sul 4H di ciascun
+    contratto: quando vanno in versi opposti lo si dice, con il livello che decide per ciascuno."""
+    w, b = by.get("wti-crude-oil"), by.get("brent-crude-oil")
+    if not w or not b:
+        return ""
+    dw, db = _ew_dir(w[1]), _ew_dir(b[1])
+    if not dw or not db or dw == db:
+        return ""
+    dec_w, dec_b = w[0][4], b[0][4]
+    iw, ib = w[1]["elliott"]["invalidation"], b[1]["elliott"]["invalidation"]
+    up = lambda x: "up" if x > 0 else "down"
+    upi = lambda x: "al rialzo" if x > 0 else "al ribasso"
+    en = (f"WTI and Brent 4-hour Elliott counts point in opposite directions (WTI {up(dw)}, Brent {up(db)}). "
+          f"Each count is computed on its own contract and the two usually realign quickly: the first to break "
+          f"its invalidation (WTI {fmt(iw, dec_w)}, Brent {fmt(ib, dec_b)}) tells which reading is wrong. "
+          "Until then the swing picture for crude is mixed.")
+    it = (f"I conteggi Elliott 4H di WTI e Brent puntano in direzioni opposte (WTI {upi(dw)}, Brent {upi(db)}). "
+          f"Ogni conteggio è calcolato sul proprio contratto e di solito i due si riallineano in fretta: il primo che "
+          f"rompe la sua invalidazione (WTI {fmt(iw, dec_w)}, Brent {fmt(ib, dec_b)}) dice quale lettura è sbagliata. "
+          "Fino ad allora il quadro swing del greggio è misto.")
+    return f'<p class="spread">{L(_esc(en), _esc(it))}</p>'
 
 
 def _f(v, dec=2, plus=False):
@@ -60,18 +95,45 @@ def _load(rel):
 
 
 # ───────────────────────── dati ─────────────────────────
-def spread_history(E):
-    """Chiusure giornaliere WTI e Brent, serie CONTINUE front-month di entrambi → [(data, spread)].
-    Non fetch_candles: per CL=F usa il contratto esplicito (es. CLZ26), e mesi fa quel contratto era
-    un mese lontano, sotto il front in backwardation → spread storico gonfiato (+$10–15)."""
-    def closes(sym):
-        df = E.yf.download(sym, interval="1d", period="6mo", progress=False, auto_adjust=True)
-        if E.pd.api.types.is_list_like(df.columns) and getattr(df.columns, "nlevels", 1) > 1:
-            df.columns = df.columns.get_level_values(0)
-        return {str(i)[:10]: float(v) for i, v in df["Close"].dropna().items()}
-    a, b = closes("CL=F"), closes("BZ=F")
-    days = sorted(set(a) & set(b))
-    return [(d, b[d] - a[d]) for d in days]
+MESI_IT = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
+           "novembre", "dicembre"]
+
+
+def ym_label(ym):
+    """'2027-03' → ('March 2027', 'marzo 2027')."""
+    d = datetime.strptime(ym, "%Y-%m")
+    return f"{d:%B %Y}", f"{MESI_IT[d.month - 1]} {d.year}"
+
+
+def spread_history(hist=None, flow=None):
+    """2026-12-22: spread Brent–WTI sullo STESSO mese di consegna → (mese 'YYYY-MM', [(sessione, spread)]).
+    Prima si usavano le serie continue CL=F e BZ=F: cambiano contratto in giorni diversi (il Brent è un mese avanti)
+    e lo storico faceva salti finti, es. 4,66 → 10,92 $ tra il 22 e il 23/9; media e percentile erano sbagliati.
+    Ora: settlement salvati ogni mattina da gen_futures_flow (futures-flow/history.json), un solo mese per TUTTO
+    lo storico = il primo mese (M1) del Brent nella tabella della curva. Nessun cambio di contratto nella serie."""
+    hist = hist if hist is not None else (_load("futures-flow/history.json") or {})
+    flow = flow if flow is not None else (_load("futures-flow/latest.json") or {})
+    m1 = next((p.get("m1") for p in flow.get("products", []) if p.get("key") == "bz"), None)
+    if not hist or not m1:
+        return None, []
+    ym = next((r["ym"] for r in hist[max(hist)].get("bz", []) if r["sym"] == m1), None)
+    out, last = [], None
+    for day in sorted(hist):
+        px = [next((r["price"] for r in hist[day].get(k, []) if r["ym"] == ym), None) for k in ("cl", "bz")]
+        if None in px or px == last:      # manca un contratto, oppure mercato chiuso (stessi prezzi del giorno prima)
+            continue
+        last = px
+        d = datetime.strptime(day, "%Y-%m-%d") - timedelta(days=1)   # file scritto la mattina dopo la sessione
+        while d.weekday() >= 5:
+            d -= timedelta(days=1)
+        out.append((f"{d:%Y-%m-%d}", px[1] - px[0]))
+    return ym, out
+
+
+def spread_now():
+    """(spread, mese) dell'ultimo settlement, per la riga sulle pagine WTI e Brent. None se manca."""
+    ym, h = spread_history()
+    return (h[-1][1], ym) if h else None
 
 
 def eia_report():
@@ -87,6 +149,30 @@ def eia_report():
     except Exception as e:
         print(f"  ! oil hub: EIA worker: {e}")
     return None, None, None
+
+
+def natgas_storage(rep, now=None):
+    """Stoccaggi gas più recenti. 2026-12-21: il bot salva il report il mercoledì, ma gli stoccaggi del gas
+    escono il giovedì: dal giovedì al mercoledì dopo la pagina restava indietro di una settimana (21/12:
+    mostrava la settimana al 4/12 invece dell'11/12). Se il dato salvato ha più di 12 giorni (il successivo
+    esce a 13 giorni dalla fine della settimana) si chiede quello nuovo al Worker; mai uno più vecchio."""
+    now = now or datetime.now(timezone.utc)
+    ng = ((rep or {}).get("stats") or {}).get("natgas") or {}
+    try:
+        age = (now.date() - datetime.strptime(ng["period"], "%Y-%m-%d").date()).days
+    except (KeyError, TypeError, ValueError):
+        age = 999
+    if age <= 12:
+        return ng
+    try:
+        r = requests.post(EIA_WORKER_URL, json={"type": "eia_wpsr"}, timeout=45)
+        new = (r.json().get("stats") or {}).get("natgas") or {}
+        if (new.get("change") is not None and new.get("change_5y_avg") is not None
+                and str(new.get("period") or "") > str(ng.get("period") or "")):
+            return new
+    except Exception as e:
+        print(f"  ! natgas storage: EIA worker: {e}")
+    return ng
 
 
 def oil_calendar(now):
@@ -219,7 +305,7 @@ def svg_line(points, w=900, h=240, pad=(46, 14, 26, 10), fmt=lambda v: f"{v:.2f}
     g = []
     for k in range(5):                                   # griglia recessiva
         v = lo + (hi - lo) * k / 4
-        g.append(f'<line x1="{L_}" x2="{w - R_}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="#1e3050" stroke-width="1"/>'
+        g.append(f'<line x1="{L_}" x2="{w - R_}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="#2e4570" stroke-width="1"/>'
                  f'<text x="{L_ - 6}" y="{Y(v) + 3:.1f}" text-anchor="end">{_esc(fmt(v))}</text>')
     for i in sorted({0, len(points) // 3, 2 * len(points) // 3, len(points) - 1}):
         d = datetime.strptime(points[i][0][:10], "%Y-%m-%d")
@@ -229,22 +315,22 @@ def svg_line(points, w=900, h=240, pad=(46, 14, 26, 10), fmt=lambda v: f"{v:.2f}
         dn = [(X(i), Y(b[0])) for i, b in enumerate(band) if b[0] is not None and b[1] is not None]
         if up:
             path = " ".join(f"{x:.1f},{y:.1f}" for x, y in up + dn[::-1])
-            g.append(f'<polygon points="{path}" fill="#5a7a9a" fill-opacity="0.18"/>')
+            g.append(f'<polygon points="{path}" fill="#8aa2bb" fill-opacity="0.18"/>')
     if ref:
         pts = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(ref) if v is not None)
-        g.append(f'<polyline points="{pts}" fill="none" stroke="#5a7a9a" stroke-width="1.5" stroke-dasharray="4 4"/>')
+        g.append(f'<polyline points="{pts}" fill="none" stroke="#8aa2bb" stroke-width="1.5" stroke-dasharray="4 4"/>')
     if lo < 0 < hi:
-        g.append(f'<line x1="{L_}" x2="{w - R_}" y1="{Y(0):.1f}" y2="{Y(0):.1f}" stroke="#5a7a9a" stroke-width="1"/>')
+        g.append(f'<line x1="{L_}" x2="{w - R_}" y1="{Y(0):.1f}" y2="{Y(0):.1f}" stroke="#8aa2bb" stroke-width="1"/>')
     line = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(vals))
     g.append(f'<polyline points="{line}" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linejoin="round"/>')
-    g.append(f'<circle cx="{X(len(vals) - 1):.1f}" cy="{Y(vals[-1]):.1f}" r="4" fill="#3b82f6" stroke="#0f1724" stroke-width="2"/>')
+    g.append(f'<circle cx="{X(len(vals) - 1):.1f}" cy="{Y(vals[-1]):.1f}" r="4" fill="#3b82f6" stroke="#1a273d" stroke-width="2"/>')
     data = json.dumps([[p[0][:10], round(p[1], 2)] + ([round(band[i][0], 1) if band[i][0] is not None else None,
                        round(band[i][1], 1) if band[i][1] is not None else None] if band else [])
                        for i, p in enumerate(points)], separators=(",", ":"))
     return (f'<figure class="chart" data-pts=\'{_esc(data)}\' data-unit="{_esc(unit)}" data-label="{_esc(label)}" '
             f'data-l="{L_}" data-r="{R_}" data-w="{w}">'
             f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{_esc(label)}" preserveAspectRatio="none">'
-            + "".join(g) + f'<line class="xh" x1="0" x2="0" y1="{T_}" y2="{h - B_}" stroke="#b8cce0" stroke-width="1" '
+            + "".join(g) + f'<line class="xh" x1="0" x2="0" y1="{T_}" y2="{h - B_}" stroke="#c8d7e6" stroke-width="1" '
             f'visibility="hidden"/></svg><div class="tip" hidden></div></figure>')
 
 
@@ -265,12 +351,12 @@ document.querySelectorAll('figure.chart').forEach(function(f){
 
 EXTRA_CSS = """<style>
 figure.chart{position:relative;margin:10px 0 4px;border:1px solid var(--border);background:var(--bg2);padding:6px 4px 0;}
-figure.chart svg{width:100%;height:240px;display:block;font-family:var(--mono);font-size:10px;fill:#5a7a9a;}
-figure.chart .tip{position:absolute;top:6px;background:#0f1724;border:1px solid var(--border2);color:var(--ink);font-family:var(--mono);
+figure.chart svg{width:100%;height:240px;display:block;font-family:var(--mono);font-size:10px;fill:#8aa2bb;}
+figure.chart .tip{position:absolute;top:6px;background:#1a273d;border:1px solid var(--border2);color:var(--ink);font-family:var(--mono);
   font-size:11px;padding:4px 8px;white-space:nowrap;pointer-events:none;}
 .legend{font-family:var(--mono);font-size:10px;color:var(--muted);margin:4px 0 12px;}
 .legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin:0 4px 0 12px;background:#3b82f6;}
-.legend i.band{height:8px;background:rgba(90,122,154,.35);} .legend i.ref{background:none;border-top:2px dashed #5a7a9a;}
+.legend i.band{height:8px;background:rgba(138,162,187,.35);} .legend i.ref{background:none;border-top:2px dashed #8aa2bb;}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0 6px;}
 .kpi{border:1px solid var(--border);background:var(--bg2);padding:10px 12px;}
 .kpi .k{font-family:var(--mono);font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);}
@@ -309,6 +395,28 @@ def build(G, built, now):
         "forma della curva dei futures, ultimo report EIA sulle scorte USA con la lettura del desk e posizionamento degli "
         "speculatori nel Commitments of Traders della CFTC. Ogni numero viene da dati di mercato o pubblicazioni ufficiali.") + "</p>")
 
+    # 0) 2026-11-29: orologi del WTI — quattro orizzonti, mai mediati tra loro
+    rep, fc, src = eia_report()
+    try:
+        _rd0 = eia_read(rep, fc) if rep else None
+        clocks = OC.compute(by["wti-crude-oil"][1], _load("futures-flow/latest.json"), _load("cot/latest.json"),
+                            _rd0, _load("oil-options/latest.json"))
+        b.append(OC.render(clocks, L, _esc))
+        with open(os.path.join(ROOT, "analysis", "oil_clocks.json"), "w", encoding="utf-8") as fh:
+            json.dump(dict(OC.summary(clocks, by["wti-crude-oil"][1].get("live")),
+                           built=now.strftime("%Y-%m-%dT%H:%M:%SZ")), fh, ensure_ascii=False)
+    except Exception as e:
+        print(f"  ! oil hub: clocks: {e}")
+    # 2026-11-30: orologi del Brent, sotto quelli del WTI
+    try:
+        if "brent-crude-oil" in by:
+            _rb = OC.compute_market("brent-crude-oil", by["brent-crude-oil"][1], _load("futures-flow/latest.json"),
+                                    _load("cot/latest.json"), eia_rd=_rd0)
+            b.append(OC.render_market("brent-crude-oil", _rb, L, _esc, with_css=False))
+            b.append(_ew_split_note(by, G.fmt))
+    except Exception as e:
+        print(f"  ! oil hub: Brent clocks: {e}")
+
     # 1) quadro tecnico
     rows = []
     for slug, label in (("wti-crude-oil", "WTI"), ("brent-crude-oil", "Brent")):
@@ -322,7 +430,7 @@ def build(G, built, now):
         ew_txt = (f"W{ew['wave']} · inv {G.fmt(ew['invalidation'], dec)}" if ew.get("wave") and ew.get("invalidation") is not None
                   else (f"W{ew['wave']}" if ew.get("wave") else "—"))
         rows.append(f'<tr><td><a href="/analysis/{slug}">{label}</a></td><td>{G.fmt(d["live"], dec)}</td>'
-                    f'<td class="{"up" if (ch or 0) > 0 else "dn" if (ch or 0) < 0 else ""}">{_f(ch, 2, True)}%</td>'
+                    f'<td class="{"up" if (ch or 0) > 0 else "dn" if (ch or 0) < 0 else ""}">{_f(ch, 2, True) + ("%" if ch is not None else "")}</td>'
                     f'<td class="{cls}">{L(dirw.capitalize(), PI.DIR_IT.get(dirw, dirw))}</td>'
                     f'<td>{G.zone_txt(sup[0], dec) if sup else "—"}</td><td>{G.zone_txt(res[0], dec) if res else "—"}</td>'
                     f'<td>{_esc(ew_txt)}</td></tr>')
@@ -335,26 +443,30 @@ def build(G, built, now):
 
     # 2) spread Brent–WTI
     try:
-        hist = spread_history(E)
+        sp_ym, hist = spread_history()
     except Exception as e:
         print(f"  ! oil hub: spread history: {e}")
-        hist = []
+        sp_ym, hist = None, []
     if len(hist) >= 20:
+        m_en, m_it = ym_label(sp_ym)
         now_sp = hist[-1][1]
-        last3 = [v for _, v in hist[-63:]]
+        hist = hist[-63:]
+        last3 = [v for _, v in hist]
+        d0 = datetime.strptime(hist[0][0], "%Y-%m-%d")
+        since_en, since_it = f"since {d0.day} {d0:%b}", f"dal {d0.day} {MESI_IT[d0.month - 1][:3]}"
         avg3, lo3, hi3 = sum(last3) / len(last3), min(last3), max(last3)
         pct = sum(1 for v in last3 if v <= now_sp) / len(last3) * 100
         b.append(f"<h2>{L('Brent–WTI spread', 'Spread Brent–WTI')}</h2>")
         b.append('<div class="kpis">'
                  f'<div class="kpi"><div class="k">{L("Spread now", "Spread ora")}</div><div class="v">${now_sp:.2f}</div>'
                  f'<div class="s">{L("Brent premium" if now_sp >= 0 else "WTI premium", "premio Brent" if now_sp >= 0 else "premio WTI")} · {hist[-1][0]}</div></div>'
-                 f'<div class="kpi"><div class="k">{L("3-month average", "Media 3 mesi")}</div><div class="v">${avg3:.2f}</div>'
-                 f'<div class="s">{L("daily closes", "chiusure giornaliere")}</div></div>'
-                 f'<div class="kpi"><div class="k">{L("3-month range", "Range 3 mesi")}</div><div class="v">${lo3:.2f}–{hi3:.2f}</div>'
+                 f'<div class="kpi"><div class="k">{L(f"Average {since_en}", f"Media {since_it}")}</div><div class="v">${avg3:.2f}</div>'
+                 f'<div class="s">{L("daily settlements", "settlement giornalieri")}</div></div>'
+                 f'<div class="kpi"><div class="k">{L(f"Range {since_en}", f"Range {since_it}")}</div><div class="v">${lo3:.2f}–{hi3:.2f}</div>'
                  f'<div class="s">{L(f"now at the {_ord(pct)} percentile", f"ora al {pct:.0f}° percentile")}</div></div></div>')
-        b.append(svg_line(hist, fmt=lambda v: f"{v:.1f}", label="Brent–WTI spread, daily close ($/bbl)", unit=" $/bbl"))
-        b.append('<div class="legend"><i></i>' + L("Brent minus WTI, front-month futures, daily close ($/bbl)",
-                                                   "Brent meno WTI, futures front month, chiusura giornaliera ($/bbl)") + "</div>")
+        b.append(svg_line(hist, fmt=lambda v: f"{v:.1f}", label="Brent–WTI spread, daily settlement ($/bbl)", unit=" $/bbl"))
+        b.append('<div class="legend"><i></i>' + L(f"Brent minus WTI, {m_en} contracts for both, daily settlement ($/bbl)",
+                                                   f"Brent meno WTI, contratti {m_it} per entrambi, settlement giornaliero ($/bbl)") + "</div>")
         b.append("<p>" + L(
             "Brent is the seaborne benchmark priced off North Sea crude; WTI is delivered inland at Cushing, Oklahoma. "
             "A wider spread usually reflects ample U.S. supply or tight global seaborne markets; a narrower spread reflects "
@@ -369,7 +481,7 @@ def build(G, built, now):
     fl = _load("futures-flow/latest.json") or {}
     prods = {p.get("key"): p for p in fl.get("products", [])}
     if prods.get("cl") or prods.get("bz"):
-        b.append(f"<h2>{L('Futures curve &amp; flows', 'Curva dei futures e flussi')}</h2>")
+        b.append(f"<h2>{L('Oil futures forward curve &amp; flows', 'Curva forward dei futures sul petrolio e flussi')}</h2>")  # 2026-11-08 SEO: ricerca "oil price forward curve" (pos. ~10)
         b.append(f"<table><tr><th>{L('Contract', 'Contratto')}</th><th>{L('Settle', 'Settle')}</th><th>{L('Day', 'Giorno')}</th>"
                  f"<th>{L('Structure', 'Struttura')}</th><th>M1–M2</th><th>M1–M6</th><th>{L('Open interest', 'Open interest')}</th>"
                  f"<th>{L('Flow', 'Flusso')}</th></tr>")
@@ -379,12 +491,25 @@ def build(G, built, now):
                 continue
             stc = p.get("structure") or "—"
             stc_it = {"backwardation": "backwardation", "contango": "contango"}.get(stc, stc)
-            b.append(f"<tr><td>{nm} {_esc(p.get('active', ''))}</td><td>{_f(p.get('active_price'))}</td>"
-                     f"<td class=\"{'up' if (p.get('price_chg') or 0) > 0 else 'dn'}\">{_f(p.get('price_chg'), 2, True)}%</td>"
+            # 2026-11-13: riga sul FRONT MONTH (M1), lo stesso contratto da cui partono gli spread M1–M2 / M1–M6.
+            # Prima mostrava il contratto più scambiato (es. BZG27 = M2) → settle ~$2.5 sotto il front e il prezzo
+            # live, e spread in tabella riferiti a un contratto diverso da quello mostrato.
+            cur = p.get("curve") or []
+            m1s = p.get("m1") or (cur[0][0] if cur else p.get("active", ""))
+            m1p = next((r[1] for r in cur if r[0] == m1s), None)
+            if m1p is None:
+                m1s, m1p = p.get("active", ""), p.get("active_price")
+            dchg = p.get("price_chg") if m1s == p.get("active") else p.get("m1_chg")
+            b.append(f"<tr><td>{nm} {_esc(m1s)}</td><td>{_f(m1p)}</td>"
+                     f"<td class=\"{'up' if (dchg or 0) > 0 else 'dn'}\">{_f(dchg, 2, True)}{'%' if dchg is not None else ''}</td>"
                      f"<td>{L(_esc(stc), _esc(stc_it))}</td><td>{_f(p.get('spread_m1m2'), 2, True)}</td>"
                      f"<td>{_f(p.get('spread_m1m6'), 2, True)}</td><td>{_f(p.get('oi_chg'), 0, True)}</td>"
                      f"<td>{_esc(p.get('flow') or '—')}</td></tr>")
         b.append("</table>")
+        _ct = " · ".join(f"{nm} M1 {_esc(prods[k].get('m1', ''))} / M2 {_esc(prods[k].get('m2', ''))} / M6 {_esc(prods[k].get('m6', ''))}"
+                         for k, nm in (("cl", "WTI"), ("bz", "Brent")) if prods.get(k))
+        if _ct:
+            b.append(f'<p class="src">{L("Front month (M1) settlement; spreads against", "Settlement del primo mese (M1); spread rispetto a")} {_ct}</p>')
         b.append(f'<p class="src">CME · {L("session", "sessione")} {_esc(fl.get("session", ""))} · '
                  f'<a href="/futures-flow/">{L("Full Futures Flow report", "Report Futures Flow completo")}</a></p>')
         if fl.get("oil_read"):
@@ -395,8 +520,7 @@ def build(G, built, now):
             "Backwardation (contratti vicini sopra quelli lontani) segnala tensione immediata: chi compra paga di più per i "
             "barili subito. Contango (vicini sotto i lontani) segnala offerta abbondante e remunera lo stoccaggio.") + "</p>")
 
-    # 4) scorte EIA
-    rep, fc, src = eia_report()
+    # 4) scorte EIA (report già caricato per gli orologi)
     if rep:
         st = rep["stats"]
         we = rep.get("week_ending", "")
@@ -531,7 +655,8 @@ def build(G, built, now):
              ("/analysis/brent-crude-oil", "Brent technical analysis", "Analisi tecnica Brent"),
              ("/analysis/natural-gas", "Natural gas analysis", "Analisi gas naturale"),
              ("/cot/", "COT positioning", "Posizionamento COT"), ("/futures-flow/", "Futures Flow", "Futures Flow"),
-             ("/elliottwave", "Elliott Wave", "Onde di Elliott")]
+             ("/elliottwave", "Elliott Wave", "Onde di Elliott"),
+             ("/topics/oil-market", "Oil market news &amp; articles", "Notizie e articoli sul petrolio")]
     b.append(f"<h2>{L('Related', 'Collegati')}</h2><div class=\"rel\">"
              + "".join(f'<a href="{h}">{L(en, it)}</a>' for h, en, it in links) + "</div>")
     arts = (getattr(G, "RELATED", {}) or {}).get("wti-crude-oil") or []
@@ -542,11 +667,10 @@ def build(G, built, now):
     b.append(CHART_JS)
 
     wti, brent = by["wti-crude-oil"][1], by["brent-crude-oil"][1]
-    title = "Crude Oil Market Today — WTI & Brent Analysis, EIA Inventories, COT | XenosFinance"
-    title_it = "Petrolio oggi — Analisi WTI e Brent, scorte EIA, COT | XenosFinance"
+    title = "Crude Oil Market Today: WTI & Brent, Forward Curve, EIA | XenosFinance"  # 2026-12-11: ≤70 car. (Bing "title too long")
+    title_it = "Petrolio oggi — WTI e Brent, curva forward dei futures, scorte EIA | XenosFinance"
     desc = (f"Crude oil market on {date_h}: WTI {G.fmt(wti['live'], 2)} ({wti['bias']['direction']} bias), "
-            f"Brent {G.fmt(brent['live'], 2)}, Brent–WTI spread, futures curve, latest EIA inventories with desk read "
-            f"and CFTC positioning.")
+            f"Brent {G.fmt(brent['live'], 2)}, futures curve, latest EIA inventories and fund positioning.")  # 2026-12-21 SEO: ≤160 car., oltre viene tagliata
     jsonld = [{"@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc, "url": URL,
                "dateModified": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                "publisher": {"@type": "Organization", "name": "XenosFinance", "url": SITE},

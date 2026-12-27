@@ -27,13 +27,47 @@ from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-import ew_server as E  # noqa: E402  (motore condiviso con la dashboard)
+import urllib.parse as _up  # noqa: E402
+import urllib.request as _ur  # noqa: E402
+
+
+class E:  # noqa: N801
+    """2026-11-24: il motore (ew_server.py) è in un repo privato e gira su Railway.
+    Stesso calcolo di prima (H1 + contesto H4 + Elliott H4), letto da /analysis-data."""
+    URL = os.environ.get("EW_SERVER_URL", "https://waves-production-ddbf.up.railway.app")
+
+    @staticmethod
+    def _ta_compute(yf, dec, **_):
+        q = _up.urlencode({"yf": yf, "dec": dec})
+        last = None
+        for _i in range(3):
+            try:
+                with _ur.urlopen(f"{E.URL}/analysis-data?{q}", timeout=240) as r:
+                    d = json.loads(r.read().decode("utf-8"))
+                if "error" in d:
+                    raise ValueError(d["error"])
+                # 2026-12-04: MACD forex arrivava con 6 decimali (-0.000578) → max 5 decimali su pagina e testo AI
+                ind = d.get("indicators")
+                if isinstance(ind, dict):
+                    for _k in ("macd", "macd_signal", "macd_hist"):
+                        if isinstance(ind.get(_k), float):
+                            ind[_k] = round(ind[_k], 5)
+                return d
+            except Exception as e:  # noqa: BLE001
+                last = e
+        raise ValueError(f"engine: {last}")
+
+
 import free_llm  # noqa: E402  (2026-10-26: commento AI gratuito con Gemini)
 
 SITE = "https://xenosfinance.com"
 OUT_DIR = os.path.join(ROOT, "analysis")
 SITEMAP = os.path.join(ROOT, "sitemap.xml")
 MODEL = "gemini (free_llm)"   # 2026-10-26: niente più Claude a pagamento
+
+# 2026-12-08: ticker da mettere nel titolo SEO (solo dove è una ricerca reale diversa dal nome)
+_TITLE_TICKERS = {"gold": ("XAU/USD",), "silver": ("XAG/USD",), "bitcoin": ("BTC/USD",),
+                  "ethereum": ("ETH/USD",), "sp500": ("SPX",), "nasdaq": ("NAS100",)}
 
 INSTRUMENTS = [
     # slug, yfinance, display name, short label, decimals, group, search terms
@@ -52,6 +86,7 @@ INSTRUMENTS = [
     ("sp500",           "^GSPC",    "S&P 500",         "SPX",      2, "Indices",     "S&P 500, SPX, US stocks"),
     ("nasdaq",          "^NDX",     "Nasdaq 100",      "NAS100",   2, "Indices",     "Nasdaq 100, NAS100, tech stocks"),
     ("dax",             "^GDAXI",   "DAX 40",          "DAX",      2, "Indices",     "DAX, German stocks"),
+    ("ftse-100",        "^FTSE",    "FTSE 100",        "UK100",    2, "Indices",     "FTSE 100, UK stocks, UK100"),
 ]
 
 SCEN_NAME = {
@@ -72,6 +107,25 @@ TF_LABEL_IT = "Commento aggiornato durante le sessioni EU e USA · livelli live 
 SPREAD = None
 
 
+
+def _ew_target_hit(t, live, inv, swing=None):
+    """Target Elliott già raggiunto? 2026-11-29: prezzo oltre il target.
+    2026-12-23 checkup (WTI 4H: target 83.99 senza "(reached)" col massimo a 85.08 e il prezzo
+    tornato a 83.74): conta anche l'estremo dell'ultimo swing 1H, ma solo se lo swing non ha mai
+    oltrepassato l'invalidazione (allora è tutto dentro l'onda in corso). Un target toccato e poi
+    abbandonato resta raggiunto, come nel motore EW."""
+    if t is None or live is None or inv is None or t == inv:
+        return False
+    up = t > inv
+    pts = [float(live)]
+    try:
+        sp = [float(swing["from"]), float(swing["to"])] if swing else []
+    except (KeyError, TypeError, ValueError):
+        sp = []
+    if sp and all((p > inv) if up else (p < inv) for p in pts + sp):
+        pts += sp
+    return max(pts) >= t if up else min(pts) <= t
+
 def market_closed(now, group):
     """Forex, materie prime e indici chiusi nel weekend (ven 21:00 UTC → dom 22:00 UTC). Crypto sempre aperte."""
     if group == "Crypto":
@@ -80,18 +134,45 @@ def market_closed(now, group):
     return wd == 5 or (wd == 6 and h < 22) or (wd == 4 and h >= 21)
 
 
+def _bar_dt(bar_time):
+    """bar_time di /analysis-data (str dell'indice pandas, UTC naive o con offset) → datetime UTC."""
+    if not bar_time:
+        return None
+    try:
+        t = datetime.fromisoformat(str(bar_time).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t.replace(tzinfo=timezone.utc) if t.tzinfo is None else t.astimezone(timezone.utc)
+
+
+def bar_age_hours(bar_time, now):
+    """Ore trascorse dall'inizio dell'ultima candela H1 (+1h = sua chiusura). None se non leggibile."""
+    t = _bar_dt(bar_time)
+    if t is None:
+        return None
+    n = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
+    return max(0.0, (n - t).total_seconds() / 3600 - 1)
+
+
+def bar_time_label(bar_time):
+    t = _bar_dt(bar_time)
+    return t.strftime("%d %b %H:%M") if t else str(bar_time)
+
+
 def spread_html():
     """Riga sullo spread Brent–WTI: spiega perché i due benchmark possono avere bias diversi sull'1H."""
     if not SPREAD:
         return ""
     import page_i18n as PI
-    v = SPREAD
+    v, ym = SPREAD
+    import gen_oil_hub as OH
+    m_en, m_it = OH.ym_label(ym)
     side = "Brent premium" if v >= 0 else "WTI premium"
     side_it = "premio del Brent" if v >= 0 else "premio del WTI"
-    en = (f"Brent–WTI spread: <b>${abs(v):.2f}</b> ({side}). "
+    en = (f"Brent–WTI spread: <b>${abs(v):.2f}</b> ({side}, {m_en} contracts, last settlement). "
           "The two benchmarks usually move together, but on 1-hour charts they can show different biases "
           "while the spread is widening or narrowing.")
-    it = (f"Spread Brent–WTI: <b>${abs(v):.2f}</b> ({side_it}). "
+    it = (f"Spread Brent–WTI: <b>${abs(v):.2f}</b> ({side_it}, contratti {m_it}, ultimo settlement). "
           "I due benchmark di solito si muovono insieme, ma sui grafici a 1 ora possono mostrare bias diversi "
           "mentre lo spread si allarga o si restringe.")
     # 2026-11-01: collegamento all'hub del petrolio (SEO: link interno dalle pagine WTI/Brent e dall'indice)
@@ -110,26 +191,285 @@ def fmt(v, dec):
     return f"{v:,.{dec}f}" if dec <= 2 and abs(v) >= 1000 else f"{v:.{dec}f}"
 
 
+def _ind_num(v):
+    """Valore indicatore: max 5 decimali, mai notazione scientifica (1e-05)."""
+    if not isinstance(v, (int, float)):
+        return "—" if v is None else str(v)
+    t = f"{round(float(v), 5):.5f}".rstrip("0").rstrip(".")
+    return "0" if t in ("-0", "") else t
+
+
 def zone_txt(z, dec):
     return fmt(z["low"], dec) if z["low"] == z["high"] else f"{fmt(z['low'], dec)}–{fmt(z['high'], dec)}"
 
 
 # ───────────────────────── AI commentary ─────────────────────────
+# 2026-11-19: soglie di "movimento forte" per classe (USD/JPY +0.33% titolato "Surges").
+_STRONG_THR = {"Forex": 1.0, "Indices": 1.5, "Commodities": 2.0, "Crypto": 4.0}
+_STRONG_RE = re.compile(r"\b(surg(?:es|ing|ed)?|soar(?:s|ing|ed)?|plung(?:es|ing|ed)?|crash(?:es|ing|ed)?|"
+                        r"rocket(?:s|ing|ed)?|tumbl(?:es|ing|ed)?|slump(?:s|ing|ed)?|skyrocket(?:s|ing|ed)?|"
+                        r"explod(?:es|ing|ed)?|collaps(?:es|ing|ed)?)\b", re.I)
+# 2026-12-11: verbo del titolo nella direzione sbagliata rispetto alla variazione del giorno
+# (11/12: "USD/CHF Edges Higher" con -0.09%, "GBP/USD Slips" con +0.01%).
+_HL_UP_RE = re.compile(r"\b(?:edg|inch|tick|creep|drift|mov|push|nudg)(?:es|ing|ed|e|s)?\s+(?:higher|up)\b|"
+                       r"\b(?:rise[sn]?|rising|rose|gain(?:s|ing|ed)?|climb(?:s|ing|ed)?|advanc(?:es|ing|ed)|"
+                       r"rall(?:ies|ying|ied)|rebound(?:s|ing|ed)?|jump(?:s|ing|ed)?|surg(?:es|ing|ed)?|"
+                       r"soar(?:s|ing|ed)?|edges?\s+up)\b", re.I)
+_HL_DN_RE = re.compile(r"\b(?:edg|inch|tick|creep|drift|mov|push|nudg)(?:es|ing|ed|e|s)?\s+(?:lower|down)\b|"
+                       r"\b(?:slip(?:s|ping|ped)?|fall(?:s|ing)?|fell|drop(?:s|ping|ped)?|declin(?:es|ing|ed)|"
+                       r"slid(?:es|ing|e)?|dip(?:s|ping|ped)?|eas(?:es|ing|ed)|retreat(?:s|ing|ed)?|"
+                       r"tumbl(?:es|ing|ed)|plung(?:es|ing|ed)|slump(?:s|ing|ed)?|sink(?:s|ing)?|sank)\b", re.I)
+
+
+def _fix_headline_sign(hl, chg):
+    """Il titolo non deve dire "sale" se la variazione del giorno in pagina è negativa (e viceversa).
+    Variazione minima (|chg| < 0.10%) → "Holds Steady"; altrimenti verbo misurato nella direzione giusta."""
+    if not hl or chg is None:
+        return hl
+    try:
+        chg = float(chg)
+    except (TypeError, ValueError):
+        return hl
+    wrong = _HL_UP_RE if chg < 0 else _HL_DN_RE if chg > 0 else None
+    if wrong is None or not wrong.search(hl):
+        return hl
+    right = _HL_DN_RE if chg < 0 else _HL_UP_RE
+    if right.search(hl):
+        return hl                                  # titolo con entrambe le direzioni: non si tocca
+    rep = "Holds Steady" if abs(chg) < 0.10 else ("Edges Lower" if chg < 0 else "Edges Higher")
+    return wrong.sub(rep, hl, count=1)
+
+
+_CUR_GROUP = {"g": "Forex"}
+
+
+def _strong_thr(data):
+    return _STRONG_THR.get(_CUR_GROUP["g"], 1.5)
+
+
+def _price_vs(d):
+    """2026-12-01: posizione del prezzo rispetto a medie e SuperTrend, calcolata (non lasciata all'AI)."""
+    ind, live, out = d.get("indicators") or {}, d.get("live"), {}
+    if live is None:
+        return out
+    for k in ("sma20", "sma50", "sma200", "supertrend"):
+        v = ind.get(k)
+        if v is not None:
+            out[k] = "above" if live > v else "below" if live < v else "at"
+    return out
+
+
+_MA_RE = re.compile(r"\b(20|50|200)[- ]period|\bSMA[ -]?(20|50|200)\b|\b(20|50|200)[- ](?:day|bar|hour)?\s*(?:simple\s+)?moving average",
+                    re.I)
+
+
+def _ai_level_errors(text, d):
+    """Frasi in cui l'AI mette il prezzo sopra/sotto una media o il SuperTrend al contrario dei dati
+    (WTI 01/12: "holds above the 50-period SMA of 83.58 and the 20-period of 83.22" con il prezzo a 83.12)."""
+    pv, bad = _price_vs(d), []
+    for m in _MA_RE.finditer(text):
+        per = next(g for g in m.groups() if g)
+        side = pv.get("sma" + per)
+        before = text[max(0, m.start() - 90):m.start()]
+        before = re.split(r"(?<=[.!?;])\s+", before)[-1]   # solo la stessa frase (i decimali non la spezzano)
+        w = re.findall(r"\b(above|below|over|under|beneath)\b", before, re.I)
+        if side in ("above", "below") and w:
+            said = "above" if w[-1].lower() in ("above", "over") else "below"
+            if said != side:
+                bad.append(f"SMA{per}: text '{said}', price {side}")
+    st = pv.get("supertrend")
+    for m in re.finditer(r"\b(above|below|over|under|beneath)\b(?:\s+\w+){0,3}\s+SuperTrend", text, re.I):
+        said = "above" if m.group(1).lower() in ("above", "over") else "below"
+        if st in ("above", "below") and said != st:
+            bad.append(f"SuperTrend: text '{said}', price {st}")
+    return bad
+
+
+def _sig_counts(d):
+    """(rialzisti, ribassisti, neutrali) dei 7 segnali del bias — stessa regola di _ta_compute (ew_server)."""
+    ind, live, h = d.get("indicators") or {}, d.get("live"), d.get("h1") or {}
+    v = []
+    v.append(1 if ind.get("sma200") and live is not None and live > ind["sma200"] else -1)
+    v.append(1 if ind.get("sma20") and ind.get("sma50") and ind["sma20"] > ind["sma50"] else -1)
+    v.append(1 if (ind.get("macd") or 0) - (ind.get("macd_signal") or 0) > 0 else -1)
+    r = ind.get("rsi") or 50
+    v.append(1 if r > 55 else -1 if r < 45 else 0)
+    v.append(1 if ind.get("supertrend_dir") == "up" else -1)
+    if h:
+        v.append(1 if h.get("regime") == "above_cloud" else -1 if h.get("regime") == "below_cloud" else 0)
+        v.append(1 if h.get("above_sma50") else -1)
+    else:
+        v += [0, 0]
+    return v.count(1), v.count(-1), v.count(0)
+
+
+_AI_NUM_RE = re.compile(r"(?<![\d.,])(\d{4,})\.(\d+)(?!\d|[.,]\d)")
+# 2026-12-13: anche gli interi senza decimali ("Bitcoin trades at 48454", "resistance at 48659"):
+# il fix del 12-07 copriva solo 47811.0. Esclusi gli anni (1900–2100) e i numeri attaccati a lettere,
+# a '/', '#', '%' o a un '-' non preceduto da cifra (date, ticker, codici); "48242-48178" → "48,242-48,178".
+_AI_INT_RE = re.compile(r"(?<![\w.,/#])(?<!\D-)(\d{4,})(?![\d\w%]|[.,]\d)")
+
+
+def _fmt_ai_numbers(text):
+    """Numeri con >= 4 cifre intere nel testo AI → stesso formato delle tabelle:
+    separatore delle migliaia e niente ".0" finale (47811.0 → 47,811; 25940.45 → 25,940.45;
+    48454 → 48,454). Il valore non cambia: si toglie solo un decimale tutto a zero, gli altri
+    decimali restano uguali. Gli anni (1900–2100) restano come sono."""
+    def _r(m):
+        ip, dp = m.group(1), m.group(2)
+        return f"{int(ip):,}" + ("" if dp.strip("0") == "" else f".{dp}")
+
+    def _ri(m):
+        ip = m.group(1)
+        if len(ip) == 4 and 1900 <= int(ip) <= 2100:
+            return ip
+        return f"{int(ip):,}"
+    return _AI_INT_RE.sub(_ri, _AI_NUM_RE.sub(_r, text))
+
+
+def _fix_ai(ai, d, group, name, dec=5):
+    """Controlli deterministici sul testo AI: verbo del titolo proporzionato al movimento,
+    onda citata nel titolo ⇒ onda e invalidazione anche nel sommario."""
+    if not ai:
+        return ai
+    # 2026-12-01: sezione tolta se mette il prezzo dal lato sbagliato di una media / del SuperTrend
+    for k in ("summary", "trend", "momentum", "structure", "outlook"):
+        errs = _ai_level_errors(str(ai.get(k) or ""), d)
+        if errs:
+            print(f"  ! AI section '{k}' dropped: {errs[:3]}")
+            ai[k] = ""
+    hl = str(ai.get("headline") or "")
+    chg = d.get("change_pct_day")
+    thr = _STRONG_THR.get(group, 1.5)
+    if hl and _STRONG_RE.search(hl) and (chg is None or abs(chg) < thr):
+        mild = {"surg": "Edges Up", "soar": "Edges Up", "rocket": "Edges Up", "skyrocket": "Edges Up",
+                "explod": "Edges Up", "plung": "Slips", "crash": "Slips", "tumbl": "Slips", "slump": "Slips",
+                "collaps": "Slips"}
+
+        def _rep(m):
+            w = m.group(0).lower()
+            for k, v in mild.items():
+                if w.startswith(k):
+                    return v                       # direzione del verbo originale, solo più misurata
+            return m.group(0)
+        new = _STRONG_RE.sub(_rep, hl)
+        print(f"  ~ headline toned down ({chg}% < {thr}%): {hl!r} → {new!r}")
+        ai["headline"] = hl = new
+    new = _fix_headline_sign(hl, chg)
+    if new != hl:
+        print(f"  ~ headline direction fixed ({chg}%): {hl!r} → {new!r}")
+        ai["headline"] = hl = new
+    ew = d.get("elliott")
+    # 2026-12-03: l'AI a volte scrive il numero d'onda con un simbolo sbagliato ("Wave ❁" al posto di
+    # 🅒, segnalato da Bing come contenuto di bassa qualità): dopo "wave" sempre lettera/numero in chiaro.
+    _GL = {"①": "1", "②": "2", "③": "3", "④": "4", "⑤": "5", "🅐": "A", "🅑": "B", "🅒": "C",
+           "Ⓐ": "A", "Ⓑ": "B", "Ⓒ": "C", "Ⓓ": "D", "Ⓔ": "E", "Ⓦ": "W", "Ⓧ": "X", "Ⓨ": "Y"}
+    _cur = str((ew or {}).get("wave") or "")
+    _cur = _GL.get(_cur, _cur if re.fullmatch(r"[0-9A-Ea-e]|[WXY]", _cur) else "")
+
+    def _wv(m):
+        g = m.group(2)
+        v = _GL.get(g) or _cur
+        return f"{m.group(1)} {v}" if v else m.group(1)
+    for k in list(ai.keys()):
+        if isinstance(ai[k], str):
+            ai[k] = re.sub(r"\b([Ww]ave)\s+([^\x00-\x7F]+)", _wv, ai[k])
+            # 2026-12-07: l'AI copia i numeri grezzi del motore ("Bitcoin trades at 47811.0",
+            # "resistance at 25940.45") mentre tabelle e titolo usano 47,811 / 25,940.45
+            ai[k] = _fmt_ai_numbers(ai[k])
+    hl = ai.get("headline", hl)
+    if hl and re.search(r"\bwave\b", hl, re.I):
+        if not ew:
+            ai["headline"] = re.sub(r"\s*(as|with|in|on)?\s*(the\s+)?(elliott\s+)?wave\s*\w*(\s+\w+){0,2}\s*(extends|builds|unfolds|continues)?\s*(higher|lower)?",
+                                    "", hl, flags=re.I).strip(" ,:-") or f"{name} Technical Picture"
+            print(f"  ~ headline wave removed (no EW count): {ai['headline']!r}")
+        else:
+            summ = str(ai.get("summary") or "")
+            if not re.search(rf"\bwave\s*{re.escape(str(ew.get('wave')))}\b", summ, re.I):
+                inv = ew.get("invalidation")
+                live = d.get("live")
+                side = "above" if inv is not None and live is not None and inv < live else "below"
+                add = f" On the 4-hour chart the Elliott count is in wave {ew.get('wave')}"
+                add += f", valid while price holds {side} {fmt(inv, dec)}." if inv is not None else "."
+                ai["summary"] = summ.rstrip() + add
+                print(f"  ~ summary: added wave {ew.get('wave')} line")
+    return ai
+
+
+def _num_norm(n):
+    """'25,834.20' → '25834.2' (senza virgole né zeri decimali finali)."""
+    n = n.replace(",", "")
+    return n.rstrip("0").rstrip(".") if "." in n else n
+
+
+def _rounded_variants(nums):
+    """Arrotondamenti a meno decimali e parte intera dei numeri dei dati (es. 1.08672 → 1.0867,
+    1.087, 1.09, 1; 10951.55 → 10951.5, 10952, 10951)."""
+    out = set()
+    for n in nums:
+        if "." not in n:
+            continue
+        try:
+            x = float(n)
+        except ValueError:
+            continue
+        nd = len(n.split(".")[1])
+        out.add(n.split(".")[0])                       # parte intera (troncata)
+        for k in range(0, nd):
+            r = f"{round(x, k):.{k}f}"
+            out.add(r)
+            if "." in r:
+                out.add(r.rstrip("0").rstrip("."))
+    return out
+
+
+ROLL_DIFF_PCT = 2.0   # 2026-12-09: scarto Brent/WTI oltre il quale la variazione % è sospetta (roll Yahoo)
+
+
+def _roll_check(slug, d, built):
+    """2026-12-09: il 9/12 la pagina Brent titolava "Brent Crude Tumbles 2.33%" (88.56) mentre il WTI
+    faceva +0.38%: BZ=F di Yahoo era passato al contratto successivo (ew_server: "$BZ=F: possibly
+    delisted" alle 23:51) e la variazione confrontava due scadenze diverse (spread da 8.5 a 6.1 $ in una
+    notte). Se Brent e WTI divergono di oltre ROLL_DIFF_PCT punti, la variazione del più anomalo non è
+    affidabile: tolta da pagina e prompt AI, con una nota, e titolo senza verbi forti."""
+    if slug not in ("wti-crude-oil", "brent-crude-oil"):
+        return
+    other = "brent-crude-oil" if slug == "wti-crude-oil" else "wti-crude-oil"
+    od = next((x[1] for x in built if x[0][0] == other), None)
+    if not od:
+        return
+    a, b = d.get("change_pct_day"), od.get("change_pct_day")
+    if a is None or b is None or abs(a - b) < ROLL_DIFF_PCT:
+        return
+    tgt, oai = (d, None) if abs(a) >= abs(b) else (od, next((x[2] for x in built if x[0][0] == other), None))
+    print(f"  ~ possible contract roll: {slug} {a:+.2f}% vs {other} {b:+.2f}% → daily change hidden on the outlier")
+    tgt["roll_suspect"] = tgt.get("change_pct_day")
+    tgt["change_pct_day"] = None
+    if oai and oai.get("headline") and _STRONG_RE.search(oai["headline"]):
+        oai["headline"] = _STRONG_RE.sub(lambda m: "Moves", oai["headline"])
+
+
 def ai_commentary(name, data):
     if not free_llm.available():
         return None
     prompt = f"""You are a senior technical analyst at an institutional desk writing the daily analysis page for XenosFinance, a market analysis and trading education platform.
 Instrument: {name} — 1-hour chart with 4-hour context. Swing and Fibonacci levels are on the 1-hour chart; the Elliott wave count ("elliott") is on the 4-hour chart — always say "on the 4-hour chart" when you mention it. All data below is ALREADY CALCULATED by our engine:
 
-{json.dumps(data, ensure_ascii=False)}
+{json.dumps({**data, "price_vs": _price_vs(data)}, ensure_ascii=False)}
 
 Write in English. Return ONLY minified JSON, no fences:
 {{"headline":"<max 10 words, journalistic, describes today's technical picture>","summary":"<60-80 words: price, recent move, where it sits vs the key zones, overall bias>","trend":"<50-70 words: moving averages, SuperTrend, 4-hour Ichimoku context>","momentum":"<40-60 words: RSI, MACD, volume if given>","structure":"<40-60 words: last swing, Fibonacci levels, Elliott wave position if given>","outlook":"<60-80 words: what confirms the bullish case and the bearish case using the trigger levels, which scenarios have favourable risk/reward>"}}
 
 STRICT RULES:
 - Use ONLY numbers present in the data. Never invent prices, percentages or levels; never recompute risk/reward.
+- "price_vs" says whether price is above or below each moving average and the SuperTrend: never contradict it.
+- change_pct_day is the change versus the previous close, not versus the previous-day high or low.
 - The bias is already decided ({data['bias']['direction']}, confidence {data['bias']['confidence']}): stay consistent with it.
 - If "elliott" is null, do not mention Elliott waves. If volume_ratio is null, do not mention volume.
+- Write like a desk analyst, not like software: never quote internal engine fields or scores (no "bear score", "bull score", "score 4/7", "confidence medium", field names). Describe what they mean instead (e.g. "all four 4-hour Ichimoku conditions point lower").
+- No filler phrases ("challenging the immediate structure", "it remains to be seen"): every sentence must say something concrete about price and levels.
+- Headline verbs must match the size of today's move (change_pct_day): words like "surges", "soars", "plunges", "crashes", "rockets", "tumbles", "slumps" only for a large move (at least {_strong_thr(data)}% on this instrument); otherwise use measured words ("edges higher", "presses resistance", "holds support", "slips").
+- If the headline mentions an Elliott wave, the summary must state that wave on the 4-hour chart and its invalidation level from "elliott".
 - Educational technical analysis only: no news, no fundamentals, never tell the reader to buy or sell."""
     try:
         raw = free_llm.generate(prompt, max_tokens=1200, json_mode=True)
@@ -143,10 +483,17 @@ STRICT RULES:
         # numeri inventati viene tolta (meglio una sezione in meno che un livello sbagliato)
         allowed = {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", json.dumps(data))}
         allowed |= {"1", "2", "3", "4", "5", "7", "14", "20", "50", "100", "200", "0"}
+        # 2026-12-09: i numeri del nome ("S&P 500", "DAX 40", "FTSE 100") e i valori dei dati solo
+        # arrotondati/troncati (1.0867 per 1.08672, 10951 per 10,951.55) non sono numeri inventati:
+        # prima facevano sparire sommario e titolo di EUR/USD, S&P 500, DAX e FTSE
+        allowed |= set(re.findall(r"\d+", str(name)))
+        allowed |= _rounded_variants(allowed)
+        allowed |= {_num_norm(n) for n in allowed}      # 25834.20 == 25834.2 (zeri finali)
         for k in list(out.keys()):
             v = out.get(k)
             if isinstance(v, str):
-                bad = [n for n in re.findall(r"\d[\d,]*(?:\.\d+)?", v) if n.replace(",", "") not in allowed]
+                bad = [n for n in re.findall(r"\d[\d,]*(?:\.\d+)?", v)
+                       if n.replace(",", "") not in allowed and _num_norm(n) not in allowed]
                 if bad:
                     print(f"  ! AI section '{k}' dropped: numbers not in data {bad[:4]}")
                     out[k] = ""
@@ -157,7 +504,7 @@ STRICT RULES:
 
 
 # ───────────────────────── HTML ─────────────────────────
-CSS = """:root{--bg:#0f1724;--bg2:#131f2e;--bg3:#172032;--ink:#e2eaf4;--ink2:#b8cce0;--muted:#5a7a9a;--border:#1e3050;--border2:#243a5e;--red2:#f87171;--green2:#34d399;--gold:#3b82f6;--mono:'IBM Plex Mono',monospace;--serif:'Playfair Display',Georgia,serif;--body:'PT Serif',Georgia,serif;}
+CSS = """:root{--bg:#1a273d;--bg2:#1e3149;--bg3:#24324d;--ink:#edf2f8;--ink2:#c8d7e6;--muted:#8aa2bb;--border:#2e4570;--border2:#355281;--red2:#f87171;--green2:#34d399;--gold:#3b82f6;--mono:'IBM Plex Mono',monospace;--serif:'Playfair Display',Georgia,serif;--body:'Inter',system-ui,sans-serif;}
 *{box-sizing:border-box;margin:0;padding:0;}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);line-height:1.7;}
 a{color:var(--gold);text-decoration:none;} a:hover{text-decoration:underline;}
@@ -202,10 +549,10 @@ tr.poor td{color:var(--muted);}
 
 
 NAV = [("/", "Home"), ("/market-brief", "Market Brief"), ("/intelligence/", "Intelligence"), ("/dashboard", "Dashboard"),
-       ("/analysis/", "Daily Analysis"), ("/cot/", "COT Positioning"), ("/futures-flow/", "Futures Flow"),
-       ("/xenoswaves_charts", "Charts"), ("/XenosBlog", "Blog"), ("/trading-ideas", "Trading Ideas"),
-       ("/live-setups", "Live Setups"), ("/calendar", "Calendar"), ("/elliottwave", "Elliott Wave"),
-       ("/daily-education", "Education"), ("/premium", "Premium")]   # 2026-10-28: + Charts, Ideas, Setups, Education   # 2026-10-26: stessi servizi del menu principale del sito
+       ("/analysis/", "Daily Analysis"), ("/cot/", "COT Positioning"), ("/futures-flow/", "Futures Flow"), ("/oil-options/", "Oil Options"), ("/gold-macro/", "Gold Macro"), ("/gamma/", "Gamma Monitor"),
+       ("/xenoswaves_charts", "Charts"), ("/workstation", "Workstation"), ("/XenosBlog", "Blog"), ("/trading-ideas", "Trading Ideas"),
+       ("/portfolio", "Portfolio"), ("/calendar", "Calendar"), ("/elliottwave", "Elliott Wave"),
+       ("/daily-education", "Education"), ("/support", "☕ Support")]   # 2026-12-02: Premium → Support   # 2026-10-28: + Charts, Ideas, Setups, Education   # 2026-10-26: stessi servizi del menu principale del sito
 
 
 def page_shell(title, desc, canonical, body, jsonld, keywords, active="/analysis/", it_title=None):
@@ -220,7 +567,21 @@ def page_shell(title, desc, canonical, body, jsonld, keywords, active="/analysis
     tag = PI.L("Market analysis &amp; trading education", PI.TAG_IT)
     disc = PI.L(DISC_EN, PI.DISC_IT)
     js = '<script src="/xf-page-i18n.js?v=1" defer></script>\n'
-    js += '<script src="/tg-banner.js?v=1" defer></script>\n'  # 2026-10-27: banner canale Telegram
+    js += '<script src="/tg-banner.js?v=2" defer></script>\n'  # 2026-10-27: banner canale Telegram
+    # 2026-11-30: immagine di anteprima (Telegram/social) — dedicata per le pagine del petrolio
+    og_img = f"{SITE}/og-image.png"
+    if any(canonical.rstrip("/").endswith(x) for x in ("/oil-market", "/wti-crude-oil", "/brent-crude-oil", "/oil-options")):
+        og_img = f"{SITE}/assets/og/oil-market.png"
+    if canonical.rstrip("/").endswith("/gold-macro"):   # 2026-12-01: card dedicata Gold Macro
+        og_img = f"{SITE}/assets/og/gold-macro.png"
+    # 2026-12-03: card dedicata per ogni pagina (assets/og/<nome>.png), mai l'anteprima generica
+    _path = canonical.split("xenosfinance.com", 1)[-1].strip("/")
+    _card = {"analysis": "analysis-index"}.get(_path, _path.replace("/", "-"))
+    _here = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
+    if _card and __import__("os").path.exists(__import__("os").path.join(_here, "..", "assets", "og", _card + ".png")):
+        og_img = f"{SITE}/assets/og/{_card}.png"
+    if canonical.rstrip("/").endswith("/gamma"):        # 2026-12-01: card dedicata Gamma Monitor
+        og_img = f"{SITE}/assets/og/gamma.png"
     meta_it = ""
     if it_title:
         meta_it = f'<meta name="xf-title-it" content="{esc(it_title)}">\n'
@@ -238,13 +599,17 @@ def page_shell(title, desc, canonical, body, jsonld, keywords, active="/analysis
 <meta property="og:description" content="{esc(desc)}">
 <meta property="og:url" content="{canonical}">
 <meta property="og:site_name" content="XenosFinance">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="{og_img}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{og_img}">
 <meta name="twitter:title" content="{esc(title)}">
 <meta name="twitter:description" content="{esc(desc)}">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="apple-touch-icon" sizes="192x192" href="/favicon-192.png">
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>{CSS}</style>
 {meta_it}{ld}
 </head>
@@ -287,17 +652,39 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     def ai_p(key):
         return f"<p>{L(esc(ai.get(key, '')), esc(ai_it[key]) if ai_it.get(key) else '')}</p>"
 
-    title = f"{name} Technical Analysis Today — Levels, Bias & Scenarios ({short}) | XenosFinance"
-    title_it = f"{name_it} analisi tecnica oggi — livelli, bias e scenari ({short}) | XenosFinance"
+    # 2026-11-08 SEO (Search Console): le ricerche reali sono "… technical analysis today" e "… support and resistance levels"
+    # 2026-11-13 CTR (Search Console: 2% di clic sulle impressioni): data e prezzo nel titolo —
+    # per le ricerche "… today" il risultato mostra che l'analisi è di oggi e con il prezzo reale
+    day_s = f"{now.day} {now.strftime('%b')}"
+    px_s = fmt(d.get("live"), dec) if d.get("live") is not None else ""
+    # 2026-12-04 CTR (Search Console nov: 1,5% di clic): titoli da 96 caratteri tagliati da Google a ~60.
+    # Ora keyword + data + "Support & Resistance" (~60 car.); prezzo spostato all'inizio della descrizione.
+    # 2026-12-08 (Search Console nov: le query con clic sono "xauusd support and resistance today",
+    # "xauusd technical analysis today"): ticker cercato nel titolo dove aggiunge una keyword (XAU/USD,
+    # BTC/USD…) e "Support & Resistance" tenuto anche su WTI/Brent, che prima ricadevano su "— Levels".
+    tk = f" ({short})" if short in _TITLE_TICKERS.get(slug, ()) else ""
+    title = f"{name}{tk} Technical Analysis Today, {day_s}: Support & Resistance"
+    if len(title) > 70:          # 2026-12-11: 70 = limite Bing ("title too long")
+        title = f"{name} Technical Analysis Today, {day_s}: Support & Resistance"
+    if len(title) > 70:
+        title = f"{name} Technical Analysis Today ({day_s}) — Levels"
+    title_it = (f"{name_it} analisi tecnica oggi ({now.day} {PI.MONTHS_IT_SHORT[now.month - 1]}) — {short}"
+                + (f" a {px_s}" if px_s else "") + " · supporti e resistenze | XenosFinance")
     s1 = zone_txt(sup[0], dec) if sup else None
     r1 = zone_txt(res[0], dec) if res else None
-    desc = (f"{name} ({short}) technical analysis for {date_h}: {bias_word.lower()} bias on the 1-hour chart"
+    desc = ((f"{short} at {px_s}, {date_h}: " if px_s else f"{name} ({short}), {date_h}: ")
+            + f"{bias_word.lower()} bias on the 1-hour chart"
             + (f", support {s1}" if s1 else "") + (f", resistance {r1}" if r1 else "")
-            + ". Confluence zones, Elliott Wave, trade scenarios with risk/reward.")
+            + ". Elliott Wave and trade scenarios.")   # 2026-11-26: ~160 car., oltre Google taglia
+    if len(desc) > 160:          # 2026-12-21: zone larghe (FTSE, DAX) → chiusura breve
+        desc = desc.replace(". Elliott Wave and trade scenarios.", ". Elliott Wave view.")
 
     b = [f'<div class="crumb"><a href="/">Home</a> › <a href="/analysis/">{L("Daily Analysis", "Analisi giornaliera")}</a> › '
          f'{L(esc(name), esc(name_it))}</div>',
          f"<h1>{L(esc(name) + ' Technical Analysis Today', esc(name_it) + ' — analisi tecnica di oggi')}</h1>",
+         # 2026-12-07 SEO (E-E-A-T): autore visibile, come nello schema Article
+         f'<p class="byline" style="font-size:12px;color:var(--muted,#8a9bb5);margin:-6px 0 14px">'
+         f'{L("By", "Di")} <a href="/about" rel="author">Manolis Evlogimenos</a> · {esc(date_h)}</p>',
          '<div id="lv-upd" hidden></div>',   # 2026-10-28: niente scritte su aggiornamenti/orari
          # 2026-10-16: configurazione per /analysis/live.js (numeri aggiornati dal vivo)
          f'<div id="lv-cfg" hidden data-yf="{esc(yf)}" data-dec="{dec}" data-short="{esc(short)}" data-name="{esc(name)}"'
@@ -308,8 +695,28 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     if market_closed(now, group):
         b.append('<div class="upd">' + L("Market closed — data as of Friday close",
                                           "Mercato chiuso — dati alla chiusura di venerdì") + '</div>')
+    else:
+        # 2026-11-27 (checkup): dopo il Thanksgiving i futures 1H di Yahoo sono rimasti fermi a mer 23:00 NY
+        # mentre il prezzo reale era già +2/+6% → pagine datate "27 Nov" con livelli Elliott già invalidati.
+        # Se l'ultima candela H1 è vecchia, lo si dice chiaramente invece di mostrarla come prezzo di oggi.
+        age_h = bar_age_hours(d.get("bar_time"), now)
+        if age_h is not None and age_h > (3 if group == "Crypto" else 4):
+            ts = bar_time_label(d.get("bar_time"))
+            b.append('<div class="stale">' + L(
+                f"Data delay: the last hourly candle is from {ts} UTC ({age_h:.0f}h ago). "
+                "Price and levels below may not reflect the current market.",
+                f"Dati in ritardo: l'ultima candela oraria è del {ts} UTC ({age_h:.0f} ore fa). "
+                "Prezzo e livelli qui sotto potrebbero non riflettere il mercato attuale.") + '</div>')
     if slug in ("wti-crude-oil", "brent-crude-oil"):
         b.append(spread_html())
+        if d.get("roll_suspect") is not None:      # 2026-12-09: vedi _roll_check
+            b.append('<div class="stale">' + L(
+                "Daily change not shown: the futures price feed appears to have switched to the next contract "
+                "month, so the change versus the previous close would compare two different contracts.",
+                "Variazione giornaliera non mostrata: il prezzo dei futures sembra passato alla scadenza "
+                "successiva, quindi il confronto con la chiusura precedente metterebbe a confronto due contratti diversi.") + '</div>')
+    if MARKET_CLOCKS.get(slug):          # 2026-11-30: orologi (gas naturale, oro, argento)
+        b.append(MARKET_CLOCKS[slug])
     if ai and ai.get("headline"):
         b.append(f'<div class="headline">{L(esc(ai["headline"]), esc(ai_it["headline"]) if ai_it.get("headline") else "")}</div>')
     b.append(f'<div class="px" id="lv-px">{esc(short)} <b>{f(d["live"])}</b>'
@@ -334,7 +741,7 @@ def build_instrument_page(inst, d, ai, now, all_rows):
             + f'</td><td>{"●" * min(z["strength"], 4)}</td></tr>' for z in zs)
     th_r = f"<tr><th>{L('Resistance', 'Resistenza')}</th><th>{L('Levels', 'Livelli')}</th><th>{L('Strength', 'Forza')}</th></tr>"
     th_s = f"<tr><th>{L('Support', 'Supporto')}</th><th>{L('Levels', 'Livelli')}</th><th>{L('Strength', 'Forza')}</th></tr>"
-    b.append(f"<h2>{L('Key levels — confluence zones', 'Livelli chiave — zone di confluenza')}</h2>")
+    b.append(f"<h2>{L(esc(name) + ' support and resistance levels — confluence zones', esc(name_it) + ': supporti e resistenze — zone di confluenza')}</h2>")
     b.append("<p>" + L(
         "Zones where several technical levels cluster together (moving averages, SuperTrend, Fibonacci retracements, "
         "previous-day range, swing points). More converging levels mean a more relevant zone.",
@@ -367,13 +774,13 @@ def build_instrument_page(inst, d, ai, now, all_rows):
              + (L("bullish", "rialzista") if ind["supertrend_dir"] == "up" else L("bearish", "ribassista")) + '</td></tr>'
              + ich_row
              + "</table></div>")
-    b.append(f"<h2>{L('Momentum', 'Momentum')}</h2>")
+    b.append(f"<h2>{L('Momentum — RSI &amp; MACD', 'Momentum — RSI e MACD')}</h2>")
     if ai and ai.get("momentum"):
         b.append(ai_p("momentum"))
     th2 = f"<tr><th>{L('Indicator', 'Indicatore')}</th><th>{L('Value', 'Valore')}</th></tr>"
     b.append('<div id="lv-mom"><table>' + th2 +
              f'<tr><td>RSI (14)</td><td>{ind["rsi"]}</td></tr>'
-             f'<tr><td>{L("MACD / signal", "MACD / segnale")}</td><td>{ind["macd"]} / {ind["macd_signal"]}</td></tr>'
+             f'<tr><td>{L("MACD / signal", "MACD / segnale")}</td><td>{_ind_num(ind["macd"])} / {_ind_num(ind["macd_signal"])}</td></tr>'
              + (f'<tr><td>{L("Volume vs 40-bar average", "Volume vs media 40 barre")}</td><td>×{ind["volume_ratio"]}</td></tr>'
                 if ind.get("volume_ratio") else "")
              + "</table></div>")
@@ -395,7 +802,14 @@ def build_instrument_page(inst, d, ai, now, all_rows):
         rows += f'<tr><td>{L("Elliott Wave (4H)", "Onda di Elliott (4H)")}</td><td>{L(esc(ew["desc"]), esc(PI.ew_desc_it(ew["desc"])))}</td></tr>'
         if ew.get("invalidation") is not None:
             rows += f'<tr><td>{L("Elliott invalidation (4H)", "Invalidazione Elliott (4H)")}</td><td>{f(ew["invalidation"])}</td></tr>'
-        tps = [f(t) for t in (ew.get("tp1"), ew.get("tp2")) if t is not None]
+        # 2026-11-29 checkup: un target già superato dal prezzo viene segnato "raggiunto"
+        # (prima la pagina mostrava come obiettivo un livello già oltrepassato, es. Gold 3641.90 col prezzo a 3674.7)
+        _live, _inv = d.get("live"), ew.get("invalidation")
+
+        def _tp_txt(t):
+            hit = _ew_target_hit(t, _live, _inv, d.get("swing"))
+            return f(t) + (" " + L("(reached)", "(raggiunto)") if hit else "")
+        tps = [_tp_txt(t) for t in (ew.get("tp1"), ew.get("tp2")) if t is not None]
         if tps:
             rows += f'<tr><td>{L("Elliott targets (4H)", "Target Elliott (4H)")}</td><td>{" · ".join(tps)}</td></tr>'
     pdv = d.get("prev_day") or {}
@@ -442,12 +856,17 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     # FAQ deterministica (numeri dal motore, nessun testo AI)
     faq = [
         (f"What is the {name} trend today?",
-         f"On the 1-hour chart our engine reads a {bias_word.lower()} bias with {conf} confidence (score {d['bias']['score']:+d}/7), "
-         f"based on moving averages, MACD, RSI, SuperTrend and the 4-hour Ichimoku context. {name} trades at {f(d['live'])}."),
-        (f"What are the key support levels for {name}?",
-         ("The nearest support zones are " + ", ".join(zone_txt(z, dec) for z in sup) + ".") if sup else "No support zone is currently within range of the price."),
-        (f"What are the key resistance levels for {name}?",
-         ("The nearest resistance zones are " + ", ".join(zone_txt(z, dec) for z in res) + ".") if res else "No resistance zone is currently within range of the price."),
+         # 2026-11-19: niente punteggio interno ("score -7/7") nel testo pubblico — se ne descrive il significato
+         # 2026-12-01: conteggio vero dei segnali (prima "2 of 7 point higher" con +2 = saldo, 4 su e 2 giù)
+         f"On the 1-hour chart the bias is {bias_word.lower()}: of 7 trend and momentum signals "
+         f"{_sig_counts(d)[0]} point higher, {_sig_counts(d)[1]} lower and {_sig_counts(d)[2]} are neutral "
+         f"(moving averages, MACD, RSI, SuperTrend and the 4-hour Ichimoku context). {name} trades at {f(d['live'])}."),
+        # 2026-11-19 (Search Console): domande con le parole delle ricerche reali — "gold support levels",
+        # "silver support and resistance levels", "gold price support level" — e la data del giorno.
+        (f"What are the {name} support levels today?",
+         (f"{name} support levels today ({day_s}): " + ", ".join(zone_txt(z, dec) for z in sup) + ".") if sup else "No support zone is currently within range of the price."),
+        (f"What are the {name} resistance levels today?",
+         (f"{name} resistance levels today ({day_s}): " + ", ".join(zone_txt(z, dec) for z in res) + ".") if res else "No resistance zone is currently within range of the price."),
         (f"What would confirm a move in {name}?",
          " ".join(x for x in [
              f"An hourly close above {f(tr['bull'])} would confirm the bullish case." if tr.get("bull") is not None else "",
@@ -456,8 +875,9 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     ]
     faq_it = [
         (f"{name_it}: qual è il trend oggi?",
-         f"Sul grafico a 1 ora il nostro motore legge un bias {PI.DIR_IT[dirw].lower()} con affidabilità {conf_it} "
-         f"(punteggio {d['bias']['score']:+d}/7), basato su medie mobili, MACD, RSI, SuperTrend e il contesto Ichimoku a 4 ore. "
+         f"Sul grafico a 1 ora il bias è {PI.DIR_IT[dirw].lower()}: dei 7 segnali di trend e momentum "
+         f"{_sig_counts(d)[0]} sono rialzisti, {_sig_counts(d)[1]} ribassisti e {_sig_counts(d)[2]} neutrali "
+         f"(medie mobili, MACD, RSI, SuperTrend e il contesto Ichimoku a 4 ore). "
          f"{name_it} quota {f(d['live'])}."),
         (f"{name_it}: quali sono i supporti chiave?",
          ("Le zone di supporto più vicine sono " + ", ".join(zone_txt(z, dec) for z in sup) + ".") if sup
@@ -482,7 +902,7 @@ def build_instrument_page(inst, d, ai, now, all_rows):
         '<a href="/dashboard">dashboard di XenosFinance</a> e clicca su uno strumento. Brief giornalieri e studi sulle onde di Elliott '
         'sono pubblicati sul nostro <a href="https://t.me/xenoswavefinance">canale Telegram</a>.')
         + f'</p><div class="cta"><a href="/dashboard">{L("Open the dashboard", "Apri la dashboard")}</a>'
-          f'<a href="/premium">{L("Premium tools", "Strumenti Premium")}</a></div></div>')
+          f'<a href="/support">{L("☕ Support", "☕ Supporta")}</a></div></div>')
 
     # 2026-10-25: ultimi articoli del blog su questo strumento (link interni, SEO)
     rel = RELATED.get(slug) or []
@@ -500,7 +920,7 @@ def build_instrument_page(inst, d, ai, now, all_rows):
     jsonld = [
         {"@context": "https://schema.org", "@type": "Article", "headline": f"{name} Technical Analysis Today",
          "description": desc, "datePublished": iso, "dateModified": iso, "mainEntityOfPage": url,
-         "author": {"@type": "Organization", "name": "XenosFinance", "url": SITE},
+         "author": {"@type": "Person", "@id": f"{SITE}/about#founder", "name": "Manolis Evlogimenos", "url": f"{SITE}/about"},
          "publisher": {"@type": "Organization", "name": "XenosFinance", "logo": {"@type": "ImageObject", "url": f"{SITE}/favicon-192.png"}}},
         {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
             {"@type": "ListItem", "position": 1, "name": "Home", "item": SITE},
@@ -510,7 +930,7 @@ def build_instrument_page(inst, d, ai, now, all_rows):
             {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]},
     ]
     kw = f"{name} technical analysis, {name} analysis today, {terms}, {short} support resistance, {short} forecast levels, Elliott Wave {name}"
-    b.append('<script src="/analysis/live.js?v=3" defer></script>')
+    b.append('<script src="/analysis/live.js?v=4" defer></script>')
     return page_shell(title, desc, url, "\n".join(b), jsonld, kw, it_title=title_it)
 
 
@@ -518,9 +938,9 @@ def build_index(rows, now):
     import page_i18n as PI
     L = PI.L
     url = f"{SITE}/analysis/"
-    title = "Daily Technical Analysis — Gold, Oil, Forex, Crypto & Indices | XenosFinance"
+    title = "Daily Technical Analysis: Gold, Oil, Forex, Crypto | XenosFinance"  # 2026-12-11: ≤70 car.
     title_it = "Analisi tecnica giornaliera — oro, petrolio, forex, crypto e indici | XenosFinance"
-    desc = "Daily technical analysis for Gold, Oil, Forex, Bitcoin and stock indices: bias, confluence zones, Elliott Wave and trade scenarios with risk/reward. Levels updated live."
+    desc = "Daily technical analysis for Gold, Oil, Forex, Bitcoin and stock indices: bias, support and resistance, Elliott Wave and trade scenarios."  # 2026-12-21 SEO: ≤160 car., oltre viene tagliata
     b = [f'<div class="crumb"><a href="/">Home</a> › {L("Daily Analysis", "Analisi giornaliera")}</div>',
          f"<h1>{L('Daily Technical Analysis', 'Analisi tecnica giornaliera')}</h1>",
          '<div id="lv-upd" hidden></div>',
@@ -553,7 +973,7 @@ def build_index(rows, now):
         b.append("</table>")
         if g == "Commodities":
             b.append(spread_html())
-    b.append('<script src="/analysis/live.js?v=3" defer></script>')
+    b.append('<script src="/analysis/live.js?v=4" defer></script>')
     jsonld = [{"@context": "https://schema.org", "@type": "CollectionPage", "name": "Daily Technical Analysis",
                "description": desc, "url": url, "dateModified": now.strftime("%Y-%m-%dT%H:%M:%SZ")}]
     return page_shell(title, desc, url, "\n".join(b), jsonld,
@@ -641,6 +1061,35 @@ def update_sitemap(urls, day):
     open(SITEMAP, "w", encoding="utf-8").write(s)
 
 
+MARKET_CLOCKS = {}   # slug → HTML degli orologi (2026-11-30)
+
+
+def build_market_clocks(built):
+    """Orologi per gas naturale, oro e argento (Brent: nella pagina del petrolio). Mai bloccante."""
+    try:
+        import page_i18n as PI
+        import oil_clocks as OC
+        import gen_oil_hub as OH
+        by = {inst[0]: d for inst, d, ai in built}
+        ff, cot = OH._load("futures-flow/latest.json"), OH._load("cot/latest.json")
+        rep = OH.eia_report()[0]
+        if rep:     # copia: solo per l'orologio del gas, il report del petrolio non cambia
+            rep = {**rep, "stats": {**(rep.get("stats") or {}), "natgas": OH.natgas_storage(rep)}}
+        tnx_f = OC._tnx_factor()     # 2026-11-30: giornaliero da yfinance (/analysis-data non accetta ^TNX)
+        for slug in ("natural-gas", "gold", "silver"):
+            if slug not in by:
+                continue
+            try:
+                res = OC.compute_market(slug, by[slug], ff, cot, eia_rep=rep,
+                                        macro={"tnx_factor": tnx_f, "copper": by.get("copper")})
+                MARKET_CLOCKS[slug] = OC.render_market(slug, res, PI.L, esc)
+                print(f"  ✓ clocks {slug}: " + ", ".join(f"{k} {res[k]['score']}" for k in ("intraday", "swing", "cycle", "fund") if k in res))
+            except Exception as e:
+                print(f"  ! clocks {slug}: {e}")
+    except Exception as e:
+        print(f"  ! clocks: {e}")
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     now = datetime.now(timezone.utc)
@@ -654,7 +1103,9 @@ def main():
         except Exception as e:
             print(f"  ! compute failed, keeping previous page: {e}")
             continue
-        ai = ai_commentary(name, d)
+        _CUR_GROUP["g"] = group
+        _roll_check(slug, d, built)
+        ai = _fix_ai(ai_commentary(name, d), d, group, name, dec)
         sup, res = d["zones"]["supports"], d["zones"]["resistances"]
         rows.append((slug, yf, name, short, dec, group, d["bias"]["direction"], fmt(d["live"], dec),
                      zone_txt(sup[0], dec) if sup else None, zone_txt(res[0], dec) if res else None))
@@ -663,10 +1114,14 @@ def main():
         print("Nothing built — aborting without changes.")
         return 1
     global SPREAD
-    px = {inst[0]: d.get("live") for inst, d, ai in built}
-    if px.get("wti-crude-oil") and px.get("brent-crude-oil"):
-        SPREAD = float(px["brent-crude-oil"]) - float(px["wti-crude-oil"])
-        print(f"  Brent–WTI spread: {SPREAD:+.2f}")
+    # 2026-12-22: stesso mese di consegna per entrambi (prima: Brent M1 meno WTI M1, due scadenze diverse)
+    try:
+        import gen_oil_hub as OH
+        SPREAD = OH.spread_now()
+        if SPREAD:
+            print(f"  Brent–WTI spread: {SPREAD[0]:+.2f} ({SPREAD[1]})")
+    except Exception as e:
+        print(f"  ! Brent–WTI spread: {e}")
     # 2026-10-25: commento AI in italiano — tutti gli strumenti in una sola richiesta (Gemini free),
     # con il controllo che ogni numero resti identico; se fallisce, il commento resta in inglese.
     try:
@@ -680,6 +1135,7 @@ def main():
     except Exception as e:
         print(f"  ! traduzione IT commento AI: {e}")
     RELATED.update(related_articles())
+    build_market_clocks(built)
     for inst, d, ai in built:
         path = os.path.join(OUT_DIR, f"{inst[0]}.html")
         with open(path, "w", encoding="utf-8") as fh:
@@ -701,7 +1157,13 @@ def main():
         import traceback
         traceback.print_exc()
         print(f"  ! oil hub failed (other pages unaffected): {e}")
-    update_sitemap([f"{SITE}/analysis/"] + [f"{SITE}/analysis/{r[0]}" for r in rows] + extra, now.strftime("%Y-%m-%d"))
+    # 2026-12-16: anche le pagine con contenuto che cambia ogni giorno (setup, calendario, brief, dashboard):
+    # una lastmod ferma al 26/11 diceva ai motori di ricerca che non cambiavano mai.
+    daily = [f"{SITE}/", f"{SITE}/technical-summary", f"{SITE}/elliottwave", f"{SITE}/trading-ideas",
+             f"{SITE}/calendar", f"{SITE}/dashboard", f"{SITE}/market-brief", f"{SITE}/intelligence/",
+             f"{SITE}/trade-setups", f"{SITE}/XenosBlog", f"{SITE}/daily-education"]
+    update_sitemap([f"{SITE}/analysis/"] + [f"{SITE}/analysis/{r[0]}" for r in rows] + extra + daily,
+                   now.strftime("%Y-%m-%d"))
     print(f"Done: {len(built)} pages + index, sitemap updated.")
     return 0
 

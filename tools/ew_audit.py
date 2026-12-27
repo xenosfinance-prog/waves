@@ -106,7 +106,9 @@ def check(E, df_cache, sym, tf):
 
 
 def main():
-    paths = sys.argv[1:] or [os.path.join(ROOT, "ew_server.py")]
+    paths = sys.argv[1:]
+    if not paths:
+        sys.exit("uso: ew_audit.py <percorso di ew_server.py>  (il motore è nel repo privato xenosfinance-bot)")
     mods = [load(p, f"ew_mod_{i}") for i, p in enumerate(paths)]
     cache = {}
     totals = [[0, 0, 0] for _ in mods]   # conteggi pubblicabili, violazioni, avvisi

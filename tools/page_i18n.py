@@ -108,6 +108,8 @@ WHY_RULES = [
      lambda m: "liquidazione long (posizioni in chiusura, meno durevole)"),
     (r"^price (up|down) without an open-interest reading$",
      lambda m: f"prezzo {'in salita' if m[1] == 'up' else 'in discesa'} senza dato di open interest"),
+    (r"^price (up|down) with open interest little changed$",
+     lambda m: f"prezzo {'in salita' if m[1] == 'up' else 'in discesa'} con open interest quasi invariato"),
     (r"^volume ([\d.]+)x the 20-day average \(conviction\)$",
      lambda m: f"volume {m[1]}x la media a 20 sedute (convinzione)"),
     (r"^light volume ([\d.]+)x the 20-day average$",
@@ -157,10 +159,11 @@ def translate_texts(texts):
 
 NAV_IT = {"Home": "Home", "Dashboard": "Dashboard", "Daily Analysis": "Analisi giornaliera",
           "COT Positioning": "Posizionamento COT", "Futures Flow": "Futures Flow", "Calendar": "Calendario",
-          "Elliott Wave": "Onde di Elliott", "Trade Setups": "Trade Setups", "Premium": "Premium",
+          "Elliott Wave": "Onde di Elliott", "Trade Setups": "Trade Setups", "Premium": "Premium", "☕ Support": "☕ Supporta", "☕ Support XenosFinance": "☕ Supporta XenosFinance",
           "Market Brief": "Brief di mercato", "Intelligence": "Intelligence", "Blog": "Blog", "Topics": "Temi",
           "Charts": "Grafici", "Trading Ideas": "Idee di trading", "Live Setups": "Setup live",
-          "Education": "Formazione"}
+          "Education": "Formazione", "Gold Macro": "Macro oro", "Gamma Monitor": "Gamma Monitor",
+          "Oil Options": "Opzioni petrolio"}   # 2026-12-19: mancava, restava in inglese
 
 TAG_IT = "Analisi di mercato &amp; formazione al trading"
 DISC_IT = ("Contenuto solo educativo. Questa analisi è generata algoritmicamente da dati di mercato pubblici a "
@@ -174,7 +177,9 @@ DISC_IT = ("Contenuto solo educativo. Questa analisi è generata algoritmicament
 INSTRUMENT_IT = {"Gold": "Oro", "Silver": "Argento", "WTI Crude Oil": "Petrolio WTI",
                  "Brent Crude Oil": "Petrolio Brent", "Natural Gas": "Gas naturale", "Copper": "Rame",
                  "Bitcoin": "Bitcoin", "Ethereum": "Ethereum", "S&P 500": "S&P 500", "Nasdaq 100": "Nasdaq 100",
-                 "DAX 40": "DAX 40"}
+                 "DAX 40": "DAX 40", "FTSE 100": "FTSE 100", "Platinum": "Platino", "Palladium": "Palladio",
+                 "Wheat": "Grano", "Corn": "Mais", "Soybeans": "Soia", "Coffee": "Caffè", "Sugar": "Zucchero",
+                 "Cotton": "Cotone"}
 GROUP_IT = {"Commodities": "Materie prime", "Forex": "Forex", "Crypto": "Crypto", "Indices": "Indici"}
 SCEN_IT = {"long_pullback": "Rialzista aggressivo (pullback)", "long_breakout": "Rialzista conservativo (breakout)",
            "short_rejection": "Ribassista aggressivo (rifiuto)", "short_breakdown": "Ribassista conservativo (rottura)"}
