@@ -45,6 +45,8 @@ def _ew_dir(d):
     """+1 / -1 dal conteggio Elliott 4H della pagina /analysis (invalidazione sotto/sopra il prezzo)."""
     ew, live = (d or {}).get("elliott") or {}, (d or {}).get("live")
     inv = ew.get("invalidation")
+    if ew.get("dir") == "neutral":      # 2026-12-27: motore /ews, conteggio senza verso
+        return 0
     if not ew.get("wave") or inv is None or live is None or inv == live:
         return 0
     return 1 if inv < live else -1
@@ -427,13 +429,15 @@ def build(G, built, now):
         dirw = d["bias"]["direction"]
         cls = {"bullish": "up", "bearish": "dn"}.get(dirw, "")
         ew = d.get("elliott") or {}
-        ew_txt = (f"W{ew['wave']} · inv {G.fmt(ew['invalidation'], dec)}" if ew.get("wave") and ew.get("invalidation") is not None
-                  else (f"W{ew['wave']}" if ew.get("wave") else "—"))
+        # 2026-12-27: motore /ews; senza conteggio valido lo si dice
+        ew_none = d.get("elliott_status") == "none"
+        ew_txt = (f"Wave {ew['wave']} · inv {G.fmt(ew['invalidation'], dec)}" if ew.get("wave") and ew.get("invalidation") is not None
+                  else (f"Wave {ew['wave']}" if ew.get("wave") else "—"))
         rows.append(f'<tr><td><a href="/analysis/{slug}">{label}</a></td><td>{G.fmt(d["live"], dec)}</td>'
                     f'<td class="{"up" if (ch or 0) > 0 else "dn" if (ch or 0) < 0 else ""}">{_f(ch, 2, True) + ("%" if ch is not None else "")}</td>'
                     f'<td class="{cls}">{L(dirw.capitalize(), PI.DIR_IT.get(dirw, dirw))}</td>'
                     f'<td>{G.zone_txt(sup[0], dec) if sup else "—"}</td><td>{G.zone_txt(res[0], dec) if res else "—"}</td>'
-                    f'<td>{_esc(ew_txt)}</td></tr>')
+                    f'<td>{L("No valid count", "Nessun conteggio valido") if ew_none else _esc(ew_txt)}</td></tr>')
     b.append(f"<h2>{L('WTI &amp; Brent — technical picture', 'WTI e Brent — quadro tecnico')}</h2>")
     b.append(f"<table><tr><th>{L('Benchmark', 'Benchmark')}</th><th>{L('Price', 'Prezzo')}</th><th>{L('Day', 'Giorno')}</th>"
              f"<th>{L('Bias 1H/4H', 'Bias 1H/4H')}</th><th>{L('Support', 'Supporto')}</th><th>{L('Resistance', 'Resistenza')}</th>"

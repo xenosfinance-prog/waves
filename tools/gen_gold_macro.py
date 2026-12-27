@@ -493,7 +493,7 @@ def verdict(score, n):
 
 
 def ew_info(e):
-    if not e or not e.get("count"):
+    if not e or not e.get("count") or e.get("blocked"):   # 2026-12-27: bloccato dal controllo automatico = non pubblicato
         return None
     b = e.get("bias")
     return {"bias": b if b in ("bullish", "bearish") else "neutral",
@@ -521,6 +521,8 @@ def page_ew_h4(ad):
     wave = str(ew.get("wave") or "?")
     lab = re.split(r"\s+[—-]\s+", desc)[0].replace("Wave ", "").strip() or wave
     term = bool(re.search(r"final|completion|terminal", desc, re.I)) or wave in ("5", "C", "⑤", "🅒", "Ⓒ", "Ⓔ", "E")
+    if ew.get("engine") == "ews":
+        term = bool(ew.get("terminal"))
     return {"bias": "bullish" if inv < live else "bearish", "wave": lab, "terminal": term,
             "inv": G.fmt(inv, 2)}
 

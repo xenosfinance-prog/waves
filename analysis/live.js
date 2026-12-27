@@ -37,6 +37,16 @@
       .replace(/Terminal Impulse/, "Impulso terminale").replace(/Corrective Bounce/, "Rimbalzo correttivo")
       .replace(/Final Corrective Leg/, "Gamba correttiva finale").replace(/\[NEAR COMPLETION\]/, "[VICINA AL COMPLETAMENTO]")
       .replace(/No valid wave count/, "Nessun conteggio d'onda valido")
+      .replace(/early stage of the count/, "fase iniziale del conteggio").replace(/extended impulse in progress/, "impulso esteso in corso")
+      .replace(/final impulse in progress/, "impulso finale in corso").replace(/impulse in progress/, "impulso in corso")
+      .replace(/corrective pullback in progress/, "ritracciamento correttivo in corso")
+      .replace(/first corrective leg in progress/, "prima gamba correttiva in corso")
+      .replace(/corrective counter-move in progress/, "contro-movimento correttivo in corso")
+      .replace(/final corrective leg in progress/, "gamba correttiva finale in corso")
+      .replace(/last leg of a triangle/, "ultima gamba di un triangolo").replace(/thrust out of a triangle/, "spinta fuori da un triangolo")
+      .replace(/likely complete, wave (\S+) starting/, "probabilmente completa, inizia l'onda $1").replace(/likely complete/, "probabilmente completa")
+      .replace(/\(bullish view\)/, "(vista rialzista)").replace(/\(bearish view\)/, "(vista ribassista)")
+      .replace(/\(no directional view\)/, "(senza direzione)")
       .replace(/% of (W\d|A)\)/, "% di $1)").replace(/^Wave /, "Onda ");
   }
 
@@ -110,8 +120,8 @@
     Object.keys(d.fib || {}).forEach(function (k) { rows += "<tr><td>Fibonacci " + k + "%</td><td>" + f(d.fib[k]) + "</td></tr>"; });
     if (d.elliott) {
       var ew = d.elliott;
-      rows += "<tr><td>" + T("Elliott Wave", "Onda di Elliott") + "</td><td>" + esc(ewDesc(ew.desc)) + "</td></tr>";
-      if (ew.invalidation != null) rows += "<tr><td>" + T("Elliott invalidation", "Invalidazione Elliott") + "</td><td>" + f(ew.invalidation) + "</td></tr>";
+      rows += "<tr><td>" + T("Elliott Wave (4H)", "Onda di Elliott (4H)") + "</td><td>" + esc(ewDesc(ew.desc)) + "</td></tr>";
+      if (ew.invalidation != null) rows += "<tr><td>" + T("Elliott invalidation (4H)", "Invalidazione Elliott (4H)") + "</td><td>" + f(ew.invalidation) + "</td></tr>";
       // 2026-11-29 checkup: target già superato dal prezzo → "(raggiunto)"
       var tps = [ew.tp1, ew.tp2].filter(function (t) { return t != null; }).map(function (t) {
         // 2026-12-23 checkup: conta anche l'estremo dell'ultimo swing se non ha oltrepassato l'invalidazione
@@ -123,7 +133,9 @@
         }
         return f(t) + (hit ? " " + T("(reached)", "(raggiunto)") : "");
       });
-      if (tps.length) rows += "<tr><td>" + T("Elliott targets", "Target Elliott") + "</td><td>" + tps.join(" · ") + "</td></tr>";
+      if (tps.length) rows += "<tr><td>" + T("Elliott targets (4H)", "Target Elliott (4H)") + "</td><td>" + tps.join(" · ") + "</td></tr>";
+    } else if (d.elliott_status === "none") {   // 2026-12-27: motore /ews senza conteggio valido
+      rows += "<tr><td>" + T("Elliott Wave (4H)", "Onda di Elliott (4H)") + "</td><td>" + T("No valid count right now", "Nessun conteggio valido al momento") + "</td></tr>";
     }
     var pd = d.prev_day || {};
     if (pd.high != null && pd.low != null) rows += "<tr><td>" + T("Previous-day range", "Range del giorno precedente") + "</td><td>" + f(pd.low) + " – " + f(pd.high) + "</td></tr>";

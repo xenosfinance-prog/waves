@@ -201,6 +201,21 @@ _EW = [
     (r"\[NEAR COMPLETION\]", "[VICINA AL COMPLETAMENTO]"),
     (r"No valid wave count", "Nessun conteggio d'onda valido"),
     (r"% of (W\d|A)\)", r"% di \1)"),
+    # 2026-12-27: testi del motore /ews (una sola lettura Elliott su sito e canale)
+    (r"early stage of the count", "fase iniziale del conteggio"),
+    (r"extended impulse in progress", "impulso esteso in corso"),
+    (r"final impulse in progress", "impulso finale in corso"),
+    (r"impulse in progress", "impulso in corso"),
+    (r"corrective pullback in progress", "ritracciamento correttivo in corso"),
+    (r"first corrective leg in progress", "prima gamba correttiva in corso"),
+    (r"corrective counter-move in progress", "contro-movimento correttivo in corso"),
+    (r"final corrective leg in progress", "gamba correttiva finale in corso"),
+    (r"last leg of a triangle", "ultima gamba di un triangolo"),
+    (r"thrust out of a triangle", "spinta fuori da un triangolo"),
+    (r"likely complete, wave (\S+) starting", r"probabilmente completa, inizia l'onda \1"),
+    (r"likely complete", "probabilmente completa"),
+    (r"\(bullish view\)", "(vista rialzista)"), (r"\(bearish view\)", "(vista ribassista)"),
+    (r"\(no directional view\)", "(senza direzione)"),
     (r"^Wave ", "Onda "),
 ]
 

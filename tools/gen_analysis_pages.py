@@ -365,7 +365,8 @@ def _fix_ai(ai, d, group, name, dec=5):
     _GL = {"①": "1", "②": "2", "③": "3", "④": "4", "⑤": "5", "🅐": "A", "🅑": "B", "🅒": "C",
            "Ⓐ": "A", "Ⓑ": "B", "Ⓒ": "C", "Ⓓ": "D", "Ⓔ": "E", "Ⓦ": "W", "Ⓧ": "X", "Ⓨ": "Y"}
     _cur = str((ew or {}).get("wave") or "")
-    _cur = _GL.get(_cur, _cur if re.fullmatch(r"[0-9A-Ea-e]|[WXY]", _cur) else "")
+    # 2026-12-27: il motore /ews usa la notazione del grado (iii, (c), 3, ③)
+    _cur = _GL.get(_cur, _cur if re.fullmatch(r"\(?(?:[0-9A-Ea-e]|[WXY]|[ivIV]{1,3})\)?", _cur) else "")
 
     def _wv(m):
         g = m.group(2)
@@ -385,7 +386,7 @@ def _fix_ai(ai, d, group, name, dec=5):
             print(f"  ~ headline wave removed (no EW count): {ai['headline']!r}")
         else:
             summ = str(ai.get("summary") or "")
-            if not re.search(rf"\bwave\s*{re.escape(str(ew.get('wave')))}\b", summ, re.I):
+            if not re.search(rf"\bwave\s*{re.escape(str(ew.get('wave')))}(?!\w)", summ, re.I):
                 inv = ew.get("invalidation")
                 live = d.get("live")
                 side = "above" if inv is not None and live is not None and inv < live else "below"
@@ -812,6 +813,9 @@ def build_instrument_page(inst, d, ai, now, all_rows):
         tps = [_tp_txt(t) for t in (ew.get("tp1"), ew.get("tp2")) if t is not None]
         if tps:
             rows += f'<tr><td>{L("Elliott targets (4H)", "Target Elliott (4H)")}</td><td>{" · ".join(tps)}</td></tr>'
+    elif d.get("elliott_status") == "none":
+        rows += (f'<tr><td>{L("Elliott Wave (4H)", "Onda di Elliott (4H)")}</td>'
+                 f'<td>{L("No valid count right now", "Nessun conteggio valido al momento")}</td></tr>')
     pdv = d.get("prev_day") or {}
     if pdv.get("high") is not None and pdv.get("low") is not None:
         rows += f'<tr><td>{L("Previous-day range", "Range del giorno precedente")}</td><td>{f(pdv["low"])} – {f(pdv["high"])}</td></tr>'
@@ -930,7 +934,7 @@ def build_instrument_page(inst, d, ai, now, all_rows):
             {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]},
     ]
     kw = f"{name} technical analysis, {name} analysis today, {terms}, {short} support resistance, {short} forecast levels, Elliott Wave {name}"
-    b.append('<script src="/analysis/live.js?v=4" defer></script>')
+    b.append('<script src="/analysis/live.js?v=5" defer></script>')
     return page_shell(title, desc, url, "\n".join(b), jsonld, kw, it_title=title_it)
 
 
@@ -973,7 +977,7 @@ def build_index(rows, now):
         b.append("</table>")
         if g == "Commodities":
             b.append(spread_html())
-    b.append('<script src="/analysis/live.js?v=4" defer></script>')
+    b.append('<script src="/analysis/live.js?v=5" defer></script>')
     jsonld = [{"@context": "https://schema.org", "@type": "CollectionPage", "name": "Daily Technical Analysis",
                "description": desc, "url": url, "dateModified": now.strftime("%Y-%m-%dT%H:%M:%SZ")}]
     return page_shell(title, desc, url, "\n".join(b), jsonld,
@@ -1098,7 +1102,7 @@ def main():
         slug, yf, name, short, dec, group, _ = inst
         print(f"→ {name} ({yf})")
         try:
-            # 2026-10-30: Elliott sul 4 ore, identico alla pagina Elliott del sito (/ew-chart H4)
+            # 2026-12-27: Elliott 4H dal motore /ews, lo stesso di Telegram e della pagina Elliott
             d = E._ta_compute(yf, dec, interval="1h", period="60d", htf_rule="4h", ew_tf="H4 (4-Hour)")
         except Exception as e:
             print(f"  ! compute failed, keeping previous page: {e}")
