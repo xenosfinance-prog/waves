@@ -387,8 +387,8 @@ def build(G, built, now):
          f'<div class="upd">{L("Updated", "Aggiornato")} {now:%d %b %Y %H:%M} UTC · '
          f'{L("prices, inventories, positioning and futures curve in one page", "prezzi, scorte, posizionamento e curva dei futures in una pagina")}</div>']
     if G.market_closed(now, "Commodities"):
-        b.append('<div class="stale">' + L("Markets closed — prices are as of Friday's close.",
-                                            "Mercati chiusi — i prezzi sono alla chiusura di venerdì.") + "</div>")
+        b.append('<div class="stale">' + L("Markets closed — prices are as of the last session's close.",
+                                            "Mercati chiusi — i prezzi sono alla chiusura dell'ultima seduta.") + "</div>")
     b.append("<p>" + L(
         "The XenosFinance energy desk page for crude oil: the technical picture of both benchmarks, the Brent–WTI spread, "
         "the shape of the futures curve, the latest U.S. EIA inventory report with our desk read, and how speculators are "

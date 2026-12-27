@@ -694,8 +694,8 @@ def build_instrument_page(inst, d, ai, now, all_rows):
          f' data-inv="{(d.get("elliott") or {}).get("invalidation") or ""}" data-built="{now.strftime("%H:%M")}"></div>',
 ]
     if market_closed(now, group):
-        b.append('<div class="upd">' + L("Market closed — data as of Friday close",
-                                          "Mercato chiuso — dati alla chiusura di venerdì") + '</div>')
+        b.append('<div class="upd">' + L("Market closed — data as of the last session's close",
+                                          "Mercato chiuso — dati alla chiusura dell'ultima seduta") + '</div>')
     else:
         # 2026-11-27 (checkup): dopo il Thanksgiving i futures 1H di Yahoo sono rimasti fermi a mer 23:00 NY
         # mentre il prezzo reale era già +2/+6% → pagine datate "27 Nov" con livelli Elliott già invalidati.
@@ -948,8 +948,8 @@ def build_index(rows, now):
     b = [f'<div class="crumb"><a href="/">Home</a> › {L("Daily Analysis", "Analisi giornaliera")}</div>',
          f"<h1>{L('Daily Technical Analysis', 'Analisi tecnica giornaliera')}</h1>",
          '<div id="lv-upd" hidden></div>',
-         ('<div class="upd">' + L("Market closed — Forex, Commodities and Indices show data as of Friday close; Crypto is live.",
-                                  "Mercati chiusi — Forex, materie prime e indici mostrano i dati alla chiusura di venerdì; "
+         ('<div class="upd">' + L("Market closed — Forex, Commodities and Indices show data as of the last session's close; Crypto is live.",
+                                  "Mercati chiusi — Forex, materie prime e indici mostrano i dati alla chiusura dell'ultima seduta; "
                                   "le crypto sono live.") + '</div>'
           if market_closed(now, "Forex") else ""),
          "<p>" + L(
