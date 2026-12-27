@@ -21,6 +21,8 @@
     '@keyframes xh-fall{to{transform:translate3d(14px,240px,0)}}' +
     '@media(max-width:768px){.xh-t{font-size:13px;margin-top:6px}}' +
     '@media(prefers-reduced-motion:reduce){.xh-b{animation:none}.xh-s{display:none}}' +
+    // newsletter, substack, about: le bandierine hanno un margine negativo sotto, la scritta ci finiva sopra
+    '.masthead .xf-lang.inline+.xh-t{margin-top:20px}' +
     '@media print{.xh-deco,.xh-t{display:none}}';
 
   function lang() {
