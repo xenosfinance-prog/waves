@@ -1,0 +1,26 @@
+# Prova una tantum (2026-12-27): regola "lo 0 è l'origine del movimento" su dati reali. Mai in main.
+name: EW origin test
+on:
+  push:
+    branches: [test/ew-origin]
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - uses: actions/checkout@v4
+        with:
+          repository: xenosfinance-prog/xenosfinance-bot
+          token: ${{ secrets.BOT_REPO_TOKEN }}
+          path: _botrepo
+      - run: pip install -r _botrepo/ew-server/requirements.txt pytz >/dev/null 2>&1
+      - run: python tools/ew_origin_test.py > tools/ew_origin_report.txt 2>tools/err.txt || tail -c 3000 tools/err.txt >> tools/ew_origin_report.txt
+      - run: |
+          rm -rf _botrepo tools/err.txt
+          git config user.name "xenos-audit-bot"; git config user.email "xenosfinance@gmail.com"
+          git add tools/ew_origin_report.txt; git commit -m "Report"; git push origin HEAD:test/ew-origin
