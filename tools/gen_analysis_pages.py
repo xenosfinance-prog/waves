@@ -285,6 +285,50 @@ def _ai_level_errors(text, d):
     return bad
 
 
+def _ew_dir(ew, live=None):
+    """Direzione del conteggio Elliott 4H: "up" / "down" / None.
+    Dalla descrizione del motore ("(bullish view)" / "(bearish view)"); se manca, dall'invalidazione
+    (sotto il prezzo = rialzista, sopra = ribassista)."""
+    if not ew:
+        return None
+    desc = str(ew.get("desc") or "").lower()
+    if "bullish view" in desc:
+        return "up"
+    if "bearish view" in desc:
+        return "down"
+    if "no directional" in desc:
+        return None
+    inv = ew.get("invalidation")
+    if inv is not None and live is not None and inv != live:
+        return "up" if inv < live else "down"
+    return None
+
+
+_EW_BULL_RE = re.compile(r"\b(bullish|upside|upward)\b", re.I)
+_EW_BEAR_RE = re.compile(r"\b(bearish|downside|downward)\b", re.I)
+# frasi condizionali o di contrasto ("if price breaks...", "despite the bullish bias...") non si giudicano
+_EW_SKIP_RE = re.compile(r"\b(if|unless|would|could|should|despite|although|though|whereas|however|but|yet|"
+                         r"contrast|against|counter|conflict\w*|diverg\w*|while|break\w*|turn\w*|negat\w*)\b", re.I)
+
+
+def _ai_ew_dir_errors(text, d):
+    """2026-12-28 checkup: frasi in cui l'AI attribuisce all'onda di Elliott la direzione del bias
+    invece della sua (DAX 28/12: "The overall bullish bias is underpinned by Minor Wave 3", con l'onda 3
+    ribassista e invalidazione 26,419.69 sopra il prezzo)."""
+    ew = d.get("elliott")
+    side = _ew_dir(ew, d.get("live"))
+    if not side or not text:
+        return []
+    wrong, right = (_EW_BEAR_RE, _EW_BULL_RE) if side == "up" else (_EW_BULL_RE, _EW_BEAR_RE)
+    bad = []
+    for s in re.split(r"(?<=[.!?;])\s+(?=[A-Z])", text):
+        if not re.search(r"\bwave\b", s, re.I) or _EW_SKIP_RE.search(s):
+            continue
+        if wrong.search(s) and not right.search(s):
+            bad.append(f"wave {ew.get('wave')} is {'bullish' if side == 'up' else 'bearish'}: {s[:90]!r}")
+    return bad
+
+
 def _sig_counts(d):
     """(rialzisti, ribassisti, neutrali) dei 7 segnali del bias — stessa regola di _ta_compute (ew_server)."""
     ind, live, h = d.get("indicators") or {}, d.get("live"), d.get("h1") or {}
@@ -334,7 +378,7 @@ def _fix_ai(ai, d, group, name, dec=5):
         return ai
     # 2026-12-01: sezione tolta se mette il prezzo dal lato sbagliato di una media / del SuperTrend
     for k in ("summary", "trend", "momentum", "structure", "outlook"):
-        errs = _ai_level_errors(str(ai.get(k) or ""), d)
+        errs = _ai_level_errors(str(ai.get(k) or ""), d) + _ai_ew_dir_errors(str(ai.get(k) or ""), d)
         if errs:
             print(f"  ! AI section '{k}' dropped: {errs[:3]}")
             ai[k] = ""
@@ -466,6 +510,7 @@ STRICT RULES:
 - "price_vs" says whether price is above or below each moving average and the SuperTrend: never contradict it.
 - change_pct_day is the change versus the previous close, not versus the previous-day high or low.
 - The bias is already decided ({data['bias']['direction']}, confidence {data['bias']['confidence']}): stay consistent with it.
+- The Elliott count has its own direction ("bullish view" / "bearish view" in elliott.desc), which can differ from the bias: never say the wave supports, underpins or confirms the bias when their directions differ — say that the 4-hour count points the other way.
 - If "elliott" is null, do not mention Elliott waves. If volume_ratio is null, do not mention volume.
 - Write like a desk analyst, not like software: never quote internal engine fields or scores (no "bear score", "bull score", "score 4/7", "confidence medium", field names). Describe what they mean instead (e.g. "all four 4-hour Ichimoku conditions point lower").
 - No filler phrases ("challenging the immediate structure", "it remains to be seen"): every sentence must say something concrete about price and levels.
