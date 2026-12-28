@@ -12,6 +12,12 @@ const SYMBOLS = {   // pair del motore → simbolo Yahoo
   US500:'^GSPC', NAS100:'^NDX', US30:'^DJI', GER40:'^GDAXI', UK100:'^FTSE', JPN225:'^N225',
   BTCUSD:'BTC-USD', ETHUSD:'ETH-USD',
 };
+// 2026-12-28: spread stimato (frazione del prezzo), tolto da ogni trade e dagli ingressi casuali di confronto.
+// Prima le medie erano lorde: su H1, con stop stretti, lo spread vale anche 0,1-0,2R.
+const MAJORS = ['EURUSD','GBPUSD','USDJPY','USDCHF','AUDUSD','USDCAD','NZDUSD'];
+const costFrac = p => MAJORS.includes(p) ? 0.0001 : /^(XAU|XAG|USOIL|UKOIL|NGAS|COPPER)/.test(p) ? 0.0003
+  : /^(US|NAS|GER|UK|JPN)\d/.test(p) ? 0.0001 : /^(BTC|ETH)/.test(p) ? 0.0008 : 0.00018;
+const costR = (p, entry, sl) => costFrac(p) * entry / Math.abs(entry - sl);
 const WINDOW = 200;
 // 2026-12-04: più timeframe. H1 da candele orarie (Yahoo: max 730 giorni), H4 = H1 raggruppate a 4 ore UTC.
 const TF_CFG = { D1: { interval: '1d', range: '5y', horizon: 30, maxSl: 5.0 },
@@ -135,11 +141,12 @@ function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela succ
         openUntil[r.pattern] = i + o.bars;
         trades.push({ pair, date: new Date(c[i].t * 1000).toISOString().slice(0, 10), pattern: r.pattern,
                       dir: r.direction, entry: r.entry, sl: r.sl, tp: r.tp, gate: why ? 'rejected' : 'passed', why: why || '',
-                      chk: Object.fromEntries(Object.entries(chk || {}).map(([k, v]) => [k, !!v])), ...o });
+                      chk: Object.fromEntries(Object.entries(chk || {}).map(([k, v]) => [k, !!v])), ...o, gross: o.r, r: o.r - costR(pair, r.entry, r.sl) });
       }
     }
     console.log(pair, c.length, 'bars, trades so far', trades.length);
   }
+  const gross = list => list.length ? +(list.reduce((a, t) => a + t.gross, 0) / list.length).toFixed(3) : 0;
   const stat = list => {
     const n = list.length, w = list.filter(t => t.r > 0).length, sum = list.reduce((a, t) => a + t.r, 0);
     let peak = 0, eq = 0, dd = 0; for (const t of list) { eq += t.r; peak = Math.max(peak, eq); dd = Math.max(dd, peak - eq); }
@@ -163,7 +170,7 @@ function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela succ
       const j = WINDOW + Math.floor(rnd() * (c.length - WINDOW - HORIZON - 2));
       const px = c[j].close, f = px / t.entry;
       const o = outcome(c, j, { direction: t.dir, entry: px, sl: t.sl * f, tp: t.tp * f }, HORIZON);
-      if (o) { acc += o.r; k++; }
+      if (o) { acc += o.r - costR(t.pair, t.entry, t.sl); k++; }
     }
     return k ? acc / k : null;
   };
@@ -174,7 +181,7 @@ function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela succ
       const f = l.filter(t => pass(t, rules));
       const ctl = f.map(control).filter(v => v != null);
       const byDir = d => stat(f.filter(t => t.dir === d)).avgR;
-      sets[p][name] = { ...stat(f), h1: stat(f.filter(t => t.date < mid)).avgR, h2: stat(f.filter(t => t.date >= mid)).avgR,
+      sets[p][name] = { ...stat(f), gross: gross(f), h1: stat(f.filter(t => t.date < mid)).avgR, h2: stat(f.filter(t => t.date >= mid)).avgR,
                         buy: byDir('BUY'), sell: byDir('SELL'), nBuy: f.filter(t => t.dir === 'BUY').length,
                         random: ctl.length ? +(ctl.reduce((a, b) => a + b, 0) / ctl.length).toFixed(3) : null,
                         markets: new Set(f.map(t => t.pair)).size };
@@ -189,7 +196,7 @@ function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela succ
   fs.mkdirSync('backtest', { recursive: true });
   fs.writeFileSync(`backtest/report-${TF}.json`, JSON.stringify(out, null, 1));
   fs.writeFileSync(`backtest/trades-${TF}.json`, JSON.stringify(trades));
-  let md = `# Signal Engine backtest — ${TF}, ${years}y, ${Object.keys(SYMBOLS).length} markets\n\nGenerated ${out.generated}. Exit: SL / TP / ${HORIZON} bars. R = profit in units of initial risk.\n\n`;
+  let md = `# Signal Engine backtest — ${TF}, ${years}y, ${Object.keys(SYMBOLS).length} markets\n\nGenerated ${out.generated}. Exit: SL / TP / ${HORIZON} bars. R = profit in units of initial risk, estimated spread included.\n\n`;
   md += `| Pattern | Trades (all) | Win% | Avg R | Trades (after gate) | Win% | Avg R | Total R | Max DD R |\n|---|---|---|---|---|---|---|---|---|\n`;
   for (const r of rows) md += `| ${r.pattern} | ${r.all.trades} | ${r.all.winRate} | ${r.all.avgR} | ${r.passed.trades} | ${r.passed.winRate} | ${r.passed.avgR} | ${r.passed.totalR} | ${r.passed.maxDD_R} |\n`;
   md += `\n**All:** ${JSON.stringify(out.total)}\n\n**After gate:** ${JSON.stringify(out.totalPassed)}\n` + (errors.length ? `\nErrors: ${errors.join('; ')}\n` : '');
