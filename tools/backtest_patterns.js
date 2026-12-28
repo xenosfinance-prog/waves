@@ -56,6 +56,11 @@ async function fetchCandles(sym, cfg) {
   }
   throw last;
 }
+// 2026-12-28: daily FX di Yahoo: la chiusura è l'apertura dello stesso giorno (dal 2015 circa). La chiusura vera
+// è l'apertura del giorno dopo, entro il range della candela. L'ultima candela si scarta.
+function fixFxDaily(c) {
+  return c.slice(0, -1).map((x, i) => ({ ...x, close: Math.min(x.high, Math.max(x.low, c[i + 1].open)) }));
+}
 function group(c, h) {   // candele orarie → h ore (bucket UTC)
   const out = [];
   for (const x of c) {
@@ -111,7 +116,7 @@ function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela succ
   const trades = [], errors = [], CANDLES = {};
   for (const [pair, sym] of Object.entries(SYMBOLS)) {
     let c;
-    try { c = await fetchCandles(sym, cfg); if (cfg.group) c = group(c, cfg.group); } catch (e) { errors.push(pair + ': ' + e.message); continue; }
+    try { c = await fetchCandles(sym, cfg); if (cfg.group) c = group(c, cfg.group); if (TF === 'D1' && sym.endsWith('=X')) c = fixFxDaily(c); } catch (e) { errors.push(pair + ': ' + e.message); continue; }
     CANDLES[pair] = c;
     const openUntil = {};   // pattern → indice di chiusura (niente trade sovrapposti sullo stesso pattern)
     for (let i = WINDOW; i < c.length - 1; i++) {
