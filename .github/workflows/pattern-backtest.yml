@@ -45,7 +45,8 @@ jobs:
       - name: Commit reports to backtest-results
         run: |
           mkdir -p out/backtest
-          find art -name 'report-*' -exec cp {} out/backtest/ \;
+          # 2026-12-28: ogni artifact contiene anche i report vecchi già nel repo: si prende solo quello del suo timeframe
+          for tf in D1 H4 H1; do cp art/pattern-backtest-$tf/report-$tf.* out/backtest/ || echo "report $tf mancante"; done
           ls -la out/backtest
           git config user.name "xenos-backtest"
           git config user.email "backtest@xenosfinance.com"

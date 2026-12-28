@@ -1446,13 +1446,16 @@ async function fetchCandles(pair) {
       try {
         const TF_YF  = {'M15':'15m','H1':'1h','H4':'1h','D1':'1d'};
         const RNG_YF = {'M15':'5d','H1':'30d','H4':'60d','D1':'1y'};
+        // 2026-12-28: daily Yahoo sbagliato per il Forex (chiusura = apertura del giorno) e per argento e rame
+        // (contratto quasi non scambiato): il D1 si ricostruisce dalle candele H1
+        const d1FromH1 = selectedTF === 'D1' && (/=X$/.test(yfSym) || yfSym === 'SI=F' || yfSym === 'HG=F');
         const res = await fetch(WORKER, {
           method: 'POST',
           headers: {'Content-Type':'application/json'},
           body: JSON.stringify({
             type: 'yahoocandles',
             symbol: yfSym,
-            interval: TF_YF[selectedTF] || '1h',
+            interval: d1FromH1 ? '1h' : (TF_YF[selectedTF] || '1h'),
             range: RNG_YF[selectedTF] || '30d'
           }),
           signal: AbortSignal.timeout(12000)
@@ -1462,7 +1465,7 @@ async function fetchCandles(pair) {
           if (data.candles && data.candles.length >= 10) {
             // FIX 2026-09-25: Yahoo has no 4h interval — H4 was analysed on
             // raw 1h candles. Aggregate 1h → 4h (UTC 00/04/08/12/16/20 buckets).
-            candles = selectedTF === 'H4' ? resampleTo4h(data.candles) : data.candles;
+            candles = selectedTF === 'H4' ? resampleTo4h(data.candles) : d1FromH1 ? resampleToDaily(data.candles, /=X$/.test(yfSym) ? 7 : 6) : data.candles;
             console.log('YF via Worker OK:', pair, candles.length);
           }
         }
@@ -1472,6 +1475,32 @@ async function fetchCandles(pair) {
 
   if (candles && candles.length >= 10) candleCache[cacheKey] = { ts: Date.now(), candles };
   return candles && candles.length >= 10 ? candles : null;
+}
+
+// 2026-12-28: H1 → giornata di borsa. shiftH = 7 per il Forex (chiusura 17:00 New York), 6 per i futures CME (18:00)
+function resampleToDaily(c1h, shiftH) {
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric' });
+  const out = [];
+  let cur = null;
+  for (const c of c1h) {
+    const t = new Date(c.datetime);
+    if (isNaN(t)) continue;
+    const p = Object.fromEntries(fmt.formatToParts(t).map(x => [x.type, +x.value]));
+    const d = new Date(Date.UTC(p.year, p.month - 1, p.day, p.hour + shiftH));
+    if (d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;
+    const key = d.toISOString().slice(0, 10);
+    if (!cur || cur.key !== key) {
+      if (cur) out.push(cur);
+      cur = { key, datetime: key + 'T00:00:00.000Z', open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume || 0 };
+    } else {
+      cur.high = Math.max(cur.high, c.high);
+      cur.low = Math.min(cur.low, c.low);
+      cur.close = c.close;
+      cur.volume += c.volume || 0;
+    }
+  }
+  if (cur) out.push(cur);
+  return out.map(({ key, ...r }) => r);
 }
 
 function resampleTo4h(c1h) {

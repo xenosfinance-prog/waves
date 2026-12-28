@@ -115,6 +115,8 @@ function outcome(c, i, s, HORIZON) {   // prima toccata SL/TP dalla candela succ
   const E = loadEngine(); E.setTF(TF);
   const trades = [], errors = [], CANDLES = {};
   for (const [pair, sym] of Object.entries(SYMBOLS)) {
+    // 2026-12-28: il daily Yahoo di argento e rame segue un contratto quasi non scambiato (massimi e minimi sbagliati)
+    if (TF === 'D1' && (sym === 'SI=F' || sym === 'HG=F')) continue;
     let c;
     try { c = await fetchCandles(sym, cfg); if (cfg.group) c = group(c, cfg.group); if (TF === 'D1' && sym.endsWith('=X')) c = fixFxDaily(c); } catch (e) { errors.push(pair + ': ' + e.message); continue; }
     CANDLES[pair] = c;
