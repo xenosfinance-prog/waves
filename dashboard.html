@@ -250,6 +250,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
   .ta-links a:visited { color: #f5c542; }
   .ta-links a:hover { color: #ffd966; border-bottom-color: #ffd966; }
 </style>
+<script src="/xf-ai-style.js?v=1"></script>
 <script src="/xf-translate.js?v=3"></script>
 <script src="/xf-free-access.js?v=3"></script>
 <script src="/i18n.js?v=10"></script>
@@ -463,14 +464,14 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
   <!-- AI INTERMARKET ANALYSIS -->
   <div id="intermarket" class="ai-im-wrapper" style="scroll-margin-top:80px;margin:32px 0 0;border:1px solid var(--border);position:relative;">
     <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:var(--bg2);border-bottom:1px solid var(--border);">
-      <div style="font-family:var(--mono);font-size:9px;letter-spacing:3px;text-transform:uppercase;color:var(--gold);">✦ <span data-i18n="label_ai_intermarket_title">AI Intermarket Analysis</span></div>
+      <div class="xfai-bar" style="text-transform:uppercase;">✦ <span data-i18n="label_ai_intermarket_title">AI Intermarket Analysis</span></div>
       <div style="display:flex;align-items:center;gap:10px;">
         <span id="ai-im-status" style="font-family:var(--mono);font-size:9px;color:var(--muted);">⟳ <span data-i18n="label_ai_ready">Ready</span></span>
         <button id="ai-im-btn" onclick="runIntermarketAI()" style="font-family:var(--mono);font-size:8px;letter-spacing:2px;text-transform:uppercase;padding:4px 14px;background:var(--gold);color:#fff;border:none;cursor:pointer;transition:opacity 0.2s;"><span data-i18n="label_analyse">⟳ Analyse</span></button>
       </div>
     </div>
-    <div id="ai-im-body" style="padding:20px 24px;min-height:100px;font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.8;background:var(--bg);">
-      <span style="letter-spacing:1px;"><span data-i18n="label_click_prefix">Click </span><b style="color:var(--gold)" data-i18n="label_analyse">Analyse</b><span data-i18n="label_click_suffix"> to generate a real-time intermarket analysis based on current live prices — correlations between DXY, Gold, Oil, Bonds, Equities and Crypto.</span></span>
+    <div id="ai-im-body" class="xfai" style="min-height:100px;">
+      <span><span data-i18n="label_click_prefix">Click </span><b style="color:var(--gold)" data-i18n="label_analyse">Analyse</b><span data-i18n="label_click_suffix"> to generate a real-time intermarket analysis based on current live prices — correlations between DXY, Gold, Oil, Bonds, Equities and Crypto.</span></span>
     </div>
   </div>
 
@@ -486,7 +487,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
   <script>
   window.addEventListener('message', function (e) {
     if (e.origin !== location.origin || !e.data || !e.data.xfTsHeight) return;
-    var f = document.getElementById('ts-frame'); if (f) f.style.height = Math.min(Math.max(e.data.xfTsHeight, 400), 2000) + 'px';
+    var f = document.getElementById('ts-frame'); if (f) f.style.height = Math.min(Math.max(e.data.xfTsHeight, 400), 6000) + 'px';
   });
   </script>
 
@@ -809,7 +810,7 @@ function renderTA(sym, d, L) {
   if (n.headline) h += `<div class="ta-title">${taEsc(n.headline)}</div>`;
   h += `<div class="ta-price">${taEsc(sym.name)} · <b>${f(d.live)}</b>${chg != null ? ` <span class="${chg >= 0 ? 'up' : 'dn'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span>` : ''} · ATR ${f(d.atr)}</div>`;
   h += `<div class="ta-bias ta-${dir}"><span class="ta-tag">${L.bias}</span><span class="ta-dir">${L[dir]}</span><span class="ta-tag">${L.conf}: ${L[d.bias.confidence]} · ${L.score} ${d.bias.score > 0 ? '+' : ''}${d.bias.score}/7</span></div>`;
-  if (n.summary) h += `<div class="ta-sec"><div class="ta-sh">${L.summary}</div><p class="ta-p">${taEsc(n.summary)}</p></div>`;
+  if (n.summary) h += `<div class="ta-sec"><div class="ta-sh">${L.summary}</div><p class="ta-p">${XFAI.txt(n.summary)}</p></div>`;
   else if (d.narrative_error) h += `<div class="ta-sec"><p class="ta-p" style="color:var(--muted)">${taEsc(d.narrative_error)}</p></div>`;
   else if (d.narrative === undefined) h += `<div class="ta-sec"><p class="ta-load">${L.loadingAi}</p></div>`;
 
@@ -820,7 +821,7 @@ function renderTA(sym, d, L) {
      + `</div></div>`;
 
   const ind = d.indicators;
-  h += `<div class="ta-sec"><div class="ta-sh">${L.mom}</div>${n.momentum ? `<p class="ta-p">${taEsc(n.momentum)}</p>` : ''}<div class="ta-chips">`
+  h += `<div class="ta-sec"><div class="ta-sh">${L.mom}</div>${n.momentum ? `<p class="ta-p">${XFAI.txt(n.momentum)}</p>` : ''}<div class="ta-chips">`
      + `<span class="ta-chip">RSI <b>${ind.rsi}</b></span>`
      + `<span class="ta-chip">MACD <b>${ind.macd}</b> / ${ind.macd_signal}</span>`
      + `<span class="ta-chip">SuperTrend <b>${f(ind.supertrend)}</b> ${ind.supertrend_dir === 'up' ? '▲' : '▼'}</span>`
@@ -828,7 +829,7 @@ function renderTA(sym, d, L) {
      + (ind.volume_ratio != null ? `<span class="ta-chip">${L.vol} <b>×${ind.volume_ratio}</b></span>` : '')
      + `</div></div>`;
 
-  h += `<div class="ta-sec"><div class="ta-sh">${L.str}</div>${n.structure ? `<p class="ta-p">${taEsc(n.structure)}</p>` : ''}<div class="ta-chips">`
+  h += `<div class="ta-sec"><div class="ta-sh">${L.str}</div>${n.structure ? `<p class="ta-p">${XFAI.txt(n.structure)}</p>` : ''}<div class="ta-chips">`
      + (d.h1 ? `<span class="ta-chip">${L.h1}: <b>${L[d.h1.regime] || d.h1.regime}</b> · ${d.h1.bull_score}/4 ▲ ${d.h1.bear_score}/4 ▼</span>` : '')
      + (d.elliott ? `<span class="ta-chip">${L.ew}: <b>${taEsc(d.elliott.desc)}</b>${d.elliott.invalidation != null ? ` · ${L.inval} ${f(d.elliott.invalidation)}` : ''}</span>` : '')
      + `</div></div>`;
@@ -836,12 +837,12 @@ function renderTA(sym, d, L) {
   if (d.scenarios && d.scenarios.length) {
     h += `<div class="ta-sec"><div class="ta-sh">${L.scen}</div><div style="overflow-x:auto"><table class="ta-table"><tr><th>${L.sc}</th><th>${L.entry}</th><th>${L.stop}</th><th>${L.target}</th><th>${L.rr}</th><th>${L.q}</th></tr>`;
     d.scenarios.forEach(sc => {
-      h += `<tr class="${sc.quality}"><td>${L[sc.key] || sc.key}</td><td>${f(sc.entry)}</td><td>${f(sc.stop)}</td><td>${f(sc.target)}</td><td>${sc.rr.toFixed(2)}:1</td><td><span class="ta-q ${sc.quality}">${L[sc.quality]}</span></td></tr>`;
+      h += `<tr class="${sc.quality}"><td>${L[sc.key] || sc.key}</td><td data-l="${L.entry}">${f(sc.entry)}</td><td data-l="${L.stop}">${f(sc.stop)}</td><td data-l="${L.target}">${f(sc.target)}</td><td data-l="${L.rr}">${sc.rr.toFixed(2)}:1</td><td><span class="ta-q ${sc.quality}">${L[sc.quality]}</span></td></tr>`;
     });
     h += `</table></div></div>`;
   }
 
-  h += `<div class="ta-sec"><div class="ta-sh">${L.confirm}</div>${n.confirmation ? `<p class="ta-p">${taEsc(n.confirmation)}</p>` : ''}<div class="ta-trig">`
+  h += `<div class="xfai-tip"><span class="xfai-t">🎯 ${L.confirm}</span>${n.confirmation ? XFAI.txt(n.confirmation) : ''}<div class="ta-trig">`
      + (d.trigger.bull != null ? `<span class="up">▲ ${L.trigBull} ${f(d.trigger.bull)}</span>` : '')
      + (d.trigger.bear != null ? `<span class="dn">▼ ${L.trigBear} ${f(d.trigger.bear)}</span>` : '')
      + `</div></div>`;
@@ -1941,7 +1942,7 @@ Write a structured analysis with these exact sections:
 
 **CRYPTO** — BTC/ETH behavior relative to risk assets. Correlated or decoupled?
 
-**INTERMARKET CONCLUSION** — 3-4 sentences: the dominant macro theme, the most important correlation in play today, and one key level or asset to watch.
+**INTERMARKET CONCLUSION** — 3-4 sentences: the dominant macro theme, the most important correlation in play today, one key level or asset to watch, and what would confirm or invalidate this theme for a trader (use only the numbers provided).
 
 Be concise, professional, data-driven. Use the actual numbers provided. No disclaimers.
 
@@ -2028,15 +2029,9 @@ FORMAT (strict): each heading exactly as **NAME** on its own line, then 2–3 sh
 
     // 2026-12-06: layout come l'AI del calendario — sezioni a tutta larghezza con titolo oro, testo leggibile,
     // variazioni colorate nel testo (prima: due schede strette con asterischi e badge rotti).
-    const _esc = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const _fmt = (t) => _esc(t)
-      .replace(/([+\-−]\d[\d,]*(?:\.\d+)?%)/g, (m) => `<span style="color:${/^\+/.test(m) ? 'var(--green2)' : 'var(--red2)'};">${m}</span>`);
     const _secMeta = [['RISK SENTIMENT', '🛡'], ['DOLLAR & FOREX', '💵'], ['COMMODITIES', '🪙'], ['EQUITIES & BONDS', '📈'], ['CRYPTO', '₿']];
-    const _secHtml = _secMeta.filter(([k]) => sections[k]).map(([k, ic], i) => `
-      <div style="${i ? 'margin-top:14px;padding-top:12px;border-top:1px solid var(--border);' : ''}">
-        <div style="font-size:9px;letter-spacing:2px;color:var(--gold);text-transform:uppercase;margin-bottom:5px;">${ic} ${k}</div>
-        <div style="color:var(--ink2);">${_fmt(sections[k])}</div>
-      </div>`).join('');
+    const _secHtml = _secMeta.filter(([k]) => sections[k]).map(([k, ic]) =>
+      `<div class="xfai-sec"><div class="xfai-h">${ic} ${k}</div><p class="xfai-p">${XFAI.txt(sections[k])}</p></div>`).join('');
     const conclusionTxt = sections['INTERMARKET CONCLUSION'] || '';
     const _noSec = !_secHtml && !conclusionTxt;
     // 2026-12-06: quadro dei mercati per classe di attivo (dati reali, non AI)
@@ -2044,55 +2039,48 @@ FORMAT (strict): each heading exactly as **NAME** on its own line, then 2–3 sh
       : r.last.toFixed(r.last < 10 ? 4 : 2);
     const _bCh = (v, kind) => v == null ? '<span style="color:var(--muted)">—</span>'
       : `<span style="color:${v > 0 ? 'var(--green2)' : v < 0 ? 'var(--red2)' : 'var(--ink2)'};">${v > 0 ? '+' : ''}${kind === 'y' ? Math.round(v) + ' bp' : v.toFixed(2) + '%'}</span>`;
-    const _th = 'font-size:8px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;font-weight:400;padding:6px 10px;';
     const _boardHtml = ctx && ctx.board && ctx.board.length ? `
-      <div style="margin:4px 0 12px;border:1px solid var(--border);font-family:var(--mono);overflow-x:auto;">
-        <table style="width:100%;border-collapse:collapse;font-size:11px;">
-          <tr style="background:var(--bg2);"><th style="${_th}text-align:left;">Market</th><th style="${_th}text-align:right;">Last</th><th style="${_th}text-align:right;">1D</th><th style="${_th}text-align:right;">5D</th><th style="${_th}text-align:right;">1M</th></tr>
-          ${ctx.board.map(([grp, rows]) => `<tr><td colspan="5" style="padding:8px 10px 4px;font-size:9px;letter-spacing:2px;color:var(--gold);text-transform:uppercase;border-top:1px solid var(--border);">${grp}</td></tr>` +
-            rows.map(r => `<tr><td style="padding:4px 10px;color:var(--ink2);">${r.name}</td><td style="padding:4px 10px;text-align:right;color:var(--ink);">${_bLast(r)}</td><td style="padding:4px 10px;text-align:right;">${_bCh(r.d1, r.kind)}</td><td style="padding:4px 10px;text-align:right;">${_bCh(r.d5, r.kind)}</td><td style="padding:4px 10px;text-align:right;">${_bCh(r.m1, r.kind)}</td></tr>`).join('')).join('')}
-        </table>
-        <div style="padding:6px 10px;font-size:8px;letter-spacing:.5px;color:var(--muted);border-top:1px solid var(--border);">Daily closes · 10Y yield change in basis points · 1M = 21 sessions</div>
+      <div class="xfai-sec"><div class="xfai-h">📊 Market board</div><div style="overflow-x:auto;">
+        <table class="xfai-table">
+          <tr><th>Market</th><th>Last</th><th>1D</th><th>5D</th><th>1M</th></tr>
+          ${ctx.board.map(([grp, rows]) => `<tr class="g"><td colspan="5">${grp}</td></tr>` +
+            rows.map(r => `<tr><td>${r.name}</td><td>${_bLast(r)}</td><td>${_bCh(r.d1, r.kind)}</td><td>${_bCh(r.d5, r.kind)}</td><td>${_bCh(r.m1, r.kind)}</td></tr>`).join('')).join('')}
+        </table></div>
+        <div style="font-family:var(--mono);font-size:12px;color:var(--x-dim);margin-top:8px;">Daily closes · 10Y yield change in basis points · 1M = 21 sessions</div>
       </div>` : '';
 
     _lastIntermarketAnalysis = { sections, sentimentLabel, hm };
 
     body.innerHTML = `
-      <div style="font-size:9px;color:var(--muted);letter-spacing:2px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;">
+      <div class="xfai-head">
         <span>✦ INTERMARKET ANALYSIS · XENOSFINANCE AI</span>
         <span>${hm} CET · Live prices${ctx ? ' · 3M daily history' : ''}</span>
       </div>
 
       <div style="margin-bottom:12px;">
-        <div style="font-size:8px;color:var(--muted);letter-spacing:1px;margin-bottom:6px;"><span data-i18n="label_overall_risk">OVERALL RISK SENTIMENT</span></div>
+        <div class="xfai-h"><span data-i18n="label_overall_risk">OVERALL RISK SENTIMENT</span></div>
         <div style="display:flex;align-items:center;gap:12px;">
-          <div style="flex:1;height:5px;background:var(--bg2);border-radius:3px;overflow:hidden;">
+          <div style="flex:1;height:7px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden;">
             <div style="width:${sentimentPct};height:100%;background:${sentimentColor};border-radius:3px;"></div>
           </div>
-          <span style="font-size:11px;color:${sentimentColor};font-family:var(--mono);white-space:nowrap;">${sentimentLabel}</span>
+          <span class="xfai-badge" style="color:${sentimentColor};white-space:nowrap;">${sentimentLabel}</span>
         </div>
-        <div style="display:flex;justify-content:space-between;margin-top:3px;">
-          <span style="font-size:8px;color:#ef4444;"><span data-i18n="label_risk_off">RISK-OFF</span></span>
-          <span style="font-size:8px;color:var(--muted);">NEUTRAL</span>
-          <span style="font-size:8px;color:#22c55e;"><span data-i18n="label_risk_on">RISK-ON</span></span>
+        <div style="display:flex;justify-content:space-between;margin-top:6px;font-family:var(--mono);font-size:12px;">
+          <span style="color:var(--x-red);"><span data-i18n="label_risk_off">RISK-OFF</span></span>
+          <span style="color:var(--x-dim);">NEUTRAL</span>
+          <span style="color:var(--x-green);"><span data-i18n="label_risk_on">RISK-ON</span></span>
         </div>
-        ${imDataLine ? `<div style="font-size:8px;color:var(--muted);letter-spacing:.5px;margin-top:6px;">${imDataLine}</div>` : ''}
+        ${imDataLine ? `<div style="font-family:var(--mono);font-size:12.5px;line-height:1.7;color:var(--x-soft);margin-top:10px;">${imDataLine}</div>` : ''}
       </div>
 
       ${_boardHtml}
 
-      ${_noSec ? `<div style="font-size:11px;color:var(--ink2);line-height:1.7;">${html}</div>` : `
-      <div style="background:var(--bg3);border-left:3px solid var(--gold);padding:14px 18px;font-family:var(--mono);font-size:11px;line-height:1.75;">
-        ${_secHtml}
-      </div>`}
+      ${_noSec ? `<div class="xfai-sec"><p class="xfai-p">${XFAI.hl(html)}</p></div>` : _secHtml}
 
-      ${conclusionTxt ? `<div style="margin-top:12px;padding:14px 18px;border:1px solid var(--border2);background:rgba(59,130,246,0.05);font-family:var(--mono);">
-        <div style="font-size:9px;letter-spacing:2px;color:var(--gold);text-transform:uppercase;margin-bottom:6px;">✦ <span data-i18n="label_intermarket_conclusion">INTERMARKET CONCLUSION</span></div>
-        <div style="font-size:12px;color:var(--ink);line-height:1.75;">${_fmt(conclusionTxt)}</div>
-      </div>` : ''}
+      ${conclusionTxt ? `<div class="xfai-rule"><span class="xfai-t">✦ <span data-i18n="label_intermarket_conclusion">INTERMARKET CONCLUSION</span></span>${XFAI.txt(conclusionTxt)}</div>` : ''}
 
-      <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <span style="font-size:9px;color:var(--muted);letter-spacing:1px;">⚠ <span data-i18n="label_educational_only">Educational purposes only — not investment advice</span></span>
+      <div class="xfai-foot" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <span>⚠ <span data-i18n="label_educational_only">Educational purposes only — not investment advice</span></span>
         <button id="ai-im-send-btn" onclick="sendIntermarketToChannel()" style="font-family:var(--mono);font-size:8px;letter-spacing:1.5px;text-transform:uppercase;padding:5px 12px;background:transparent;border:1px solid var(--border2);color:var(--gold);cursor:pointer;white-space:nowrap;${isAdminDash() ? '' : 'display:none;'}">📤 Send to Channel</button>
       </div>
     `;
