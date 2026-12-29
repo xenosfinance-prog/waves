@@ -1449,6 +1449,34 @@ function calHistoryBlock(h) {
     + lines.join('\n') + (st.length ? '\nPATTERN: ' + st.join(' | ') : '') + '\n';
 }
 
+// ── 2026-12-29: tassi Fed e attese di mercato (già calcolati per /gold-macro: tasso effettivo
+// FRED + futures Fed funds). Prima l'AI non li riceveva e poteva parlare di "pausa" con un rialzo
+// quasi scontato. Dati più vecchi di 4 giorni o mancanti → nessun blocco.
+let _calFedP = null;
+function calFedContext() {
+  if (!_calFedP) _calFedP = fetch('/gold-macro/latest.json', { cache: 'no-store', signal: AbortSignal.timeout(7000) })
+    .then(r => r.ok ? r.json() : null).then(calFedBlock).catch(() => '')
+    .then(t => { if (!t) _calFedP = null; return t; });
+  return _calFedP;
+}
+function calFedBlock(d) {
+  if (!d || !d.generated || !(Date.now() - Date.parse(d.generated) < 4 * 86400000)) return '';
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const mv = bp => bp === 0 ? 'no change' : Math.abs(bp) + ' bp ' + (bp > 0 ? 'hike' : 'cut');
+  const ms = (d.fed || []).filter(m => m.date >= today && Array.isArray(m.dist) && m.dist.length).slice(0, 3);
+  if (!ms.length) return '';
+  return '\nFED POLICY AND MARKET EXPECTATIONS (as of ' + d.generated.slice(0, 10) + '):\n'
+    + (typeof d.effr === 'number' ? '- Current effective federal funds rate: ' + d.effr + '%\n' : '')
+    + ms.map(m => '- FOMC ' + m.date + ': ' + m.dist.map(x => mv(x[0]) + ' ' + x[1] + '%').join(', ') + ' (implied by fed funds futures)').join('\n')
+    + '\nAny statement about the Fed path must agree with these probabilities. They are market pricing, not a forecast and not the consensus for this release.\n';
+}
+// Serve per i dati USA e per l'oro, non per le scorte di petrolio e gas
+function calNeedsFed(ev) {
+  const n = calEventText(ev);
+  if (/crude|\boil\b|\beia\b|\bapi\b|gasoline|distillate|cushing|rig count|opec|natural gas/.test(n)) return false;
+  return /USD/.test(String(ev.country || '').toUpperCase()) || /gold/.test(n);
+}
+
 async function analyzeEvent(evIdx) {
 
   const ev = window._evData && window._evData[evIdx];
@@ -1484,9 +1512,10 @@ async function analyzeEvent(evIdx) {
   const instruments = calRelatedInstruments(ev);
   const _histGroup = calPetroGroup(ev);
   const _histName = (_histGroup && _histGroup.members.length > 1) ? 'Crude Oil Inventories' : ev.name;
-  const [liveLines, _hist] = await Promise.all([
+  const [liveLines, _hist, fedBlock] = await Promise.all([
     calFetchLivePrices(instruments),
-    calFetchEventHistory(_histName, ev.country)
+    calFetchEventHistory(_histName, ev.country),
+    calNeedsFed(ev) ? calFedContext() : ''
   ]);
   const histBlock = calHistoryBlock(_hist);
   const liveBlock = liveLines.length
@@ -1511,7 +1540,7 @@ Release: ${ev.date} at ${ev.time} CET
 ${dataBlock}
 
 ${liveBlock}
-${histBlock}
+${histBlock}${fedBlock}
 ${calEventGuide(ev)}`;
 
   const rules = `DATA RULES — strict, a professional desk cannot publish invented numbers:
@@ -2327,7 +2356,8 @@ async function loadCalendarAIBrief() {
       .filter(e => e.date >= monKey && e.date <= friKey && (e.impact === 'high' || e.impact === 'med'))
       .map(e => `${e.date} ${e.time} [${e.country}] ${e.name} — Forecast: ${e.forecast||'—'}, Prev: ${e.prev||'—'}${e.actual?' Actual: '+e.actual:''}`)
       .join('\n');
-    const prompt = `You are XenosFinance's senior macro analyst. Based on this week's key economic events, write a concise weekly macro brief in exactly 3 sections:\n\n**Macro Themes & Central Bank Implications**\n[paragraph]\n\n**Market Impact Assessment**\n[paragraph — how key releases move FX, equities, commodities]\n\n**Primary Tail Risk**\n[paragraph]\n\nBe direct, institutional, Bloomberg terminal style. No disclaimers.\n\nThis week's key events:\n${weekEvents||'Standard macro week — no exceptional high-impact releases.'}`;
+    const fedCtx = await calFedContext();   // 2026-12-29: stesse attese Fed anche nel brief settimanale
+    const prompt = `You are XenosFinance's senior macro analyst. Based on this week's key economic events, write a concise weekly macro brief in exactly 3 sections:\n\n**Macro Themes & Central Bank Implications**\n[paragraph]\n\n**Market Impact Assessment**\n[paragraph — how key releases move FX, equities, commodities]\n\n**Primary Tail Risk**\n[paragraph]\n\nBe direct, institutional, Bloomberg terminal style. No disclaimers.\n\n${fedCtx}\nThis week's key events:\n${weekEvents||'Standard macro week — no exceptional high-impact releases.'}`;
     // 2026-12-02: admin/premium → Claude; tutti gli altri → AI gratuita (/api/ai-free)
     const _free = !isPremium() && !isAdmin();
     const res = await fetch(_free ? '/api/ai-free' : WORKER_URL, {
