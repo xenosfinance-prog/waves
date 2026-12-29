@@ -278,6 +278,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);min-height:10
   ]
 }
 </script>
+<script src="/xf-ai-style.js?v=1"></script>
 <script src="/xf-translate.js?v=3"></script>
 <script src="/xf-free-access.js?v=3"></script>
 <script src="/i18n.js?v=11"></script>
@@ -1267,7 +1268,7 @@ function calEsc(t) {
   return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 function calMd(t) {
-  return calEsc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+  return XFAI.hl(calEsc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>'));
 }
 
 // FIX 2026-09-30: la risposta del modello può arrivare TRONCATA (limite di
@@ -1386,7 +1387,7 @@ function calRenderAnalysis(o, lang, liveLines, extra) {
     });
     h += `</div></div>`;
   }
-  if (o.tail_risk) h += `<div class="ai-sec"><div class="ai-sec-h">${L.tail}</div><div class="ai-sec-t">${calMd(o.tail_risk)}</div></div>`;
+  if (o.tail_risk) h += XFAI.box('tip', '⚠️ ' + L.tail, o.tail_risk);
   if (liveLines && liveLines.length) h += `<div class="ai-src">${L.src}: ${calEsc(liveLines.join(' · '))}</div>`;
   return h;
 }

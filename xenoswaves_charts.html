@@ -233,6 +233,7 @@ body { background: var(--bg); color: var(--ink); font-family: var(--mono); min-h
 <script src="/i18n-engine.js?v=10"></script>
 <script src="/xf-admin.js?v=4"></script>
 <script src="/xf-quotes-fix.js?v=2"></script>
+<script src="/xf-ai-style.js?v=1"></script>
 </head>
 <body>
 <h1 style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">Free Interactive Trading Charts</h1>
@@ -1752,7 +1753,7 @@ Max drawdown 1Y: ${m.mdd.toFixed(1)}% | Distance from 52-week high: ${xfrPct(m.f
 Computed bias: ${s.bias} (trend score ${s.rows.trend}/10, momentum score ${s.rows.momentum}/10)
 
 Return ONLY this JSON (no markdown, no extra text):
-{"ai_opinion":"<2-3 sentences: what the numbers say about trend, momentum and risk, consistent with the computed bias>","bull_case":["<3 short bullets, each tied to a number above or to the ETF's exposure>"],"bear_case":["<3 short bullets, same rule>"]}`;
+{"ai_opinion":"<2-3 sentences: what the numbers say about trend, momentum and risk, consistent with the computed bias; the last sentence says which of these numbers would change the bias if it turned>","bull_case":["<3 short bullets, each tied to a number above or to the ETF's exposure>"],"bear_case":["<3 short bullets, same rule>"]}`;
 
   let ai = null;
   try {
@@ -1835,7 +1836,7 @@ function renderXFResearch(container, m, s, ai, ticker) {
         </div>`;
       }).join('')}
     </div>
-    <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.5px;line-height:1.7;margin-top:8px;">
+    <div class="xfr-metrics">
       SMA50 ${xfrPct(m.vsSma50)} · SMA200 ${xfrPct(m.vsSma200)} · RSI ${m.rsi.toFixed(0)} · Vol 1Y ${m.vol.toFixed(1)}% · Max DD ${m.mdd.toFixed(1)}% · from 52W high ${xfrPct(m.fromHi)}
     </div>
 
@@ -1850,22 +1851,22 @@ function renderXFResearch(container, m, s, ai, ticker) {
 
     <!-- AI Opinion -->
     <div class="xfr-section-title">XenosFinance AI Opinion™</div>
-    <div class="xfr-opinion">${ai?.ai_opinion ? esc(ai.ai_opinion) : '<span style="color:var(--muted)">AI commentary unavailable right now — scores, bias and performance above are complete.</span>'}</div>
+    <div class="xfr-opinion">${ai?.ai_opinion ? XFAI.txt(ai.ai_opinion) : '<span style="color:var(--muted)">AI commentary unavailable right now — scores, bias and performance above are complete.</span>'}</div>
 
     ${bull.length || bear.length ? `
     <!-- Bull / Bear -->
     <div class="xfr-two-col">
       <div class="xfr-case xfr-bull">
         <div class="xfr-case-title">🟢 Bull Case</div>
-        ${bull.map(b => `<div class="xfr-case-item">✅ ${esc(b)}</div>`).join('')}
+        ${bull.map(b => `<div class="xfr-case-item">✅ ${XFAI.txt(b)}</div>`).join('')}
       </div>
       <div class="xfr-case xfr-bear">
         <div class="xfr-case-title">🔴 Bear Case</div>
-        ${bear.map(b => `<div class="xfr-case-item">⚠ ${esc(b)}</div>`).join('')}
+        ${bear.map(b => `<div class="xfr-case-item">⚠ ${XFAI.txt(b)}</div>`).join('')}
       </div>
     </div>` : ''}
 
-    <div style="font-family:var(--mono);font-size:7px;color:var(--muted);letter-spacing:1px;text-align:right;margin-top:12px;padding-top:8px;border-top:1px solid var(--border);">
+    <div class="xfr-foot">
       XenosFinance Research™ · Scores calculated from ${m.bars} daily bars · AI commentary · Not Financial Advice · ${new Date().toLocaleDateString('en-GB')}
     </div>`;
 }
