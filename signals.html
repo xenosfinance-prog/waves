@@ -289,8 +289,8 @@
 
   .sig-pair { color: var(--text-bright); font-weight: 700; letter-spacing: 0.05em; }
   .sig-dir { font-size: 10px; font-weight: 700; }
-  .sig-dir.BUY { color: #1a5c2a; font-weight: 700; }
-  .sig-dir.SELL { color: #7A1A1A; font-weight: 700; }
+  .sig-dir.BUY { color: #34d399; font-weight: 700; }
+  .sig-dir.SELL { color: #f87171; font-weight: 700; }
   .sig-pattern { font-size: 10px; color: var(--accent2); }
   .sig-entry { color: var(--text-bright); }
   .sig-sl { color: var(--red); }
@@ -346,6 +346,7 @@
   .detail-info { display: flex; flex-direction: column; gap: 14px; }
 
   .full-analysis-block { font-family: 'Inter',system-ui,sans-serif; font-size:13px; line-height:1.75; color:#c8d8ea; }
+  .tg-post-edit { width:100%; min-height:430px; box-sizing:border-box; resize:vertical; background:#131e2f; border:1px solid #2e4570; color:#e2e8f0; font-family:'Inter',Arial,sans-serif; font-size:13px; line-height:1.6; padding:12px 14px; }
   .full-analysis-block .analysis-title { font-family:'IBM Plex Mono',monospace; font-size:9px; letter-spacing:.16em; text-transform:uppercase; color:#3b82f6; margin:16px 0 6px; padding-bottom:4px; border-bottom:1px solid #2e4570; }
   .full-analysis-block .analysis-title:first-child { margin-top:0; }
   .full-analysis-block .analysis-para { margin-bottom:10px; color:#c8d7e6; }
@@ -645,7 +646,7 @@
         </div>
       </div>
       <div class="ctrl-group">
-        <div class="ctrl-label">Min Confidence</div>
+        <div class="ctrl-label">Min Score</div>
         <select id="conf-min">
           <option value="0" selected>All signals</option>
           <option value="50">50%+</option>
@@ -672,13 +673,13 @@
     <div class="stats-bar" id="stats-bar" style="display:none">
       <div class="stat"><div class="stat-val green" id="s-bull">—</div><div class="stat-label">Bullish</div></div>
       <div class="stat"><div class="stat-val red" id="s-bear">—</div><div class="stat-label">Bearish</div></div>
-      <div class="stat"><div class="stat-val" id="s-avgconf">—</div><div class="stat-label">Avg Confidence</div></div>
+      <div class="stat"><div class="stat-val" id="s-avgconf">—</div><div class="stat-label">Avg Score</div></div>
       <div class="stat"><div class="stat-val" id="s-avgrr">—</div><div class="stat-label">Avg R:R</div></div>
       <div class="stat" style="margin-left:auto"><div class="stat-val" style="font-size:12px;color:var(--text-dim)" id="s-time">—</div><div class="stat-label">Generated At</div></div>
     </div>
 
     <div class="signals-header">
-      <div>PAIR</div><div>DIR</div><div>PATTERN</div><div>ENTRY</div><div>STOP LOSS</div><div>TAKE PROFIT</div><div>CONF</div><div>R:R</div>
+      <div>PAIR</div><div>DIR</div><div>PATTERN</div><div>ENTRY</div><div>STOP LOSS</div><div>TAKE PROFIT</div><div>SCORE</div><div>R:R</div>
     </div>
 
     <div class="loader-wrap" id="loader">
@@ -2281,7 +2282,8 @@ function detectPattern(candles, atr, currentPrice, ctxExtra) {
           entry:price, sl:price-atr*(selectedTF==='D1'?2.0:1.0),
           tp:cupLeft.price+cupDepth,
           confidence:conf, key_sr:{rim:cupLeft.price, bottom:cupBottom.price},
-          evidence:{cupDepth,rightRim,rsi} });
+          evidence:{cupDepth,rightRim,rsi, right:cupRight.price,
+                    leftAt:candles[cupLeft.idx].datetime, bottomAt:candles[cupBottom.idx].datetime, rightAt:candles[cupRight.idx].datetime} });
       }
     }
   }
@@ -2713,20 +2715,28 @@ function sigDeskBadges(sig) {
     + ';color:' + col + ';font-family:\'IBM Plex Mono\',monospace;font-size:10px;letter-spacing:.5px;">' + txt + '</span>';
   let h = b('⏱ ' + (sig.horizon || sigHorizon(selectedTF)), '#60a5fa');
   if (sig.backtest) h += b('✓ Backtest ' + sig.backtest, '#34d399');
+  if (sig.backtest && !SIG_BT_PAIRS.has(String(sig.pair).replace('USDT', 'USD'))) h += b('⚠ ' + sig.pair + ' was not among the 30 tested markets', '#fbbf24');
+  const esc = t => String(t || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  if (sig.ai_view === 'omitted') h += b('⚠ AI review: not convinced by this setup', '#fbbf24');
+  if (sig.ai_view === 'doubt') h += b('⚠ AI review: ' + esc(sig.ai_reason || 'not convinced by this setup'), '#fbbf24');
+  if (sig.ai_view === 'agree') h += b('✓ AI review: agrees', '#34d399');
+  if (sig.ai_view === 'none') h += b('AI review not available', '#94a3b8');
+  const twins = sigTwins(sig);
+  if (twins.length) h += b('⚠ Same bet as ' + twins.join(', ') + ': the risk adds up', '#fbbf24');
   const d = sig.desk || {};
   const dirTxt = x => x === 'BUY' ? 'LONG' : 'SHORT';
   if (d.ew === 'aligned') h += b('✓ Aligned with XENOS Wave swing view (' + dirTxt(d.ewInfo.dir) + ')', '#34d399');
   if (d.ew === 'against') h += b('⚠ Against XENOS Wave swing view (' + dirTxt(d.ewInfo.dir) + ', ' + sigAge(d.ewInfo.ts) + ')', '#fbbf24');
   if (d.mko === 'against') h += b('⚠ Opposite MKO open (' + dirTxt(d.mkoInfo.dir) + ', ' + sigAge(d.mkoInfo.ts) + ')', '#fbbf24');
   if (d.mko === 'aligned') h += b('✓ Same direction as open MKO', '#34d399');
-  const ewLine = '<div class="analysis-title">Elliott Wave (XenosFinance engine)</div><p class="analysis-para">'
-    + (sig.ew_context || sigEwText(sig.ew, sig.pair, selectedTF, sig.direction)) + '</p>';
+  const ewLine = '<div class="full-analysis-block"><div class="analysis-title">Elliott Wave (XenosFinance engine)</div><p class="analysis-para">'
+    + (sig.ew_context || sigEwText(sig.ew, sig.pair, selectedTF, sig.direction)) + '</p></div>';
   return '<div style="margin:6px 0 4px;">' + h + '</div>' + ewLine;
 }
 
 function renderLegacyAnalysis(sig) {
   let html = '';
-  if (sig.pattern_desc)   html += '<div class="analysis-title">Pattern Description</div><p class="analysis-para">' + (sig.pattern_desc||'') + '</p>';
+  if (sig.pattern_desc && sig.pattern_desc !== sig.telegram_text) html += '<div class="analysis-title">Pattern Description</div><p class="analysis-para">' + (sig.pattern_desc||'') + '</p>';
   if (sig.key_levels)     html += '<div class="analysis-title">Key Levels</div><p class="analysis-para">' + (sig.key_levels||'') + '</p>';
   if (sig.invalidation)   html += '<div class="analysis-title">Invalidation</div><div class="analysis-invalidation">' + (sig.invalidation||'') + '</div>';
   if (sig.market_context) html += '<div class="analysis-title">Market Context</div><p class="analysis-para">' + (sig.market_context||'') + '</p>';
@@ -2784,7 +2794,7 @@ Your job is to:
 3. Write ew_context, pattern_desc, key_levels, invalidation, market_context fields
 4. Assign a final confidence score (can adjust ±5 from algo confidence based on news/macro)
 5. Add relevant tags
-6. If a pattern genuinely looks weak or contradicts macro, you may OMIT it (return nothing for that pair)
+6. Return EVERY pair listed, never omit one. If a setup looks weak to you or contradicts macro, set "ai_view":"doubt" and say why in "ai_reason"; otherwise "ai_view":"agree"
 
 ${prevSection}${newsSection}
 DETECTED PATTERNS ON REAL DATA:
@@ -2808,6 +2818,8 @@ Return ONLY a raw JSON array. Each object:
   "market_context": "USD weakness amid Fed dovish repricing supports the EUR recovery",
   "full_analysis": "## Market Structure & Technical Context\n\n[2-3 sentences: overall structure, wave position, why this pattern is significant at this exact price level. Use real numbers from the data.]\n\n[1-2 sentences: RSI value, EMA alignment (EMA20 vs EMA50), ATR context, momentum state.]\n\n## Key Levels\n\n- **Resistance**: [exact price] ([context — swing high / breakout level / prior structure])\n- **Support**: [exact price] ([context])\n\n## Invalidation Level\n\n[Complete sentence: exactly what candle close would negate this setup and why it matters structurally.]\n\n## Macro Context\n\n[1-2 sentences: macro backdrop relevant to this instrument and how it supports or challenges the setup.]",
   "telegram_text": "[Two short paragraphs, 420-600 characters in total, for the Telegram channel. Paragraph 1: what the chart shows and why I take this trade now (the pattern, the level that matters, momentum in plain words). Paragraph 2: what I need to see next, and the close that cancels the idea. Do not repeat entry/stop/target, they are already shown above.]",
+  "ai_view": "agree",
+  "ai_reason": "Trend and momentum point the same way.",
   "tags": ["double_bottom","key_support","mean_reversion"]
 }
 
@@ -2816,7 +2828,7 @@ CRITICAL RULES:
 - BUY: sl < entry < tp | SELL: tp < entry < sl
 - rr string must match the algo rr exactly
 - confidence: algo value ±5 only
-- Return empty array [] if no patterns are convincing
+- ai_reason: max 20 words, a concrete reason based on the data given
 - Describe RSI ONLY with the given RSI state: a reading between 30 and 70 is never "overbought" or "oversold"
 - The invalidation level IS the stop loss: write it as a ${tf} close beyond the algo SL, never a different price
 - Describe the pattern only as the structure the data shows; do not call a trend continuation a reversal pattern
@@ -2913,10 +2925,11 @@ async function generateSignals() {
     // FIX 2026-09-25: if the AI call failed or its JSON was truncated/invalid,
     // the whole scan ended in "Error: …" and the real patterns already found
     // were thrown away. Now it falls back to the algorithmic signals below.
-    let parsed = [];
+    let parsed = [], aiOk = false;
     try {
       const raw = await callClaudeAPI(prompt);
       parsed = parseSignals(raw, minConf, selectedDir);
+      aiOk = true;
     } catch (aiErr) {
       console.warn('AI validation failed — using algo signals:', aiErr.message);
       showToast('AI validation unavailable — showing algorithmic signals');
@@ -2924,29 +2937,15 @@ async function generateSignals() {
 
     clearInterval(loaderInterval);
 
-    // Se Claude torna array vuoto o parziale, fallback sui dati algoritmici
-    let finalSignals = parsed;
-
-    if (!finalSignals || finalSignals.length === 0) {
-      // Claude ha restituito [] — costruiamo segnali direttamente dall'algo
-      console.warn('Claude returned empty — using algo data directly');
-      finalSignals = validAnalyses.map(a => ({
-        pair:         a.pair,
-        direction:    a.direction,
-        entry:        a.entry,
-        sl:           a.sl,
-        tp:           a.tp,
-        rr:           a.rr,
-        confidence:   a.confidence,
-        pattern:      a.pattern,
-        ew_context:   'Elliott Wave analysis: ' + (a.direction === 'BUY' ? 'bullish' : 'bearish') + ' structure detected on ' + selectedTF,
-        pattern_desc: a.pattern + ' pattern identified with ' + a.confidence + '% confidence. Entry at key level.',
-        key_levels:   fmtKeyLevels(a.key_sr, a.pair),
-        invalidation: 'Close beyond stop loss ' + fmtPrice(a.sl, a.pair),
-        market_context: 'Technical setup on ' + selectedTF + ' timeframe.',
-        tags: [a.pattern.toLowerCase().replace(/ /g,'_')]
-      }));
-    }
+    // 2026-12-29: tutti i segnali validati restano in elenco. Prima quelli omessi dall'AI sparivano se
+    // l'AI ne teneva almeno uno, e se li omettava tutti comparivano con un testo di riserva senza avviso.
+    const finalSignals = validAnalyses.map(a => {
+      const ai = (parsed || []).find(x => x && x.pair === a.pair);
+      const view = ai ? (/doubt/i.test(ai.ai_view || '') ? 'doubt' : 'agree') : (aiOk ? 'omitted' : 'none');
+      return Object.assign({ pattern_desc: '', key_levels: '', invalidation: '', market_context: '' }, ai || {}, {
+        pair: a.pair, pattern: a.pattern, ai_view: view, key_levels: (ai && ai.key_levels) || fmtKeyLevels(a.key_sr, a.pair),
+        tags: [sigTag(a.pattern)] });
+    });
 
     // Merge dati algoritmici (forza entry/sl/tp/rr/confidence/direction dall'algo)
     await sigLoadDesk();
@@ -2963,6 +2962,8 @@ async function generateSignals() {
         sig.backtest   = algo.backtest || null;
         sig.atr        = algo.atr;
         sig.price      = algo.price;
+        sig.key_sr     = algo.key_sr;
+        sig.evidence   = algo.evidence;
         // 2026-10-28: Elliott Wave dal motore, mai dall'AI
         sig.ew         = algo.ew || null;
         sig.ew_context = sigEwText(algo.ew, sig.pair, selectedTF, algo.direction);
@@ -2976,6 +2977,9 @@ async function generateSignals() {
       const sd = sig.direction;
       sig.desk = { ew: v ? (v.dir === sd ? 'aligned' : 'against') : null, ewInfo: v,
                    mko: mk ? (mk.dir === sd ? 'aligned' : 'against') : null, mkoInfo: mk };
+      sig.telegram_text = sigStory(sig, selectedTF);   // testo del canale: scritto dai dati reali del pattern
+      if (!sig.pattern_desc) sig.pattern_desc = sig.telegram_text;
+      if (!sig.invalidation) sig.invalidation = 'The trade is wrong if price reaches the stop at ' + sigP(sig.sl, sig.pair) + '.';
       return sig;
     });
 
@@ -3101,7 +3105,7 @@ function renderSignals(list) {
       <div class="sig-tp">${fmt(sig.tp, sig.pair)}</div>
       <div class="sig-conf">
         <div class="conf-bar"><div class="conf-fill" style="width:${confWidth}px"></div></div>
-        ${sig.confidence}%
+        ${sig.confidence}/100
       </div>
       <div class="sig-rr">${sig.rr || '—'}</div>
     `;
@@ -3138,6 +3142,10 @@ function renderSignals(list) {
             ${sig.full_analysis ? renderAnalysis(sig.full_analysis, sig) : renderLegacyAnalysis(sig)}
           </div>
           <div class="tag-list">${(sig.tags||[]).map(t=>`<span class="tag">${t}</span>`).join('')}</div>
+          <div style="margin:14px 0 10px;">
+            <div style="display:flex;justify-content:space-between;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.1em;color:#60a5fa;margin-bottom:6px;"><span>TELEGRAM POST · puoi modificarlo</span><span id="tgn-${idx}"></span></div>
+            <textarea id="tgtxt-${idx}" class="tg-post-edit" maxlength="1024" spellcheck="false" oninput="sigCount(${idx})"></textarea>
+          </div>
           <button class="tg-send-btn" onclick="sendToTelegram(event, ${idx})">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.562 8.248l-2.05 9.667c-.145.658-.537.818-1.084.508l-3-2.21-1.447 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.12L8.31 14.617l-2.967-.924c-.645-.204-.658-.645.136-.953l11.57-4.461c.537-.194 1.006.131.513.969z"/></svg>
             SEND TO TELEGRAM
@@ -3195,6 +3203,8 @@ function renderSignals(list) {
 
     container.appendChild(row);
     container.appendChild(detail);
+    document.getElementById('tgtxt-' + idx).value = sigPost(sig, selectedTF);
+    sigCount(idx);
   });
 }
 
@@ -3288,7 +3298,7 @@ function loadTradingViewChart(container, sig) {
         interval:        tvTF,
         timezone:        'Etc/UTC',
         theme:           'dark',
-        style:           '3',
+        style:           '1',   // candele (prima: area)
         locale:          'en',
         toolbar_bg:      '#1e3149',
         enable_publishing: false,
@@ -3588,7 +3598,7 @@ function drawPatternChart(canvas, sig, candles) {
     ctx.setLineDash([]);
     ctx.beginPath(); ctx.moveTo(ML, y); ctx.lineTo(ML+CW, y); ctx.stroke();
     const price = pMax - (i / gridLevels) * range;
-    ctx.fillStyle = '#3a5a7a'; ctx.font = '9px monospace';
+    ctx.fillStyle = '#8aa2bb'; ctx.font = '10px monospace';
     ctx.textAlign = 'right';
     ctx.fillText(fmtP(price), ML - 4, y + 3);
   }
@@ -3604,8 +3614,8 @@ function drawPatternChart(canvas, sig, candles) {
   if (hasCandles) {
     const displayCandles = candles.slice(-80);
     const n    = displayCandles.length;
-    const cw   = Math.max(2, (CW / n) * 0.72);
-    const step = CW / n;
+    const cw   = Math.max(2, (CW * 0.82 / n) * 0.72);
+    const step = (CW * 0.82) / n;   // 2026-12-29: l'ultima candela sta sulla linea NOW, a destra solo il futuro
 
     displayCandles.forEach((c, i) => {
       const o = parseFloat(c.open),  cl = parseFloat(c.close);
@@ -3680,11 +3690,13 @@ function drawPatternChart(canvas, sig, candles) {
     drawPatternOverlay(ctx, pat, isBull, entry, sl, tp,
       toX, toY, CW, CH, ML, MT, pMin, pMax, pMax-pMin, nowX,
       line, arrow, dot, fillZone, C_TREND, dirCol, candles);
+    const cb = candles.slice(-80).map(c => ({ h: parseFloat(c.high), l: parseFloat(c.low) })), st = CW * 0.82 / cb.length;
+    sigDrawCup(ctx, sig, cb, i => ML + (i + 0.5) * st, toY, nowX, 'bold 10px monospace');
   }
 
   // ── 8. NOW LINE ──
   line(nowX, MT, nowX, MT+CH, C_NOW, 1, [4,3]);
-  ctx.fillStyle = '#3a5a7a'; ctx.font = 'bold 8px monospace';
+  ctx.fillStyle = '#8aa2bb'; ctx.font = 'bold 10px monospace';
   ctx.textAlign = 'center';
   ctx.fillText('NOW', nowX, MT+CH+12);
 
@@ -3725,7 +3737,7 @@ function drawPatternChart(canvas, sig, candles) {
   ctx.strokeStyle=cCol; ctx.lineWidth=1;
   ctx.beginPath(); ctx.roundRect(bx,8,54,26,3); ctx.fill(); ctx.stroke();
   ctx.fillStyle=cCol; ctx.font='bold 11px Arial'; ctx.textAlign='center';
-  ctx.fillText(sig.confidence+'%', bx+27, 25);
+  ctx.fillText(sig.confidence+'/100', bx+27, 25);
 
   // Dir badge
   bx -= 72;
@@ -3736,7 +3748,7 @@ function drawPatternChart(canvas, sig, candles) {
   ctx.fillText(isBull?'▲ BUY':'▼ SELL', bx+34, 25);
 
   // ── 10. BOTTOM ──
-  ctx.fillStyle='#3a5a7a'; ctx.font='8px monospace';
+  ctx.fillStyle='#8aa2bb'; ctx.font='10px monospace';
   ctx.textAlign='left'; ctx.fillText('◀ HISTORY', ML+4, MT+CH+28);
   ctx.textAlign='right'; ctx.fillText('TARGET ▶', ML+CW-4, MT+CH+28);
 }
@@ -4182,7 +4194,7 @@ function sigChartPNG(sig, candles, tfLabel) {
     for (let k = 0; k <= 6; k++) {
       const p = lo + (hi - lo) * k / 6, y = Y(p);
       g.beginPath(); g.moveTo(padL, y); g.lineTo(W - padR, y); g.stroke();
-      g.fillText(fmt(p, sig.pair), W - padR + 10, y + 5);
+      g.fillText(sigP(p, sig.pair), W - padR + 10, y + 5);
     }
     // EMA20 / EMA50
     const closes = bars.map(b => b.c);
@@ -4212,13 +4224,14 @@ function sigChartPNG(sig, candles, tfLabel) {
       g.beginPath(); g.moveTo(padL, y); g.lineTo(W - padR, y); g.stroke(); g.setLineDash([]);
       g.fillStyle = col; g.fillRect(W - padR + 2, y - 13, padR - 4, 26);
       g.fillStyle = '#0b1220'; g.font = 'bold 14px "IBM Plex Mono", monospace';
-      g.fillText(fmt(p, sig.pair), W - padR + 8, y + 5);
+      g.fillText(sigP(p, sig.pair), W - padR + 8, y + 5);
       g.fillStyle = col; g.font = 'bold 15px "IBM Plex Mono", monospace';
       g.fillText(label, zx + 10, y + (label === 'ENTRY' ? -8 : (p > entry ? 22 : -8)));
     };
     level(tp, '#22c55e', 'TARGET', true);
     level(sl, '#ef4444', 'STOP', true);
     level(entry, '#38bdf8', 'ENTRY', false);
+    sigDrawCup(g, sig, bars, X, Y, zoneX0, 'bold 14px "IBM Plex Mono", monospace');
     // titolo
     const buy = sig.direction === 'BUY';
     g.fillStyle = '#e5edf7'; g.font = 'bold 30px "Playfair Display", Georgia, serif';
@@ -4239,26 +4252,6 @@ function sigChartPNG(sig, candles, tfLabel) {
     g.fillText('Educational content — not investment advice', W - 24, H - 20);
     return cv.toDataURL('image/png').split(',')[1];
   } catch (e) { console.warn('sigChartPNG', e); return null; }
-}
-
-// Didascalia (max 1024 caratteri, testo semplice): intestazione, livelli, EW, analisi riassunta.
-function sigCaption(header, analysis, tail) {
-  const LIMIT = 1024;
-  let room = LIMIT - header.length - tail.length - 4;
-  const paras = String(analysis || '').split(/\n{2,}/).map(p => p.trim()).filter(Boolean)
-    .filter(p => !/^[A-Z][A-Za-z &]+$/.test(p));                 // via i titoli di sezione da soli
-  const out = [];
-  for (const p of paras) {
-    if (room <= 40) break;
-    if (p.length + 2 <= room) { out.push(p); room -= p.length + 2; continue; }
-    // 2026-12-15: si taglia solo tra frasi (punto + spazio), mai dentro un decimale come "55.8"
-    const sents = p.split(/(?<=[.!?])\s+/).filter(Boolean);
-    let acc = '';
-    for (const st of sents) { if ((acc + (acc ? ' ' : '') + st).length + 2 > room) break; acc += (acc ? ' ' : '') + st; }
-    if (acc.trim()) { out.push(acc.trim()); room -= acc.length + 2; }
-    break;
-  }
-  return (header + (out.length ? '\n\n' + out.join('\n\n') : '') + tail).slice(0, LIMIT);
 }
 
 let pendingTgSignalIdx = null;
@@ -4315,94 +4308,15 @@ async function doSendToTelegram(idx) {
   if (btn) { btn.disabled = true; btn.textContent = '⏳ SENDING...'; }
 
   try {
-    const dir = sig.direction === 'BUY' ? '🟢' : '🔴';
-    const rr  = sig.rr || '—';
-    const t   = s => String(s || '—');
-    const dp  = sig.pair && sig.pair.includes('JPY') ? 3 : sig.pair && (sig.pair.includes('BTC') || sig.pair.includes('XAU')) ? 2 : 5;
-
-    // Strip markdown → plain text for Telegram
-    function stripMd(s) {
-      return String(s || '')
-        .replace(/^#{1,3}\s*/gm, '')
-        .replace(/\*\*([^*]+)\*\*/g, '$1')
-        .replace(/^[\-\*]\s+/gm, '· ')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-    }
-
-    // Header
-    const lines = [
-      `${dir} <b>${t(sig.pair)}</b> — ${t(sig.direction)} · ${t(sig.pattern)} (${t(selectedTF)})`,
-      `⏱ <i>${t(sig.horizon || sigHorizon(selectedTF))}</i>`,
-      ...(sig.backtest ? [`📊 <i>Track record of this pattern: ${t(sig.backtest)}</i>`] : []),
-      ``,
-      `<b>Order:</b> ${t(sigOrderLine(sig))}`,
-      `<b>Stop:</b> ${t(fmt(sig.sl, sig.pair))}`,
-      `<b>Target:</b> ${t(fmt(sig.tp, sig.pair))}`,
-      `<b>Risk/Reward:</b> ${t(rr)}`,
-      ``,
-    ];
-    // Full structured analysis if available, else legacy fields
-    if (sig.telegram_text) {
-      lines.push(t(sigTextGuard(sigCleanText(sig.telegram_text), sig)));
-    } else if (sig.full_analysis) {
-      lines.push(stripMd(sigTextGuard(sigCleanText(sig.full_analysis), sig)));
-    } else {
-      if (sig.pattern_desc)   lines.push(`<b>Pattern:</b>\n${t(sig.pattern_desc)}\n`);
-      if (sig.key_levels)     lines.push(`<b>Key Levels:</b>\n${t(sig.key_levels)}\n`);
-      if (sig.market_context) lines.push(`<b>Context:</b>\n${t(sig.market_context)}\n`);
-      if (sig.invalidation)   lines.push(`<b>Invalidation:</b> ${t(sig.invalidation)}`);
-    }
-    // 2026-12-15: Elliott Wave in parole semplici, dopo l'analisi
-    const ewTxt = sigEwPlain(sig, selectedTF);
-    if (ewTxt) { lines.push(``); lines.push(t(ewTxt) + (sig.desk && sig.desk.ew === 'aligned' ? ' It also matches my published Elliott Wave swing view.' : '')); }
-
-
-    // Tags + footer
-    lines.push(``);
-    if (sig.tags && sig.tags.length) {
-      lines.push(sig.tags.filter(Boolean).map(t => '#' + t.replace(/\s+/g,'_')).join(' '));
-    }
-    lines.push(`\n✦ <b>XenosFinance Signal Engine</b>`);
-
-    // Telegram HTML mode — limit 4096 chars
-    const text = lines.join('\n').slice(0, 4096);
-
-    // 2026-12-03: grafico + testo in UN messaggio (foto con didascalia). Se il grafico non si
-    // può costruire (candele non disponibili) si pubblica il testo completo come prima.
+    // 2026-12-29: si pubblica esattamente il testo dell'anteprima (modificabile), con il grafico
+    const box = document.getElementById('tgtxt-' + idx);
+    const caption = ((box && box.value.trim()) || sigPost(sig, selectedTF)).slice(0, 1024);
     let imgB64 = null;
     try { imgB64 = sigChartPNG(sig, await fetchCandles(sig.pair), selectedTF); } catch (e) { imgB64 = null; }
-    let res;
-    if (imgB64) {
-      const plain = s => String(s || '').replace(/<[^>]+>/g, '');
-      const header = [
-        `${dir} ${t(sig.pair)} — ${t(sig.direction)} · ${t(sig.pattern)} (${t(selectedTF)})`,
-        `⏱ ${t(sig.horizon || sigHorizon(selectedTF))}`,
-        ...(sig.backtest ? [`📊 Track record of this pattern: ${t(sig.backtest)}`] : []),
-        ``,
-        `Order: ${sigOrderLine(sig)}`,
-        `Stop: ${t(fmt(sig.sl, sig.pair))}`,
-        `Target: ${t(fmt(sig.tp, sig.pair))}`,
-        `Risk/Reward: ${t(rr)}`,
-      ].join('\n');
-      const ewLine = sigEwPlain(sig, selectedTF)
-        + (sig.desk && sig.desk.ew === 'aligned' ? ' It also matches my published Elliott Wave swing view.' : '');
-      const tags = (sig.tags && sig.tags.length) ? '\n\n' + sig.tags.filter(Boolean).map(x => '#' + x.replace(/\s+/g, '_')).join(' ') : '';
-      const tail = (ewLine ? '\n\n' + ewLine : '') + tags + '\n\n✦ XenosFinance Signal Engine';
-      // 2026-12-15: testo breve scritto per il canale (telegram_text); in mancanza l'analisi completa
-      const body = sig.telegram_text ? sigTextGuard(sigCleanText(sig.telegram_text), sig)
-        : sig.full_analysis ? stripMd(sigTextGuard(sigCleanText(sig.full_analysis), sig))
-        : [sig.pattern_desc, sig.market_context].filter(Boolean).join('\n\n');
-      const caption = sigCaption(header, plain(body), tail);
-      res = await sigWorkerPostRetry({ type: 'telegram_photo', image_base64: imgB64, image_mime: 'image/png', caption }, btn);
-    } else {
-      res = await sigWorkerPostRetry({
-          type: 'telegram',
-          text: text,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true
-        }, btn);
-    }
+    const res = imgB64
+      ? await sigWorkerPostRetry({ type: 'telegram_photo', image_base64: imgB64, image_mime: 'image/png', caption }, btn)
+      : await sigWorkerPostRetry({ type: 'telegram', parse_mode: 'HTML', disable_web_page_preview: true,
+          text: caption.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }, btn);
     let data = res;
     if (data && data.ok === undefined && data.data) data = data.data;
     if (data.ok) {
@@ -4427,17 +4341,116 @@ function sigOrderLine(sig) {
   const market = isFinite(p) && isFinite(e) && Math.abs(e - p) <= Math.max(a * 0.1, Math.abs(e) * 0.0002);
   return market ? 'MARKET at ' + fmt(sig.entry, sig.pair) : 'LIMIT at ' + fmt(sig.entry, sig.pair);
 }
-function sigEwPlain(sig, tf) {
-  const ew = sig.ew;
-  if (!ew) return '';
-  const sigDir = sig.direction === 'BUY' ? 'bullish' : 'bearish';
-  const wave = 'wave ' + ew.wave + ' (' + String(ew.degree || '').toLowerCase() + ' degree, ' + tf + ')';
-  if (ew.bias === sigDir)
-    return 'Elliott Wave: the ' + tf + ' count supports this trade — ' + ew.trend + ' ' + wave + ', invalidation ' + fmt(ew.inval, sig.pair) + '.';
-  if (ew.bias === 'neutral' || !ew.bias)
-    return 'Elliott Wave: the ' + tf + ' count gives no clear direction right now, so the pattern is doing the work here.';
-  return 'Elliott Wave: the larger ' + tf + ' count still reads a ' + ew.bias + ' ' + wave
-    + '. This is a counter-trend trade: I keep the size small and I respect the stop.';
+// ══════════════════════════════════════════════════════════════
+// TESTO DEL POST (2026-12-29) — discorsivo, in prima persona, solo dati reali del pattern
+// ══════════════════════════════════════════════════════════════
+const SIG_NAMES = { BTCUSD:'Bitcoin', ETHUSD:'Ethereum', SOLUSD:'Solana', XRPUSD:'XRP', BNBUSD:'BNB', XAUUSD:'Gold', XAGUSD:'Silver',
+  USOIL:'WTI crude oil', UKOIL:'Brent crude oil', NGAS:'Natural gas', NATGAS:'Natural gas', COPPER:'Copper', US500:'The S&P 500', NAS100:'The Nasdaq 100',
+  US30:'The Dow Jones', GER40:'The DAX', UK100:'The FTSE 100', JPN225:'The Nikkei 225', FRA40:'The CAC 40', EU50:'The Euro Stoxx 50',
+  AUS200:'The ASX 200', HK50:'The Hang Seng' };
+const SIG_BT_PAIRS = new Set(['EURUSD','GBPUSD','USDJPY','USDCHF','AUDUSD','USDCAD','NZDUSD','EURGBP','EURJPY','GBPJPY','EURNZD','GBPNZD',
+  'AUDJPY','EURAUD','EURCHF','CADJPY','XAUUSD','XAGUSD','USOIL','UKOIL','NGAS','COPPER','US500','NAS100','US30','GER40','UK100','JPN225','BTCUSD','ETHUSD']);
+const SIG_GROUPS = [/^(BTC|ETH|SOL|XRP|BNB|ADA|DOGE|AVAX|LINK|LTC|DOT)/, /^(US500|NAS100|US30|SPY|QQQ)/, /^(USOIL|UKOIL)/, /^(XAU|XAG)/];
+function sigTwins(sig) {
+  const g = SIG_GROUPS.find(x => x.test(sig.pair));
+  return g ? (signals || []).filter(x => x.pair !== sig.pair && x.direction === sig.direction && g.test(x.pair)).map(x => x.pair) : [];
+}
+function sigTag(p) { return String(p || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
+function sigName(pair) {
+  const k = String(pair || '').replace('USDT', 'USD');
+  return SIG_NAMES[k] || (/^[A-Z]{6}$/.test(k) ? k.slice(0, 3) + '/' + k.slice(3) : k);
+}
+// Prezzo leggibile nel testo: 48,164 · 59.38 · 1.0823
+function sigP(v, pair) {
+  const n = parseFloat(v); if (!isFinite(n)) return '—';
+  const fx = /^[A-Z]{6}$/.test(pair) && !/^(XAU|XAG|BTC|ETH|SOL|XRP|BNB|ADA|LTC|LINK|DOT)/.test(pair);
+  const d = fx ? (/JPY/.test(pair) ? 2 : 4) : /^(XAU|XAG)/.test(pair) ? 2 : n >= 1000 ? 0 : n >= 10 ? 2 : n >= 1 ? 3 : 4;
+  return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+function sigDay(dt) {
+  const d = new Date(String(dt || '').slice(0, 10) + 'T12:00:00Z');
+  return isNaN(d) ? '' : d.getUTCDate() + ' ' + d.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' });
+}
+function sigStory(sig, tf) {
+  const P = v => sigP(v, sig.pair), N = sigName(sig.pair), k = sig.key_sr || {}, ev = sig.evidence || {}, buy = sig.direction === 'BUY';
+  const chart = tf === 'D1' ? 'daily chart' : tf === 'H4' ? '4-hour chart' : tf === 'H1' ? 'hourly chart' : tf + ' chart';
+  const close = tf === 'D1' ? 'a daily close' : tf === 'H4' ? 'a 4-hour close' : 'an hourly close';
+  const v = [...String(sig.pair)].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7), pick = a => a[(v >>> 0) % a.length];
+  const out = [], pt = sig.pattern, tp = P(sig.tp), n = N.replace(/^The /, 'the ');
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  if (pt === 'Cup & Handle' && k.rim != null && k.bottom != null) {
+    const on = d => tf === 'D1' && sigDay(d) ? ' on ' + sigDay(d) : '';
+    const right = P(ev.right != null ? ev.right : sig.entry), rim = P(k.rim), bot = P(k.bottom);
+    out.push(pick([
+      `${N} has been building a base. After a high at ${rim}${on(ev.leftAt)}, price slid to ${bot}${on(ev.bottomAt)} and then climbed back to ${right}. On the ${chart} this draws a cup, and the pause since then is the handle.`,
+      `Sellers pushed ${n} down from ${rim} to ${bot}, but they could not hold it there. Since the low${on(ev.bottomAt)}, price has recovered to ${right}. That rounded recovery is the cup, and the pullback that followed is the handle.`,
+      `The ${chart} of ${n} shows a cup and handle: a decline from ${rim} to ${bot}, a recovery to ${right}, and now a pause while the market decides.`]));
+    out.push(parseFloat(sig.entry) < parseFloat(k.rim) ? pick([
+      `I am buying before the breakout, not after it. The price is better, but the pattern is not confirmed yet: for that I need ${close} above ${rim}. If it comes, the depth of the cup points to ${tp}.`,
+      `The breakout has not happened yet, so this is an early entry. The level to watch is ${rim}: ${close} above it would confirm the pattern and open the way to ${tp}.`,
+      `I prefer to enter inside the cup, where the risk is easier to define. What is still missing is ${close} above ${rim}. That would confirm the pattern, with ${tp} as the natural target.`])
+      : `Price is already above the rim at ${rim}. As long as it holds there, the depth of the cup points to ${tp}.`);
+  } else if (pt === 'Head & Shoulders' && k.neckline != null) {
+    const below = parseFloat(sig.entry) < parseFloat(k.neckline);
+    out.push(`${N} has printed three highs on the ${chart}, with the middle one at ${P(k.head)} above the other two. It is the classic head and shoulders: buyers tried again and reached a lower high.`);
+    out.push(below ? `Price is already below the neckline at ${P(k.neckline)}. If sellers keep it there, the height of the pattern points to ${tp}.`
+      : `The neckline at ${P(k.neckline)} has not broken yet, so this is an early entry. ${cap(close)} below it would confirm the pattern, with ${tp} as the target.`);
+  } else if (pt === 'Ichimoku Breakout') {
+    const edge = buy ? k.cloudTop : k.cloudBot;
+    out.push(`${N} has moved ${buy ? 'above' : 'below'} the Ichimoku cloud on the ${chart}, and momentum has turned the same way. The cloud works as a wide ${buy ? 'support' : 'resistance'} area, so leaving it often marks a change of hands.`);
+    out.push(`I want price to stay ${buy ? 'above' : 'below'} ${P(edge)}, the edge of the cloud. If it does, my target is ${tp}. A quick return inside would tell me the move was false.`);
+  } else if (pt === 'Bullish Engulfing') {
+    out.push(`Buyers have answered on ${n}. The last candle on the ${chart} opened weak and closed above the whole body of the previous one: a bullish engulfing, often the first sign that sellers are running out of strength.`);
+    out.push(`One candle is a signal, not a trend. I want the low at ${P(k.support)} to hold, and then a move towards ${tp}.`);
+  } else if (pt === 'Bear Flag') {
+    out.push(`${N} fell sharply on the ${chart}, then bounced without much conviction. That weak recovery is a bear flag: a pause inside a falling market, and sellers are taking control again.`);
+    out.push(`As long as price stays below ${P(k.resistance)}, I look for the drop to continue towards ${tp}.`);
+  } else {
+    out.push(`${N} shows a ${String(pt || 'technical').toLowerCase()} setup on the ${chart}, and I am looking for a move towards ${tp}.`);
+  }
+  const ew = sig.ew, dir = buy ? 'bullish' : 'bearish';
+  const ewT = !ew ? '' : ew.bias === dir ? ' My Elliott Wave count points the same way.'
+    : (ew.bias === 'neutral' || !ew.bias) ? ' My Elliott Wave count gives no clear direction here, so I rely on the pattern alone.'
+    : ` One caution: my Elliott Wave count still points ${buy ? 'lower' : 'higher'}, so I treat this as a counter-trend trade and keep the size small.`;
+  out.push(`If price reaches ${P(sig.sl)}, the idea is wrong and I am out.` + ewT);
+  return out.join('\n\n');
+}
+function sigPost(sig, tf) {
+  const P = v => sigP(v, sig.pair), nm = sigName(sig.pair).replace(/^The /, ''), code = String(sig.pair);
+  const bt = /(\d+)y · (\d+) trades · ([\d.]+)% win · ([+−-][\d.]+)R/.exec(sig.backtest || '');
+  const head = [`${sig.direction === 'BUY' ? '🟢' : '🔴'} ${nm}${nm.replace('/', '') === code ? '' : ' (' + code + ')'} · ${sig.direction}`,
+    `${sig.pattern} · ${sig.horizon || sigHorizon(tf)}`, '',
+    `Order: ${sigOrderLine(sig).split(' at ')[0]} at ${P(sig.entry)}`, `Stop: ${P(sig.sl)}`, `Target: ${P(sig.tp)}`, `Risk/Reward: ${sig.rr || '—'}`].join('\n');
+  const tail = (bt ? `\n\n📊 Backtest of this pattern on 30 markets over ${bt[1]} years: ${bt[2]} trades, ${bt[3]}% profitable, average ${bt[4]} times the risk, spread included.` : '')
+    + '\n\n✦ XENOS Finance';
+  return head + '\n\n' + sigStory(sig, tf) + tail;
+}
+function sigCount(idx) {
+  const a = document.getElementById('tgtxt-' + idx), c = document.getElementById('tgn-' + idx);
+  if (a && c) c.textContent = a.value.length + '/1024';
+}
+// Disegna la tazza sulle candele vere: bordo sinistro → minimo → bordo destro
+function sigDrawCup(g, sig, bars, X, Y, xEnd, font) {
+  const k = sig.key_sr || {}, ev = sig.evidence || {};
+  if (sig.pattern !== 'Cup & Handle' || k.rim == null || k.bottom == null) return;
+  const find = (p, key) => { for (let i = bars.length - 1; i >= 0; i--) if (Math.abs(bars[i][key] - p) <= Math.abs(p) * 1e-9) return i; return -1; };
+  const l = find(k.rim, 'h'), b = find(k.bottom, 'l'), r = ev.right != null ? find(ev.right, 'h') : -1;
+  g.save(); g.strokeStyle = '#fbbf24'; g.fillStyle = '#fbbf24'; g.lineCap = 'round'; g.font = font; g.textAlign = 'left';
+  const yr = Y(k.rim);
+  if (l >= 0) {
+    g.lineWidth = 1.5; g.setLineDash([5, 5]); g.beginPath(); g.moveTo(X(l), yr); g.lineTo(xEnd, yr); g.stroke(); g.setLineDash([]);
+    g.fillText('RIM ' + sigP(k.rim, sig.pair), X(l), yr - 8);
+  }
+  if (l >= 0 && b > l && r > b) {
+    g.lineWidth = 2.5; g.beginPath();
+    for (let j = 0; j <= 60; j++) {
+      const x = l + (r - l) * j / 60, u = x <= b ? (b - x) / (b - l) : (x - b) / (r - b);
+      const p = k.bottom + ((x <= b ? k.rim : ev.right) - k.bottom) * u * u;
+      j ? g.lineTo(X(x), Y(p)) : g.moveTo(X(x), Y(p));
+    }
+    g.stroke();
+  }
+  g.restore();
 }
 
 // ── SAVE SIGNAL TO GITHUB ARCHIVE ────────────────────────────
