@@ -1419,6 +1419,19 @@ canvas { display: block; }
         <div id="ew-counts-empty" style="display:none;"></div>
       </div>
 
+      <!-- 2026-12-29: chiusi da poco, in vista per qualche giorno prima dell'archivio (AUDCAD 29/12: obiettivo
+           raggiunto in un'ora, la scheda spariva subito e sembrava mai pubblicata) -->
+      <div id="ew-recent-block" style="display:none;margin-top:32px;">
+        <div style="display:flex;align-items:center;gap:10px;font-size:9px;letter-spacing:4px;color:var(--gold);text-transform:uppercase;margin-bottom:8px;">
+          <span style="width:7px;height:7px;border-radius:50%;background:#94a3b8;"></span>
+          <span>Just closed</span>
+          <span id="ew-recent-count" style="color:var(--muted);letter-spacing:2px;"></span>
+        </div>
+        <p style="font-size:13px;color:var(--ink2);line-height:1.6;margin:0 0 16px;">Target, stop or invalidation reached in the last days. The label on each card says how it ended.</p>
+        <div id="ew-recent-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px;"></div>
+        <div id="ew-recent-empty" style="display:none;"></div>
+      </div>
+
       <div id="ew-archive-block" style="display:none;margin-top:32px;">
         <button id="ew-archive-toggle" onclick="ewToggleArchive()" style="display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;border-top:1px solid var(--border);padding:16px 0 0;cursor:pointer;font-family:var(--mono);font-size:9px;letter-spacing:4px;color:var(--muted);text-transform:uppercase;text-align:left;">
           <span>Archive</span>
@@ -4008,6 +4021,13 @@ function ewNoTrade(idea) {
   return /\bno new entry\b|\bno trade\b/i.test(String(idea.analysis || ''));
 }
 
+// 2026-12-29: decimali secondo il prezzo. Prima contava solo la sigla: AUDCAD usciva 0.94 / 0.94 / 0.92.
+function ewDec(idea) {
+  const p = Math.abs(+idea.price || 0), t = String(idea.ticker || '').toUpperCase();
+  if (/^[A-Z]{3}JPY$/.test(t)) return 3;
+  return p < 10 ? (/^(EUR|GBP|USD|CHF|AUD|NZD|CAD){2}$/.test(t) ? 5 : 4) : 2;
+}
+
 function renderBotCards(ideas, listId, emptyId) {
   const list = document.getElementById(listId);
   const empty = document.getElementById(emptyId);
@@ -4028,7 +4048,7 @@ function renderBotCards(ideas, listId, emptyId) {
     const biasLabel = isLong ? (noTrade ? '▲ BULLISH' : '▲ LONG') : isShort ? (noTrade ? '▼ BEARISH' : '▼ SHORT') : '◆ NEUTRAL';
     const waveIcon = {'1':'①','2':'②','3':'③','4':'④','5':'⑤','A':'🅐','B':'🅑','C':'🅒'}[idea.wave_num] || '🌊';
     const date = idea.timestamp ? new Date(idea.timestamp).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '—';
-    const dec = idea.ticker && idea.ticker.includes('USD') ? 4 : 2;
+    const dec = ewDec(idea);
     const fmt = v => v ? Number(v).toLocaleString('en-US',{minimumFractionDigits:dec,maximumFractionDigits:dec}) : '—';
     const conf = idea.confidence || 0;
     const imgHtml = idea.image_url
@@ -4050,6 +4070,7 @@ function renderBotCards(ideas, listId, emptyId) {
         </div>
         <div style="font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:2px;margin-bottom:10px;">Wave ${waveIcon} · ${(idea.wave_phase||'MTF').replace(/</g,'&lt;')} · ${date}</div>
         ${ewStatusBadge(idea._st, noTrade)}
+        ${ewPriceNow(idea, noTrade, fmt)}
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px;">
           <div style="background:var(--bg);padding:8px;text-align:center;">
             <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:1px;margin-bottom:3px;">${noTrade ? 'PRICE THEN' : 'ENTRY'}</div>
@@ -4083,6 +4104,7 @@ function renderBotCards(ideas, listId, emptyId) {
 // Se nella stessa candela vengono toccati entrambi → conta lo stop (scelta prudente).
 // Se i dati di prezzo non arrivano, decide solo l'età (mai un esito inventato).
 const EW_SETUP_MAX_DAYS = 30;
+const EW_RECENT_DAYS = 4;      // chiusi da meno di 4 giorni: ancora in vista
 const EW_ARCHIVE_PUBLIC = 6;   // al pubblico gli ultimi 6 chiusi; l'admin li vede tutti
 let _ewArchiveOpen = false;
 
@@ -4092,10 +4114,13 @@ function ewYahooFor(ticker) {
     OIL:'CL=F', USOIL:'CL=F', WTI:'CL=F', CL:'CL=F', BRENT:'BZ=F', UKOIL:'BZ=F',
     GOLD:'GC=F', XAUUSD:'GC=F', SILVER:'SI=F', XAGUSD:'SI=F', NATGAS:'NG=F', NG:'NG=F', COPPER:'HG=F',
     DXY:'DX-Y.NYB', SPX:'^GSPC', US500:'^GSPC', SP500:'^GSPC', NAS100:'^NDX', NDX:'^NDX', NASDAQ:'^NDX',
-    US30:'^DJI', DJI:'^DJI', DOW:'^DJI', GER40:'^GDAXI', DAX:'^GDAXI',
+    US30:'^DJI', DJI:'^DJI', DOW:'^DJI', GER40:'^GDAXI', DAX:'^GDAXI', FTSE:'^FTSE', UK100:'^FTSE', NIKKEI:'^N225', JP225:'^N225',
     BTCUSD:'BTC-USD', BTC:'BTC-USD', ETHUSD:'ETH-USD', ETH:'ETH-USD', SOLUSD:'SOL-USD'
   };
   if (map[t]) return map[t];
+  // 2026-12-29: XRPUSD non era in elenco → niente prezzi → restava aperto anche dopo l'invalidazione
+  const cr = t.match(/^(BTC|ETH|SOL|BNB|XRP|ADA|DOGE|LTC)(USD|USDT)?$/);
+  if (cr) return cr[1] + '-USD';
   if (/^(EUR|GBP|USD|JPY|CHF|AUD|NZD|CAD){2}$/.test(t)) return t + '=X';
   return t;   // azioni: stesso ticker
 }
@@ -4108,7 +4133,7 @@ async function ewFetchCandles(ySym, interval, range) {
   });
   const d = await r.json();
   if (d.error) throw new Error(d.error);
-  return (d.candles || []).map(c => ({ t: new Date(c.datetime).getTime(), h: +c.high, l: +c.low }))
+  return (d.candles || []).map(c => ({ t: new Date(c.datetime).getTime(), h: +c.high, l: +c.low, c: +c.close }))
     .filter(c => isFinite(c.t) && isFinite(c.h) && isFinite(c.l) && c.h > 0 && c.l > 0)
     .sort((a, b) => a.t - b.t);
 }
@@ -4131,7 +4156,18 @@ function ewEvalSetup(idea, candles) {
       if (hitTgt)  return { s: 'target',  at: c.t };
     }
   }
-  return ageDays > EW_SETUP_MAX_DAYS ? { s: 'expired', at: endTs } : { s: 'active' };
+  return ageDays > EW_SETUP_MAX_DAYS ? { s: 'expired', at: endTs } : { s: 'active', now: candles && candles.length ? candles[candles.length - 1].c : null };
+}
+
+// 2026-12-29: a che punto è un setup ancora valido (prezzo adesso e strada fatta verso obiettivo o invalidazione)
+function ewPriceNow(idea, noTrade, fmt) {
+  const st = idea._st;
+  if (!st || st.s !== 'active' || !(st.now > 0)) return '';
+  const lv = ewCardLevels(idea), e = +lv.entry, up = /LONG|BUY/i.test(idea.bias || '');
+  const g = up ? st.now - e : e - st.now, room = Math.abs(g >= 0 ? lv.target - e : e - lv.stop);
+  if (!(room > 0)) return '';
+  const p = Math.min(100, Math.round(100 * Math.abs(g) / room));
+  return `<div style="font-size:12.5px;color:var(--ink2);margin:-2px 0 10px;">Price now <b style="color:var(--text);">${fmt(st.now)}</b> · ${p}% of the way to ${g >= 0 ? (noTrade ? 'the objective' : 'target') : (lv.stopLabel === 'STOP' ? 'stop' : 'invalidation')}</div>`;
 }
 
 function ewStatusBadge(st, noTrade) {
@@ -4172,7 +4208,9 @@ async function ewRenderSplit(ideas) {
   const open = sorted.filter(i => i._st.s === 'active');
   const active = open.filter(i => !ewNoTrade(i));
   const counts = open.filter(ewNoTrade);
-  const closed = sorted.filter(i => i._st.s !== 'active');
+  const isRecent = i => (i._st.s === 'target' || i._st.s === 'stopped') && now - i._st.at < EW_RECENT_DAYS * 86400000;
+  const recent = sorted.filter(i => i._st.s !== 'active' && isRecent(i));
+  const closed = sorted.filter(i => i._st.s !== 'active' && !isRecent(i));
   const archive = isAdmin() ? closed : closed.slice(0, EW_ARCHIVE_PUBLIC);
 
   renderBotCards(active, 'ew-public-list', 'ew-public-empty');
@@ -4180,6 +4218,13 @@ async function ewRenderSplit(ideas) {
   document.getElementById('ew-counts-block').style.display = counts.length ? 'block' : 'none';
   document.getElementById('ew-counts-count').textContent = counts.length ? '· ' + counts.length : '';
   renderBotCards(counts, 'ew-counts-list', 'ew-counts-empty');
+  document.getElementById('ew-recent-block').style.display = recent.length ? 'block' : 'none';
+  document.getElementById('ew-recent-count').textContent = recent.length ? '· ' + recent.length : '';
+  renderBotCards(recent, 'ew-recent-list', 'ew-recent-empty');
+  // niente setup aperti ma conteggi pubblicati: dirlo, invece di far sembrare la pagina vuota
+  document.getElementById('ew-public-empty').textContent = counts.length || recent.length
+    ? 'No open trade setup right now. The latest published analyses are just below.'
+    : 'No active setups right now — new market reads appear here as soon as they are published.';
   const blk = document.getElementById('ew-archive-block');
   blk.style.display = archive.length ? 'block' : 'none';
   document.getElementById('ew-archive-count').textContent = archive.length ? '· ' + archive.length : '';
@@ -4232,7 +4277,7 @@ async function openEWSignalModal(id) {
   const biasLabel = isLong ? (noTrade ? '▲ BULLISH' : '▲ LONG') : isShort ? (noTrade ? '▼ BEARISH' : '▼ SHORT') : '◆ NEUTRAL';
   const waveIcon = {'1':'①','2':'②','3':'③','4':'④','5':'⑤','A':'🅐','B':'🅑','C':'🅒'}[idea.wave_num] || '🌊';
   const date = idea.timestamp ? new Date(idea.timestamp).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
-  const dec = idea.ticker && idea.ticker.includes('USD') ? 4 : 2;
+  const dec = ewDec(idea);
   const fmt = v => v ? Number(v).toLocaleString('en-US',{minimumFractionDigits:dec,maximumFractionDigits:dec}) : '—';
   const adminMode = isAdmin();
   let _rawAnalysis = (idea.analysis||'').replace(/\n{2,}/g,'\n').trim();

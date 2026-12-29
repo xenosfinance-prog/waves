@@ -101,7 +101,7 @@ body{background:var(--bg4);color:var(--ink);font-family:var(--mono);min-height:1
 .badge-neutral{background:rgba(59,130,246,0.1);color:var(--gold);border:1px solid rgba(59,130,246,0.25);}
 .card-wave-tag{position:absolute;top:8px;left:8px;font-size:9px;color:var(--muted);background:rgba(19,30,47,0.88);padding:3px 8px;border-radius:2px;font-family:var(--mono);letter-spacing:1px;backdrop-filter:blur(4px);}
 .card-body{padding:12px 14px 14px;display:flex;flex-direction:column;overflow:hidden;}
-.card-signal{font-size:11px;color:var(--ink2);margin-bottom:8px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.card-signal{font-size:11px;color:var(--ink2);margin-bottom:8px;line-height:1.45;}
 .card-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px;flex-shrink:0;}
 .card-ticker{font-size:15px;font-weight:500;color:var(--ink);letter-spacing:-0.3px;}
 .card-name{font-size:10px;color:var(--muted);margin-top:2px;letter-spacing:0.5px;}
@@ -127,6 +127,10 @@ body{background:var(--bg4);color:var(--ink);font-family:var(--mono);min-height:1
 .refresh-btn.admin-active{border-color:var(--red);color:var(--red);}
 .delete-btn{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:2px;background:rgba(239,68,68,0.85);border:none;color:#fff;font-size:12px;cursor:pointer;display:none;align-items:center;justify-content:center;z-index:10;transition:background 0.15s;}
 .delete-btn:hover{background:var(--red);}
+.ti-st{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.04em;border:1px solid currentColor;border-radius:3px;padding:6px 9px;margin-bottom:10px;}
+.ti-now{font-size:12.5px;color:var(--ink2);margin:-3px 0 10px;} .ti-now b{color:var(--ink);}
+.ti-sec{grid-column:1/-1;font-family:var(--mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);border-bottom:1px solid var(--border);padding-bottom:6px;margin-top:10px;}
+.ti-none{grid-column:1/-1;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:18px 20px;font-size:14px;line-height:1.6;color:var(--ink2);}
 .admin-mode .delete-btn{display:flex;}
 .admin-mode .card-badge{right:36px;}
 /* 2026-10-21: admin — promuove l'idea a Trade Setup (live-setups) */
@@ -519,6 +523,7 @@ function fmtPrice(v,ticker){
   if(t.includes('ETH')) return v.toLocaleString('en-US',{maximumFractionDigits:2});
   if(v>100000) return v.toLocaleString('en-US',{maximumFractionDigits:0}); // BTC fallback
   if(v>1000)   return v.toLocaleString('en-US',{maximumFractionDigits:1});
+  if(/^(EUR|GBP|USD|JPY|CHF|AUD|NZD|CAD){2}$/.test(t)) return v.toFixed(t.endsWith('JPY')?3:5);
   if(v>10)     return v.toFixed(2);
   return v.toFixed(4);
 }
@@ -565,6 +570,7 @@ async function loadIdeas(force=false){
         allIdeas=c.data;
         renderGrid();
         btn.classList.remove('spinning');
+        loadMkoTrack();      // 2026-12-29: dalla cache gli esiti non venivano mai caricati
         return;
       }
     }catch(e){}
@@ -599,8 +605,9 @@ let MKO_TRACK=null;
 async function loadMkoTrack(){
   try{
     const r=await fetch('/data/mko_track.json?t='+Date.now(),{cache:'no-store'});
-    if(r.ok){ const j=await r.json(); MKO_TRACK=Array.isArray(j)?j:[]; renderGrid(); }
+    if(r.ok){ const j=await r.json(); MKO_TRACK=Array.isArray(j)?j:[]; }
   }catch(e){}
+  tiLoadStatus();
 }
 function mkoOutcome(idea){
   if(!Array.isArray(MKO_TRACK)||idea.source!=='MKO') return null;
@@ -613,15 +620,100 @@ function mkoOutcome(idea){
   });
   return best;
 }
-function outcomeTag(idea){
-  const t=mkoOutcome(idea); if(!t) return '';
-  const r=(typeof t.r==='number')?((t.r>0?'+':'')+t.r.toFixed(2)+'R'):'';
-  const M={tp1:['✅ Target hit'+(r?' · '+r:''),'var(--green)'], tp2:['✅ Target 2 hit'+(r?' · '+r:''),'var(--green)'],
-           sl:['❌ Stop hit'+(r?' · '+r:''),'var(--red)'], be:['➖ Closed at break-even'+(r?' · '+r:''),'var(--muted)'],
-           expired:['⌛ Expired'+(r?' · '+r:''),'var(--muted)'], unfilled:['○ Order expired unfilled'+(t.valid_h?' after '+(+t.valid_h)+'h':'')+' — not traded','var(--muted)'],
-           open:['● Active','var(--gold)'], pending:['⏳ Waiting for entry','var(--gold)']};
-  const m=M[t.status]; if(!m) return '';
-  return `<div class="card-signal" style="margin-top:-2px;color:${m[1]};font-weight:700;">${m[0]}</div>`;
+// ── 2026-12-29: STATO DI OGNI IDEA (attiva, target, stop, scaduta, ordine non eseguito) ─────────────────
+// MKO: esito dal track record del bot. Tutte le altre (e gli MKO senza record): prime candele orarie reali dopo la
+// pubblicazione, stesse regole del track record: ordine LIMIT prima eseguito, stessa candela target+stop = stop,
+// chiusura a scadenza. Senza prezzi non si inventa un esito.
+let TI_ST=null;      // id -> {k, at, now, r}
+const TI_DAY=86400000;
+function tiYahoo(t){
+  t=String(t||'').toUpperCase().replace(/[\/\s]/g,'');
+  const m={OIL:'CL=F',WTI:'CL=F',BRENT:'BZ=F',GOLD:'GC=F',XAUUSD:'GC=F',SILVER:'SI=F',XAGUSD:'SI=F',NGAS:'NG=F',NATGAS:'NG=F',COPPER:'HG=F',
+    DXY:'DX-Y.NYB',SPX:'^GSPC',US500:'^GSPC',NASDAQ:'^NDX',NAS100:'^NDX',DJI:'^DJI',DOW:'^DJI',US30:'^DJI',DAX:'^GDAXI',GER40:'^GDAXI',FTSE:'^FTSE',UK100:'^FTSE',NIKKEI:'^N225',JP225:'^N225'};
+  if(m[t]) return m[t];
+  const c=t.match(/^(BTC|ETH|SOL|BNB|XRP|ADA|DOGE|LTC)(USD|USDT)?$/); if(c) return c[1]+'-USD';
+  if(/^(EUR|GBP|USD|JPY|CHF|AUD|NZD|CAD){2}$/.test(t)) return t+'=X';
+  return t;
+}
+function tiEnd(idea){
+  const ts=Date.parse(idea.timestamp), tf=String(idea.timeframe||'1H').toUpperCase(), cat=getCategory(idea.ticker,idea);
+  if(idea.max_days) return ts+idea.max_days*TI_DAY;
+  if(idea.source!=='AI'&&idea.source!=='MKO') return ts+30*TI_DAY;            // vecchie idee Elliott
+  if(idea.source==='MKO'&&tf==='1H') return ts+5*TI_DAY;                       // = track record del bot
+  if(tf==='1D') return ts+(cat==='crypto'?40:56)*TI_DAY;
+  let n={'1H':2,'2H':4,'4H':7}[tf]||2;                                         // sedute = circa 40 candele
+  if(cat==='crypto') return ts+n*TI_DAY;
+  const d=new Date(ts);
+  while(n>0){ d.setUTCDate(d.getUTCDate()+1); if(d.getUTCDay()%6) n--; }
+  return +d;
+}
+function tiEval(idea,cs){
+  const b=(idea.bias||'').toUpperCase(), up=b==='LONG'||b==='BUY', dn=b==='SHORT'||b==='SELL';
+  const e=+idea.price, t=+idea.target, s=+idea.invalidation, ts=Date.parse(idea.timestamp), end=tiEnd(idea);
+  if(!(up||dn)||!(e&&t&&s)) return null;
+  if(!cs||!cs.length) return {k:Date.now()>end?'unknown_closed':'unknown'};
+  const risk=Math.abs(e-s)||1e-9, lim=idea.entry_type==='limit', fillEnd=idea.source==='MKO'?ts+4*3600000:end;
+  let inn=!lim, last=null;
+  for(const c of cs){
+    if(c.t<ts) continue;
+    if(c.t>end) break;
+    if(!inn){
+      if(c.t>fillEnd) return {k:'unfilled',at:fillEnd};
+      if(up?c.l<=e:c.h>=e){ inn=true; last=c; if(up?c.l<=s:c.h>=s) return {k:'sl',at:c.t,r:-1}; }
+      continue;
+    }
+    last=c;
+    if(up?c.l<=s:c.h>=s) return {k:'sl',at:c.t,r:-1};
+    if(up?c.h>=t:c.l<=t) return {k:'tp1',at:c.t,r:Math.abs(t-e)/risk};
+  }
+  if(Date.now()>end){
+    if(!inn) return {k:'unfilled',at:Math.min(end,fillEnd)};
+    return {k:'expired',at:end,r:last&&isFinite(last.c)?(up?last.c-e:e-last.c)/risk:undefined};
+  }
+  if(!inn) return Date.now()>fillEnd?{k:'unfilled',at:fillEnd}:{k:'pending',now:cs[cs.length-1].c};
+  return {k:'open',now:cs[cs.length-1].c,end:end};
+}
+async function tiLoadStatus(){
+  const out={}, need={};
+  allIdeas.forEach(i=>{
+    const m=mkoOutcome(i);
+    if(m&&!['open','pending'].includes(m.status)){ out[i.id]={k:m.status==='tp2'?'tp1':m.status,at:m.closed?m.closed*1000:null,r:m.status==='unfilled'?undefined:m.r}; return; }
+    const age=(Date.now()-Date.parse(i.timestamp))/TI_DAY;
+    if(!(age<88)){ out[i.id]={k:'unknown_closed'}; return; }
+    const y=tiYahoo(i.ticker); (need[y]=need[y]||[]).push([i,m]);
+  });
+  await Promise.all(Object.keys(need).map(async y=>{
+    let cs=null;
+    try{
+      const r=await fetch('https://xenos-ai-proxy.xenosfinance.workers.dev',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({type:'yahoocandles',symbol:y,interval:'60m',range:'90d'}),signal:AbortSignal.timeout(10000)});
+      const d=await r.json();
+      cs=(d.candles||[]).map(c=>({t:new Date(c.datetime).getTime(),h:+c.high,l:+c.low,c:+c.close})).filter(c=>c.t&&c.h>0&&c.l>0).sort((a,b)=>a.t-b.t);
+    }catch(e){ console.warn('idea status: no prices for',y,e.message); }
+    need[y].forEach(([i,m])=>{
+      let st=tiEval(i,cs);
+      if(st&&m) st=['open','pending'].includes(st.k)?st:{k:m.status,now:st.now};     // decide il track record del bot
+      out[i.id]=st;
+    });
+  }));
+  TI_ST=out; renderGrid();
+}
+function tiStatus(idea){ return TI_ST?TI_ST[idea.id]||null:null; }
+function tiIsLive(idea){ const s=tiStatus(idea); return !!s&&['open','pending','unknown'].includes(s.k); }
+function tiBadge(idea){
+  if(!TI_ST) return '<div class="ti-st" style="color:var(--muted)">Checking status…</div>';
+  const s=tiStatus(idea); if(!s) return '';
+  const d=s.at?' · '+new Date(s.at).toLocaleDateString('en-GB',{day:'2-digit',month:'short'}):'', r=typeof s.r==='number'&&isFinite(s.r)?' · '+(s.r>0?'+':'')+s.r.toFixed(1)+'R':'';
+  const M={open:['● ACTIVE — trade open','#3b82f6'],pending:['⏳ WAITING — entry not reached yet','#eab308'],tp1:['🎯 TARGET HIT'+d+r,'#22c55e'],sl:['✕ STOP HIT'+d+r,'#ef4444'],
+    be:['➖ CLOSED AT BREAK-EVEN'+d,'#94a3b8'],expired:['⌛ EXPIRED'+d+r,'#94a3b8'],unfilled:['○ NEVER FILLED — order cancelled'+d,'#94a3b8'],
+    unknown:['Live status not available now','#94a3b8'],unknown_closed:['CLOSED','#94a3b8']};
+  const m=M[s.k]; if(!m) return '';
+  let h=`<div class="ti-st" style="color:${m[1]}">${m[0]}</div>`;
+  if(s.k==='open'&&s.now){
+    const up=/LONG|BUY/i.test(idea.bias||''), g=(up?s.now-idea.price:idea.price-s.now), p=Math.round(100*g/Math.abs(g>=0?idea.target-idea.price:idea.price-idea.invalidation));
+    h+=`<div class="ti-now">Price now <b>${fmtPrice(s.now,idea.ticker)}</b> · ${g>=0?`${Math.min(p,100)}% of the way to target`:`${Math.min(-p,100)}% of the way to stop`}</div>`;
+  } else if(s.k==='pending'&&s.now) h+=`<div class="ti-now">Price now <b>${fmtPrice(s.now,idea.ticker)}</b> · entry at <b>${fmtPrice(idea.price,idea.ticker)}</b></div>`;
+  return h;
 }
 
 function renderGrid(){
@@ -643,8 +735,15 @@ function renderGrid(){
   }
   // 2026-12-15: ultime IDEAS_VISIBLE in vista, le altre nell'archivio (chiuso, si apre con SHOW)
   const sorted=[...ideas].sort((a,b)=>(Date.parse(b.timestamp)||0)-(Date.parse(a.timestamp)||0));
-  const shown=sorted.slice(0,IDEAS_VISIBLE), archived=sorted.slice(IDEAS_VISIBLE);
-  grid.innerHTML=shown.map((idea,idx)=>buildCard(idea,idx)).join('');
+  // 2026-12-29: prima quelle ancora valide, poi le ultime chiuse con l'esito, il resto in archivio
+  const live=TI_ST?sorted.filter(tiIsLive):[], done=TI_ST?sorted.filter(i=>!tiIsLive(i)):sorted;
+  const nDone=Math.max(4,IDEAS_VISIBLE-live.length);
+  const shown=live.concat(done.slice(0,nDone)), archived=done.slice(nDone);
+  const cards=shown.map((idea,idx)=>buildCard(idea,idx));
+  grid.innerHTML=!TI_ST?cards.join(''):
+    `<div class="ti-sec">● Active ideas · ${live.length}</div>`+(live.length?cards.slice(0,live.length).join(''):
+      '<div class="ti-none">No idea is open right now. The ones below are closed: the label on each card says how it ended.</div>')
+    +(shown.length>live.length?`<div class="ti-sec" style="margin-top:22px;">Closed ideas · latest ${shown.length-live.length}</div>`+cards.slice(live.length).join(''):'');
   grid.querySelectorAll('.idea-card').forEach((el,i)=>{
     el.addEventListener('click', ()=>openModal(shown[i]));
   });
@@ -705,6 +804,7 @@ function buildCard(idea, idx){
       <div class="card-badge ${badgeCls}">${badgeLabel}</div>
     </div>
     <div class="card-body">
+      ${tiBadge(idea)}
       <div class="card-top">
         <div>
           <div class="card-ticker">${emoji} ${idea.ticker||'—'}</div>
@@ -719,7 +819,6 @@ function buildCard(idea, idx){
       </div>
       <div class="card-signal">${signalLine}</div>
       ${orderTag}
-      ${outcomeTag(idea)}
       <div class="conf-row">
         <span class="conf-label">${isAI?('Confluence: '+String(idea.confluence||'flow checks').replace(/</g,'&lt;')):isMKO?(idea.confluence
           ? 'Confluence: '+String(idea.confluence).replace(/</g,'&lt;')+(idea.score_label?' · '+String(idea.score_label).replace(/</g,'&lt;'):'')
@@ -769,6 +868,9 @@ async function openModal(idea){
   document.getElementById('modal-rr').textContent=fmtRR(idea);
   document.getElementById('modal-date').textContent=fmtDate(idea.timestamp);
 
+  let _sb=document.getElementById('modal-status');
+  if(!_sb){ _sb=document.createElement('div'); _sb.id='modal-status'; document.getElementById('modal-analysis').before(_sb); }
+  _sb.innerHTML=tiBadge(idea);
   const analysisEl = document.getElementById('modal-analysis');
   if(isMKO){
     const ms = idea.market_state || {};
