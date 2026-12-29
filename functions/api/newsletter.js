@@ -62,8 +62,9 @@ const DOCS = {
   guide: { title: 'Financial Markets: A Practical Introduction', what: 'guide', button: 'Confirm and get the guide' },
   outlook: { title: 'Market Outlook 2027', what: 'copy of the outlook', button: 'Confirm and get the outlook' },
   technical: { title: 'Technical Analysis in Practice', what: 'guide', button: 'Confirm and get the guide' },
+  fundamental: { title: 'Fundamental Analysis in Practice', what: 'guide', button: 'Confirm and get the guide' },
 };
-const DOC_N = { guide: 1, outlook: 2, technical: 3 };     // number stored in the confirmation token
+const DOC_N = { guide: 1, outlook: 2, technical: 3, fundamental: 4 };     // number stored in the confirmation token
 const docOf = (g) => Object.keys(DOC_N).find((k) => DOC_N[k] === g) || (g ? 'guide' : '');
 const docUrl = (doc, value) => SITE + '/daily-education?guide=' + value + '#' + (DOC_N[doc] ? doc : 'guide');
 
@@ -154,12 +155,12 @@ export async function onRequestPost(context) {
   if (await bump(await ipKey(request)) > SIGNUP_LIMIT) {
     return json({ error: 'too_many', message: 'Too many requests today. Please try again tomorrow.' }, 429);
   }
-  const guide = body.guide === true ? 'guide' : ['outlook', 'technical'].includes(body.guide) ? body.guide : '';
+  const guide = body.guide === true ? 'guide' : ['outlook', 'technical', 'fundamental'].includes(body.guide) ? body.guide : '';
   const link = SITE + '/api/newsletter?c=' + encodeURIComponent(await makeToken(env.NEWSLETTER_SECRET, email, guide));
   const r = await resend(env, '/emails', 'POST', {
     from: env.NEWSLETTER_FROM || 'XenosFinance <newsletter@xenosfinance.com>',
     to: [email],
-    subject: guide === 'outlook' || guide === 'technical' ? DOCS[guide].title + ': confirm your e-mail' : guide ? 'Your free XenosFinance guide: confirm your e-mail' : 'Confirm your XenosFinance weekly letter',
+    subject: guide && guide !== 'guide' ? DOCS[guide].title + ': confirm your e-mail' : guide ? 'Your free XenosFinance guide: confirm your e-mail' : 'Confirm your XenosFinance weekly letter',
     html: confirmEmailHtml(link, guide),
     text: `${guide ? '"' + DOCS[guide].title + '" opens after you confirm.\n\n' : ''}Confirm your subscription to the XenosFinance weekly letter: ${link}\n\nIf you did not ask for this, ignore this e-mail.`,
   });

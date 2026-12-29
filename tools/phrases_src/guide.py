@@ -1,6 +1,10 @@
 # Guida gratuita in PDF nella pagina Education (2026-12-26) — frasi curate nelle 4 lingue
 GUIDE = {
 "it": {
+"New · Third guide": "Novità · Terza guida",
+"Second guide": "Seconda guida",
+"23 pages · PDF · in English": "23 pagine · PDF · in inglese",
+"What moves prices, explained with the events of 2026: interest rates, inflation, company profits, gold and above all oil, from inventories to the futures curve. By Manolis Evlogimenos, oil trader. With the year of Brent told in seven points and a one-page plan to print.": "Cosa muove i prezzi, spiegato con i fatti del 2026: tassi, inflazione, utili delle aziende, oro e soprattutto petrolio, dalle scorte alla curva dei futures. Di Manolis Evlogimenos, trader petrolifero. Con l'anno del Brent raccontato in sette punti e un piano di una pagina da stampare.",
 "New · Second guide": "Novità · Seconda guida",
 "22 pages · PDF · in English": "22 pagine · PDF · in inglese",
 "See a 4-page preview": "Guarda un'anteprima di 4 pagine",
@@ -32,6 +36,10 @@ GUIDE = {
 "Something went wrong. Please try again.": "Qualcosa è andato storto. Riprova."
 },
 "es": {
+"New · Third guide": "Novedad · Tercera guía",
+"Second guide": "Segunda guía",
+"23 pages · PDF · in English": "23 páginas · PDF · en inglés",
+"What moves prices, explained with the events of 2026: interest rates, inflation, company profits, gold and above all oil, from inventories to the futures curve. By Manolis Evlogimenos, oil trader. With the year of Brent told in seven points and a one-page plan to print.": "Qué mueve los precios, explicado con los hechos de 2026: tipos de interés, inflación, beneficios de las empresas, oro y sobre todo petróleo, de los inventarios a la curva de futuros. Por Manolis Evlogimenos, trader de petróleo. Con el año del Brent contado en siete puntos y un plan de una página para imprimir.",
 "New · Second guide": "Novedad · Segunda guía",
 "22 pages · PDF · in English": "22 páginas · PDF · en inglés",
 "See a 4-page preview": "Ver un avance de 4 páginas",
@@ -63,6 +71,10 @@ GUIDE = {
 "Something went wrong. Please try again.": "Algo ha salido mal. Inténtalo de nuevo."
 },
 "ru": {
+"New · Third guide": "Новое · Третье руководство",
+"Second guide": "Второе руководство",
+"23 pages · PDF · in English": "23 страницы · PDF · на английском",
+"What moves prices, explained with the events of 2026: interest rates, inflation, company profits, gold and above all oil, from inventories to the futures curve. By Manolis Evlogimenos, oil trader. With the year of Brent told in seven points and a one-page plan to print.": "Что движет ценами, на примерах событий 2026 года: ставки, инфляция, прибыль компаний, золото и прежде всего нефть, от запасов до кривой фьючерсов. Автор: Манолис Эвлогименос, трейдер по нефти. С историей Brent за год в семи точках и планом на одну страницу для печати.",
 "New · Second guide": "Новое · Второе руководство",
 "22 pages · PDF · in English": "22 страницы · PDF · на английском",
 "See a 4-page preview": "Посмотреть 4 страницы",
@@ -94,6 +106,10 @@ GUIDE = {
 "Something went wrong. Please try again.": "Что-то пошло не так. Попробуйте ещё раз."
 },
 "uk": {
+"New · Third guide": "Нове · Третій посібник",
+"Second guide": "Другий посібник",
+"23 pages · PDF · in English": "23 сторінки · PDF · англійською",
+"What moves prices, explained with the events of 2026: interest rates, inflation, company profits, gold and above all oil, from inventories to the futures curve. By Manolis Evlogimenos, oil trader. With the year of Brent told in seven points and a one-page plan to print.": "Що рухає цінами, на прикладах подій 2026 року: ставки, інфляція, прибутки компаній, золото і насамперед нафта, від запасів до кривої ф'ючерсів. Автор: Маноліс Евлогіменос, трейдер з нафти. З історією Brent за рік у семи точках і планом на одну сторінку для друку.",
 "New · Second guide": "Нове · Другий посібник",
 "22 pages · PDF · in English": "22 сторінки · PDF · англійською",
 "See a 4-page preview": "Переглянути 4 сторінки",
