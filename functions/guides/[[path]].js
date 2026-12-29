@@ -6,8 +6,13 @@
  *   /guides/financial-markets-guide.pdf?t=EXP.SIG     (SIG = HMAC(NEWSLETTER_SECRET, 'guide|' + EXP))
  * Without a valid link → the sign-up card on /daily-education. Preview and cover stay public.
  */
-const PUBLIC = ['/guides/financial-markets-preview.pdf', '/guides/financial-markets-cover.webp'];
-const FULL = '/guides/financial-markets-guide.pdf';
+const PUBLIC = ['/guides/financial-markets-preview.pdf', '/guides/financial-markets-cover.webp',
+  '/guides/market-outlook-2027-preview.pdf', '/guides/market-outlook-2027-cover.webp'];
+// 2026-12-29: two documents, one signed link: a confirmed subscriber can open both
+const FULL = {
+  '/guides/financial-markets-guide.pdf': 'Financial Markets - A Practical Introduction.pdf',
+  '/guides/market-outlook-2027.pdf': 'Market Outlook 2027 - XenosFinance.pdf',
+};
 
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function hmac(secret, msg) {
@@ -22,7 +27,8 @@ export async function onRequest(context) {
   if (PUBLIC.includes(url.pathname)) return next();
   const back = (why) => new Response(null, { status: 302, headers: {
     Location: url.origin + '/daily-education' + (why ? '?guide=' + why : '') + '#guide', 'Cache-Control': 'no-store' } });
-  if (url.pathname !== FULL) return back('');
+  const fileName = Object.prototype.hasOwnProperty.call(FULL, url.pathname) ? FULL[url.pathname] : '';
+  if (!fileName) return back('');
   const secret = String(env.NEWSLETTER_SECRET || '').replace(/\\n/g, '').trim();   // same clean-up as /api/newsletter
   const [exp, sig] = String(url.searchParams.get('t') || '').split('.');
   if (!secret || !/^\d{9,11}$/.test(exp || '') || !sig || sig !== await hmac(secret, 'guide|' + exp)) return back('');
@@ -32,6 +38,6 @@ export async function onRequest(context) {
   const h = new Headers(res.headers);
   h.set('Cache-Control', 'private, no-store');
   h.set('X-Robots-Tag', 'noindex');
-  h.set('Content-Disposition', (url.searchParams.get('dl') ? 'attachment' : 'inline') + '; filename="Financial Markets - A Practical Introduction.pdf"');
+  h.set('Content-Disposition', (url.searchParams.get('dl') ? 'attachment' : 'inline') + '; filename="' + fileName + '"');
   return new Response(res.body, { status: res.status, headers: h });
 }

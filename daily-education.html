@@ -177,7 +177,7 @@
   .guide-body .guide-fine { font-size: 0.8rem; color: #9db0c6; margin-bottom: 8px; }
   .guide-fine a, .guide-preview { color: #8ab8ff; }
   .guide-preview { font-family: var(--font-body); font-size: 0.88rem; }
-  #guide-msgs p { margin: 12px 0 0; color: #4ade80; } #guide-msgs p.err { color: #fca5a5; }
+  #guide-msgs p, #outlook-msgs p { margin: 12px 0 0; color: #4ade80; } #guide-msgs p.err, #outlook-msgs p.err { color: #fca5a5; }
   @media (max-width: 640px) { .guide-card { flex-direction: column; align-items: flex-start; padding: 22px; } .guide-cover { flex-basis: auto; width: 150px; } .guide-body h2 { font-size: 1.35rem; } }
 
   /* ── TODAY FEATURED ── */
@@ -670,6 +670,41 @@
 
 <div class="container">
 
+  <!-- MARKET OUTLOOK 2027 (2026-12-29): stessa iscrizione della guida, un link apre entrambi i PDF -->
+  <section class="guide-section" id="outlook">
+    <div class="section-label"><span>New · Year ahead</span></div>
+    <div class="guide-card">
+      <a class="guide-cover" id="outlook-cover" href="/guides/market-outlook-2027-preview.pdf" target="_blank" rel="noopener"><img src="/guides/market-outlook-2027-cover.webp" width="480" height="679" alt="Market Outlook 2027 — cover"></a>
+      <div class="guide-body">
+        <h2>Market Outlook 2027</h2>
+        <p>What the big banks expect for shares, oil, gold, the dollar and interest rates in 2027, where they disagree, and how Manolis Evlogimenos reads it as an oil trader. With the dates to watch and four scenarios for your own plan.</p>
+        <p class="guide-meta">12 pages · PDF · in English</p>
+        <div id="outlook-signup">
+          <p class="guide-offer">Get it free with the weekly letter: one e-mail every Saturday with the market recap and the week ahead.</p>
+          <form id="outlook-form" class="guide-form" novalidate>
+            <input type="email" id="outlook-email" name="email" required autocomplete="email" placeholder="your@email.com" aria-label="E-mail address">
+            <input type="text" name="website" class="guide-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+            <button type="submit" id="outlook-btn">Send me the outlook</button>
+          </form>
+          <p class="guide-fine">You will receive a confirmation e-mail: the outlook opens after you click the link. Unsubscribe at any time. <a href="/privacy-policy">Privacy Policy</a></p>
+          <a class="guide-preview" href="/guides/market-outlook-2027-preview.pdf" target="_blank" rel="noopener">See a 3-page preview</a>
+        </div>
+        <div id="outlook-ready" class="guide-btns" hidden>
+          <a class="primary" id="outlook-open" target="_blank" rel="noopener">Read the outlook</a>
+          <a id="outlook-dl">Download PDF</a>
+        </div>
+        <div id="outlook-msgs" role="status" aria-live="polite">
+          <p data-m="sent" hidden>Almost done: check your inbox and click the confirmation link (look in spam too).</p>
+          <p data-m="ok" hidden>E-mail confirmed. Your outlook is ready.</p>
+          <p data-m="expired" class="err" hidden>This link has expired. Enter your e-mail again to get a new one.</p>
+          <p data-m="invalid" class="err" hidden>Please enter a valid e-mail address.</p>
+          <p data-m="too_many" class="err" hidden>Too many requests today. Please try again tomorrow.</p>
+          <p data-m="error" class="err" hidden>Something went wrong. Please try again.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- FREE GUIDE (2026-12-26) -->
   <section class="guide-section" id="guide">
     <div class="section-label"><span>Free guide</span></div>
@@ -771,44 +806,53 @@
 </div>
 
 <script>
-// ── GUIDA GRATUITA (2026-12-26) ── iscrizione con conferma via mail → link firmato valido 30 giorni
+// ── PDF PER GLI ISCRITTI (2026-12-26, dal 2026-12-29 due documenti) ── iscrizione con conferma via mail →
+// link firmato valido 30 giorni: lo stesso link apre la guida e Market Outlook 2027
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var form = $('guide-form'); if (!form) return;
-  var KEY = 'xf_guide', PDF = '/guides/financial-markets-guide.pdf?t=';
-  function msg(k) {
-    document.querySelectorAll('#guide-msgs [data-m]').forEach(function (p) { p.hidden = p.getAttribute('data-m') !== k; });
+  var KEY = 'xf_guide', DOCS = [
+    { id: 'outlook', pdf: '/guides/market-outlook-2027.pdf?t=', ask: 'outlook' },
+    { id: 'guide', pdf: '/guides/financial-markets-guide.pdf?t=', ask: true }].filter(function (d) { return $(d.id + '-form'); });
+  if (!DOCS.length) return;
+  function msg(d, k) {
+    document.querySelectorAll('#' + d.id + '-msgs [data-m]').forEach(function (p) { p.hidden = p.getAttribute('data-m') !== k; });
   }
   function valid(t) { return /^\d{9,11}\.[\w-]{20,}$/.test(t || '') && Number(t.split('.')[0]) > Date.now() / 1000; }
   function unlock(t) {
-    var u = PDF + encodeURIComponent(t);
-    $('guide-open').href = u; $('guide-cover').href = u; $('guide-dl').href = u + '&dl=1';
-    $('guide-ready').hidden = false; $('guide-signup').hidden = true;
+    DOCS.forEach(function (d) {
+      var u = d.pdf + encodeURIComponent(t);
+      $(d.id + '-open').href = u; $(d.id + '-cover').href = u; $(d.id + '-dl').href = u + '&dl=1';
+      $(d.id + '-ready').hidden = false; $(d.id + '-signup').hidden = true;
+    });
   }
   var q = new URLSearchParams(location.search), g = q.get('guide');
   if (g) {
-    if (valid(g)) { try { localStorage.setItem(KEY, g); } catch (e) {} unlock(g); msg('ok'); }
-    else { try { if (g === 'expired') localStorage.removeItem(KEY); } catch (e) {} msg(g === 'error' ? 'error' : 'expired'); }
+    var here = DOCS.filter(function (d) { return '#' + d.id === location.hash; })[0] || DOCS[DOCS.length - 1];
+    if (valid(g)) { try { localStorage.setItem(KEY, g); } catch (e) {} unlock(g); msg(here, 'ok'); }
+    else { try { if (g === 'expired') localStorage.removeItem(KEY); } catch (e) {} msg(here, g === 'error' ? 'error' : 'expired'); }
     q.delete('guide');
-    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + '#guide');
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + '#' + here.id);
   } else {
     try { var s = localStorage.getItem(KEY); if (valid(s)) unlock(s); } catch (e) {}
   }
-  form.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var email = ($('guide-email').value || '').trim(), btn = $('guide-btn');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { msg('invalid'); return; }
-    btn.disabled = true; msg('');
-    fetch('/api/newsletter', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email, website: form.website.value, guide: true })
-    }).then(function (r) { return r.json().then(function (d) { return [r.ok, d]; }); })
-      .then(function (x) {
-        if (x[0]) { msg('sent'); form.reset(); }
-        else msg({ invalid_email: 'invalid', too_many: 'too_many' }[x[1].error] || 'error');
-      })
-      .catch(function () { msg('error'); })
-      .then(function () { btn.disabled = false; });
+  DOCS.forEach(function (d) {
+    var form = $(d.id + '-form');
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = ($(d.id + '-email').value || '').trim(), btn = $(d.id + '-btn');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { msg(d, 'invalid'); return; }
+      btn.disabled = true; msg(d, '');
+      fetch('/api/newsletter', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email, website: form.website.value, guide: d.ask })
+      }).then(function (r) { return r.json().then(function (x) { return [r.ok, x]; }); })
+        .then(function (x) {
+          if (x[0]) { msg(d, 'sent'); form.reset(); }
+          else msg(d, { invalid_email: 'invalid', too_many: 'too_many' }[x[1].error] || 'error');
+        })
+        .catch(function () { msg(d, 'error'); })
+        .then(function () { btn.disabled = false; });
+    });
   });
 })();
 </script>
