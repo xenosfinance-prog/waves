@@ -177,7 +177,7 @@
   .guide-body .guide-fine { font-size: 0.8rem; color: #9db0c6; margin-bottom: 8px; }
   .guide-fine a, .guide-preview { color: #8ab8ff; }
   .guide-preview { font-family: var(--font-body); font-size: 0.88rem; }
-  #guide-msgs p, #outlook-msgs p { margin: 12px 0 0; color: #4ade80; } #guide-msgs p.err, #outlook-msgs p.err { color: #fca5a5; }
+  #guide-msgs p, #outlook-msgs p, #technical-msgs p { margin: 12px 0 0; color: #4ade80; } #guide-msgs p.err, #outlook-msgs p.err, #technical-msgs p.err { color: #fca5a5; }
   @media (max-width: 640px) { .guide-card { flex-direction: column; align-items: flex-start; padding: 22px; } .guide-cover { flex-basis: auto; width: 150px; } .guide-body h2 { font-size: 1.35rem; } }
 
   /* ── TODAY FEATURED ── */
@@ -741,6 +741,41 @@
     </div>
   </section>
 
+  <!-- TECHNICAL ANALYSIS IN PRACTICE (2026-12-29): stessa iscrizione, un link apre tutti i PDF -->
+  <section class="guide-section" id="technical">
+    <div class="section-label"><span>New · Second guide</span></div>
+    <div class="guide-card">
+      <a class="guide-cover" id="technical-cover" href="/guides/technical-analysis-preview.pdf" target="_blank" rel="noopener"><img src="/guides/technical-analysis-cover.webp" width="480" height="679" alt="Technical Analysis in Practice — guide cover"></a>
+      <div class="guide-body">
+        <h2>Technical Analysis in Practice</h2>
+        <p>Candles, breakouts, channels, Fibonacci, MACD, divergences and Elliott waves on real charts, with the times they failed. Manolis Evlogimenos tested the famous patterns on ten markets and more than twenty years of data. With a complete trade plan and a checklist to print.</p>
+        <p class="guide-meta">22 pages · PDF · in English</p>
+        <div id="technical-signup">
+          <p class="guide-offer">Get it free with the weekly letter: one e-mail every Saturday with the market recap and the week ahead.</p>
+          <form id="technical-form" class="guide-form" novalidate>
+            <input type="email" id="technical-email" name="email" required autocomplete="email" placeholder="your@email.com" aria-label="E-mail address">
+            <input type="text" name="website" class="guide-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+            <button type="submit" id="technical-btn">Send me the guide</button>
+          </form>
+          <p class="guide-fine">You will receive a confirmation e-mail: the guide opens after you click the link. Unsubscribe at any time. <a href="/privacy-policy">Privacy Policy</a></p>
+          <a class="guide-preview" href="/guides/technical-analysis-preview.pdf" target="_blank" rel="noopener">See a 4-page preview</a>
+        </div>
+        <div id="technical-ready" class="guide-btns" hidden>
+          <a class="primary" id="technical-open" target="_blank" rel="noopener">Read the guide</a>
+          <a id="technical-dl">Download PDF</a>
+        </div>
+        <div id="technical-msgs" role="status" aria-live="polite">
+          <p data-m="sent" hidden>Almost done: check your inbox and click the confirmation link (look in spam too).</p>
+          <p data-m="ok" hidden>E-mail confirmed. Your guide is ready.</p>
+          <p data-m="expired" class="err" hidden>This link has expired. Enter your e-mail again to get a new one.</p>
+          <p data-m="invalid" class="err" hidden>Please enter a valid e-mail address.</p>
+          <p data-m="too_many" class="err" hidden>Too many requests today. Please try again tomorrow.</p>
+          <p data-m="error" class="err" hidden>Something went wrong. Please try again.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- TODAY FEATURED -->
   <section class="today-section">
     <div class="section-label"><span data-i18n="label_todays_edition">Today's Edition</span></div>
@@ -812,6 +847,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var KEY = 'xf_guide', DOCS = [
     { id: 'outlook', pdf: '/guides/market-outlook-2027.pdf?t=', ask: 'outlook' },
+    { id: 'technical', pdf: '/guides/technical-analysis-guide.pdf?t=', ask: 'technical' },
     { id: 'guide', pdf: '/guides/financial-markets-guide.pdf?t=', ask: true }].filter(function (d) { return $(d.id + '-form'); });
   if (!DOCS.length) return;
   function msg(d, k) {
@@ -827,7 +863,7 @@
   }
   var q = new URLSearchParams(location.search), g = q.get('guide');
   if (g) {
-    var here = DOCS.filter(function (d) { return '#' + d.id === location.hash; })[0] || DOCS[DOCS.length - 1];
+    var here = DOCS.filter(function (d) { return '#' + d.id === location.hash; })[0] || DOCS.filter(function (d) { return d.id === 'guide'; })[0] || DOCS[0];
     if (valid(g)) { try { localStorage.setItem(KEY, g); } catch (e) {} unlock(g); msg(here, 'ok'); }
     else { try { if (g === 'expired') localStorage.removeItem(KEY); } catch (e) {} msg(here, g === 'error' ? 'error' : 'expired'); }
     q.delete('guide');

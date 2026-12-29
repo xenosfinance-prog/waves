@@ -61,12 +61,14 @@ async function hmac(secret, msg) {
 const DOCS = {
   guide: { title: 'Financial Markets: A Practical Introduction', what: 'guide', button: 'Confirm and get the guide' },
   outlook: { title: 'Market Outlook 2027', what: 'copy of the outlook', button: 'Confirm and get the outlook' },
+  technical: { title: 'Technical Analysis in Practice', what: 'guide', button: 'Confirm and get the guide' },
 };
-const docOf = (g) => g === 2 ? 'outlook' : g ? 'guide' : '';
-const docUrl = (doc, value) => SITE + '/daily-education?guide=' + value + '#' + (doc === 'outlook' ? 'outlook' : 'guide');
+const DOC_N = { guide: 1, outlook: 2, technical: 3 };     // number stored in the confirmation token
+const docOf = (g) => Object.keys(DOC_N).find((k) => DOC_N[k] === g) || (g ? 'guide' : '');
+const docUrl = (doc, value) => SITE + '/daily-education?guide=' + value + '#' + (DOC_N[doc] ? doc : 'guide');
 
 async function makeToken(secret, email, guide) {
-  const payload = b64uText(JSON.stringify({ e: email, t: Math.floor(Date.now() / 1000), ...(guide ? { g: guide === 'outlook' ? 2 : 1 } : {}) }));
+  const payload = b64uText(JSON.stringify({ e: email, t: Math.floor(Date.now() / 1000), ...(guide ? { g: DOC_N[guide] || 1 } : {}) }));
   return payload + '.' + await hmac(secret, payload);
 }
 
@@ -152,12 +154,12 @@ export async function onRequestPost(context) {
   if (await bump(await ipKey(request)) > SIGNUP_LIMIT) {
     return json({ error: 'too_many', message: 'Too many requests today. Please try again tomorrow.' }, 429);
   }
-  const guide = body.guide === 'outlook' ? 'outlook' : body.guide === true ? 'guide' : '';
+  const guide = body.guide === true ? 'guide' : ['outlook', 'technical'].includes(body.guide) ? body.guide : '';
   const link = SITE + '/api/newsletter?c=' + encodeURIComponent(await makeToken(env.NEWSLETTER_SECRET, email, guide));
   const r = await resend(env, '/emails', 'POST', {
     from: env.NEWSLETTER_FROM || 'XenosFinance <newsletter@xenosfinance.com>',
     to: [email],
-    subject: guide === 'outlook' ? 'Market Outlook 2027: confirm your e-mail' : guide ? 'Your free XenosFinance guide: confirm your e-mail' : 'Confirm your XenosFinance weekly letter',
+    subject: guide === 'outlook' || guide === 'technical' ? DOCS[guide].title + ': confirm your e-mail' : guide ? 'Your free XenosFinance guide: confirm your e-mail' : 'Confirm your XenosFinance weekly letter',
     html: confirmEmailHtml(link, guide),
     text: `${guide ? '"' + DOCS[guide].title + '" opens after you confirm.\n\n' : ''}Confirm your subscription to the XenosFinance weekly letter: ${link}\n\nIf you did not ask for this, ignore this e-mail.`,
   });

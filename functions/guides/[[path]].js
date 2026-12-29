@@ -7,11 +7,13 @@
  * Without a valid link → the sign-up card on /daily-education. Preview and cover stay public.
  */
 const PUBLIC = ['/guides/financial-markets-preview.pdf', '/guides/financial-markets-cover.webp',
-  '/guides/market-outlook-2027-preview.pdf', '/guides/market-outlook-2027-cover.webp'];
-// 2026-12-29: two documents, one signed link: a confirmed subscriber can open both
+  '/guides/market-outlook-2027-preview.pdf', '/guides/market-outlook-2027-cover.webp',
+  '/guides/technical-analysis-preview.pdf', '/guides/technical-analysis-cover.webp'];
+// 2026-12-29: several documents, one signed link: a confirmed subscriber can open them all
 const FULL = {
   '/guides/financial-markets-guide.pdf': 'Financial Markets - A Practical Introduction.pdf',
   '/guides/market-outlook-2027.pdf': 'Market Outlook 2027 - XenosFinance.pdf',
+  '/guides/technical-analysis-guide.pdf': 'Technical Analysis in Practice - XenosFinance.pdf',
 };
 
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

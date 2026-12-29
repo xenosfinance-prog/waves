@@ -1,6 +1,10 @@
 # Guida gratuita in PDF nella pagina Education (2026-12-26) — frasi curate nelle 4 lingue
 GUIDE = {
 "it": {
+"New · Second guide": "Novità · Seconda guida",
+"22 pages · PDF · in English": "22 pagine · PDF · in inglese",
+"See a 4-page preview": "Guarda un'anteprima di 4 pagine",
+"Candles, breakouts, channels, Fibonacci, MACD, divergences and Elliott waves on real charts, with the times they failed. Manolis Evlogimenos tested the famous patterns on ten markets and more than twenty years of data. With a complete trade plan and a checklist to print.": "Candele, rotture, canali, Fibonacci, MACD, divergenze e onde di Elliott su grafici reali, con le volte in cui hanno fallito. Manolis Evlogimenos ha messo alla prova i pattern più famosi su dieci mercati e oltre vent'anni di dati. Con un piano di trading completo e una checklist da stampare.",
 "New · Year ahead": "Novità · Anno in arrivo",
 "Market Outlook 2027": "Market Outlook 2027",
 "What the big banks expect for shares, oil, gold, the dollar and interest rates in 2027, where they disagree, and how Manolis Evlogimenos reads it as an oil trader. With the dates to watch and four scenarios for your own plan.": "Cosa si aspettano le grandi banche per azioni, petrolio, oro, dollaro e tassi nel 2027, dove non sono d'accordo e come lo legge Manolis Evlogimenos da trader petrolifero. Con le date da seguire e quattro scenari per il tuo piano.",
@@ -28,6 +32,10 @@ GUIDE = {
 "Something went wrong. Please try again.": "Qualcosa è andato storto. Riprova."
 },
 "es": {
+"New · Second guide": "Novedad · Segunda guía",
+"22 pages · PDF · in English": "22 páginas · PDF · en inglés",
+"See a 4-page preview": "Ver un avance de 4 páginas",
+"Candles, breakouts, channels, Fibonacci, MACD, divergences and Elliott waves on real charts, with the times they failed. Manolis Evlogimenos tested the famous patterns on ten markets and more than twenty years of data. With a complete trade plan and a checklist to print.": "Velas, rupturas, canales, Fibonacci, MACD, divergencias y ondas de Elliott en gráficos reales, con las veces que fallaron. Manolis Evlogimenos puso a prueba los patrones más famosos en diez mercados y más de veinte años de datos. Con un plan de trading completo y una lista para imprimir.",
 "New · Year ahead": "Novedad · El año que viene",
 "Market Outlook 2027": "Market Outlook 2027",
 "What the big banks expect for shares, oil, gold, the dollar and interest rates in 2027, where they disagree, and how Manolis Evlogimenos reads it as an oil trader. With the dates to watch and four scenarios for your own plan.": "Qué esperan los grandes bancos para las acciones, el petróleo, el oro, el dólar y los tipos en 2027, en qué no coinciden y cómo lo lee Manolis Evlogimenos como trader de petróleo. Con las fechas clave y cuatro escenarios para tu propio plan.",
@@ -55,6 +63,10 @@ GUIDE = {
 "Something went wrong. Please try again.": "Algo ha salido mal. Inténtalo de nuevo."
 },
 "ru": {
+"New · Second guide": "Новое · Второе руководство",
+"22 pages · PDF · in English": "22 страницы · PDF · на английском",
+"See a 4-page preview": "Посмотреть 4 страницы",
+"Candles, breakouts, channels, Fibonacci, MACD, divergences and Elliott waves on real charts, with the times they failed. Manolis Evlogimenos tested the famous patterns on ten markets and more than twenty years of data. With a complete trade plan and a checklist to print.": "Свечи, пробои, каналы, Фибоначчи, MACD, дивергенции и волны Эллиотта на реальных графиках, включая случаи, когда они не сработали. Манолис Эвлогименос проверил известные фигуры на десяти рынках и данных более чем за двадцать лет. С полным торговым планом и чек-листом для печати.",
 "New · Year ahead": "Новое · Год вперёд",
 "Market Outlook 2027": "Market Outlook 2027",
 "What the big banks expect for shares, oil, gold, the dollar and interest rates in 2027, where they disagree, and how Manolis Evlogimenos reads it as an oil trader. With the dates to watch and four scenarios for your own plan.": "Чего крупные банки ждут от акций, нефти, золота, доллара и ставок в 2027 году, в чём они расходятся и как это читает Манолис Эвлогименос, трейдер по нефти. С важными датами и четырьмя сценариями для вашего плана.",
@@ -82,6 +94,10 @@ GUIDE = {
 "Something went wrong. Please try again.": "Что-то пошло не так. Попробуйте ещё раз."
 },
 "uk": {
+"New · Second guide": "Нове · Другий посібник",
+"22 pages · PDF · in English": "22 сторінки · PDF · англійською",
+"See a 4-page preview": "Переглянути 4 сторінки",
+"Candles, breakouts, channels, Fibonacci, MACD, divergences and Elliott waves on real charts, with the times they failed. Manolis Evlogimenos tested the famous patterns on ten markets and more than twenty years of data. With a complete trade plan and a checklist to print.": "Свічки, пробої, канали, Фібоначчі, MACD, дивергенції та хвилі Елліотта на реальних графіках, разом із випадками, коли вони не спрацювали. Маноліс Евлогіменос перевірив відомі фігури на десяти ринках і даних за понад двадцять років. З повним торговим планом і чек-листом для друку.",
 "New · Year ahead": "Нове · Рік наперед",
 "Market Outlook 2027": "Market Outlook 2027",
 "What the big banks expect for shares, oil, gold, the dollar and interest rates in 2027, where they disagree, and how Manolis Evlogimenos reads it as an oil trader. With the dates to watch and four scenarios for your own plan.": "Чого великі банки очікують від акцій, нафти, золота, долара та ставок у 2027 році, у чому вони розходяться і як це читає Маноліс Евлогіменос, трейдер з нафти. З важливими датами та чотирма сценаріями для вашого плану.",
