@@ -1084,25 +1084,45 @@ const EV_INFO_DB = {
   'michigan': { what:'University of Michigan Consumer Sentiment — monthly survey measuring US consumer confidence and inflation expectations.', how:'Higher = confident consumers = more spending ahead. Inflation expectations component watched by the Fed closely.', beat:'USD up, equities rise, rate cut expectations may fall if inflation expectations high.', miss:'USD down, equities fall, Gold may rise as recession fears grow.', markets:'USD, Equities, Gold, Bonds' },
   'eia':      { what:'EIA Crude Oil Inventories — weekly report by the US Energy Information Administration measuring change in barrels of commercial crude oil held by US firms.', how:'Draw (negative) = bullish for oil (less supply). Build (positive) = bearish for oil (more supply). A draw of >3M barrels is considered a major bullish catalyst.', beat:'(Draw bigger than expected) WTI/Brent surge, OIL stocks up, CAD strengthens, USD mixed.', miss:'(Build bigger than expected) WTI/Brent drop, energy stocks fall, CAD weakens.', markets:'WTI Crude, Brent, OIL stocks (XOM, CVX), CAD pairs, NatGas' },
   'api':      { what:'API Weekly Crude Oil Stock — private sector estimate of US crude oil inventories released Tuesday evening. Precedes the official EIA report Wednesday.', how:'Acts as a preview for Wednesday\'s EIA report. Market reaction is smaller but can set direction. Consistent direction with EIA confirms the trend.', beat:'(Draw) WTI rallies after hours, sets bullish tone for EIA.', miss:'(Build) WTI sells off after hours, bearish setup for EIA.', markets:'WTI Crude, Brent, OIL futures' },
+  // 2026-12-29: guide dedicate — prima Gasoline e Natural Gas mostravano il testo del greggio,
+  // i verbali FOMC quello della decisione sui tassi, la disoccupazione quello dei sussidi
+  'minutes': { what:'Minutes of the last central bank meeting — a detailed record of the discussion behind a decision already taken. No new rate decision is announced.', how:'There is no number to beat. Read the balance of opinion: how many members leaned towards higher or lower rates, and how they judge inflation and jobs.', beat:'(More hawkish than expected) Currency up, bond yields up, Gold and equities under pressure.', miss:'(More dovish than expected) Currency down, bond yields down, Gold and equities supported.', markets:'The central bank\'s currency, Bonds, Gold, Equity indices' },
+  'cb': { what:'Central bank interest rate decision — sets the cost of borrowing for that economy.', how:'Rate hike = usually supports the currency. Rate cut = usually weighs on it. What was already priced in and the guidance matter more than the decision itself.', beat:'(Hawkish surprise) Currency up, local bond yields up, local equities under pressure.', miss:'(Dovish surprise) Currency down, local bond yields down, local equities supported.', markets:'The country\'s currency pairs, Bonds, local equity index' },
+  'speech': { what:'Speech or press conference by a policymaker — a chance to signal the next steps on interest rates.', how:'There is no number to beat. Listen for any change in tone from the last decision: inflation worries = hawkish, growth or jobs worries = dovish.', beat:'(Hawkish tone) Currency up, bond yields up, Gold and equities under pressure.', miss:'(Dovish tone) Currency down, bond yields down, Gold and equities supported.', markets:'The speaker\'s currency, Bonds, Gold, Equity indices' },
+  'products': { what:'Weekly change in US stocks of refined products such as gasoline and distillates (diesel and heating oil). It is part of the weekly petroleum report.', how:'Draw (negative) = firm demand or lower refinery output, supportive. Build (positive) = weaker demand or higher output, bearish. Read it together with the crude figure and the season.', beat:'(Draw bigger than expected) Gasoline or diesel futures up, refining margins wider, often supportive for WTI/Brent.', miss:'(Build bigger than expected) Product futures down, refining margins narrower, can cap crude even when crude stocks fall.', markets:'RBOB Gasoline, Heating Oil, WTI Crude, Brent, refiners' },
+  'natgas': { what:'EIA Natural Gas Storage — weekly change in the natural gas held in US underground storage, in billion cubic feet (Bcf).', how:'Compare with the forecast and the usual change for the season: stocks normally fall in winter and rise from spring to autumn. A larger draw or a smaller injection than expected = bullish for gas.', beat:'(Stocks higher than expected) Natural gas falls: supply is more comfortable than thought.', miss:'(Stocks lower than expected) Natural gas rises: demand is stronger or supply tighter than thought.', markets:'Natural Gas futures, gas producers, US utilities' },
+  'unemp': { what:'Unemployment Rate — share of the labour force without a job and looking for one.', how:'Lower = tighter labour market, higher = cooling economy. Read it with wages and participation: the rate can fall simply because fewer people are looking for work.', beat:'(Rate higher than expected) Currency down, bond yields down, rate cut expectations increase.', miss:'(Rate lower than expected) Currency up, bond yields up, rate cut expectations decrease.', markets:'The country\'s currency pairs, Bonds, Equities, Gold' },
+  'adp': { what:'ADP Employment — monthly estimate of private sector jobs based on payroll data. Usually published before the official Non-Farm Payrolls.', how:'It does not reliably predict the official jobs report, but a large surprise can shift expectations for it.', beat:'USD firmer, bond yields up as markets raise expectations for the official report.', miss:'USD softer, bond yields down, Gold may rise.', markets:'USD, Bonds, Gold, S&P 500' },
+  'ppi': { what:'Producer Price Index — change in the prices received by producers for their goods and services.', how:'Higher = cost pressure that can reach consumers later. Some components also feed into the PCE index, so it helps to refine inflation estimates.', beat:'Currency up, bond yields up, Gold may dip.', miss:'Currency down, bond yields down, Gold supported.', markets:'The country\'s currency pairs, Bonds, Gold, Equities' },
+  'sentiment': { what:'Sentiment survey — measures how confident investors, companies or consumers are about the economy.', how:'An early signal of spending and investment. The direction over several months matters more than a single reading.', beat:'Local currency and equities supported, bond yields up.', miss:'Local currency and equities under pressure, bonds and Gold supported.', markets:'The country\'s currency pairs, local equity index, Bonds' },
   'default':  { what:'Key macroeconomic indicator tracked by institutional investors and central banks.', how:'Compare actual vs forecast. A significant beat or miss relative to consensus drives the initial market reaction.', beat:'Risk assets (equities, growth currencies) typically benefit. Safe havens may sell off.', miss:'Safe havens (Gold, JPY, Bonds) typically benefit. Risk assets may sell off.', markets:'Varies by indicator — check impact rating' },
 };
 
 function getEvInfo(ev) {
   const name = ev.name.toLowerCase();
+  if (/minutes|meeting accounts/.test(name)) return EV_INFO_DB.minutes;
+  if (/speaks|speech|testi|press conference/.test(name)) return EV_INFO_DB.speech;
+  if (/natural gas/.test(name)) return EV_INFO_DB.natgas;
+  if (/gasoline|distillate|heating oil/.test(name)) return EV_INFO_DB.products;
+  if (/\badp\b/.test(name)) return EV_INFO_DB.adp;
+  if (/unemployment rate/.test(name)) return EV_INFO_DB.unemp;
+  if (/\bppi\b|producer price/.test(name)) return EV_INFO_DB.ppi;
   if (name.includes('pce')) return EV_INFO_DB.pce;
   if (name.includes('cpi')) return EV_INFO_DB.cpi;
   if (name.includes('non-farm') || name.includes('payroll')) return EV_INFO_DB.nfp;
   if (name.includes('gdp')) return EV_INFO_DB.gdp;
-  if (name.includes('fomc') || name.includes('federal reserve') || name.includes('fed rate')) return EV_INFO_DB.fomc;
-  if (name.includes('ecb')) return EV_INFO_DB.ecb;
+  if (name.includes('fomc') || name.includes('federal reserve') || name.includes('fed rate') || name.includes('federal funds')) return EV_INFO_DB.fomc;
+  if (name.includes('ecb') || name.includes('main refinancing')) return EV_INFO_DB.ecb;
+  if (/rate decision|(bank|cash|policy|overnight) rate/.test(name)) return EV_INFO_DB.cb;
   if (name.includes('pmi')) return EV_INFO_DB.pmi;
   if (name.includes('retail')) return EV_INFO_DB.retail;
   if (name.includes('jobless') || name.includes('claims') || name.includes('unemployment')) return EV_INFO_DB.jobs;
   if (name.includes('ifo')) return EV_INFO_DB.ifo;
-  if (name.includes('michigan') || name.includes('sentiment')) return EV_INFO_DB.michigan;
-  if (name.includes('eia') || name.includes('crude oil inventor')) return EV_INFO_DB.eia;
+  if (name.includes('michigan') || name.includes('uom')) return EV_INFO_DB.michigan;
+  if (/sentiment|confidence/.test(name)) return EV_INFO_DB.sentiment;
+  if (/\beia\b/.test(name) || name.includes('crude oil inventor')) return EV_INFO_DB.eia;
   if (name.includes('api crude') || name.includes('api oil') || name.includes('stock change')) return EV_INFO_DB.api;
-  if (name.includes('gasoline') || name.includes('distillate') || name.includes('petroleum')) return EV_INFO_DB.eia;
+  if (name.includes('petroleum')) return EV_INFO_DB.eia;
   return EV_INFO_DB.default;
 }
 
@@ -1169,6 +1189,7 @@ const CAL_INSTR_META = {
   'USDCHF=X': {label:'USD/CHF',        dec:4},
   'SPY':      {label:'S&P 500 (SPY)',  dec:2},
   'BTC-USD':  {label:'BTC/USD',        dec:0},
+  'NG=F':     {label:'Natural gas',    dec:3},
 };
 
 function calEventText(ev) {
@@ -1178,7 +1199,8 @@ function calEventText(ev) {
 function calRelatedInstruments(ev) {
   const n = calEventText(ev);
   const c = (ev.country || '').toUpperCase();
-  if (/crude|oil|eia|\bapi\b|gasoline|distillate|cushing|rig count|opec|natural gas/.test(n)) return ['USOIL', 'USDCAD=X'];
+  if (/natural gas/.test(n)) return ['NG=F'];   // 2026-12-29: prima riceveva WTI e USD/CAD
+  if (/crude|oil|eia|\bapi\b|gasoline|distillate|cushing|rig count|opec/.test(n)) return ['USOIL', 'USDCAD=X'];
   if (/gold/.test(n)) return ['XAUUSD', 'EURUSD=X'];
   if (c.includes('USD')) return ['EURUSD=X', 'USDJPY=X', 'XAUUSD', 'SPY'];
   if (c.includes('EUR')) return ['EURUSD=X', 'XAUUSD'];
@@ -1217,6 +1239,10 @@ async function calFetchLivePrices(syms) {
 
 function calEventGuide(ev) {
   const n = calEventText(ev);
+  if (/natural gas/.test(n))
+    return 'EVENT-SPECIFIC GUIDANCE: US natural gas storage. The main instrument is US natural gas (Henry Hub), not crude oil. Compare the weekly change with consensus and the previous week; a larger draw or smaller injection than expected is bullish for gas, the opposite bearish. Consider the season and explain that weather drives demand, without inventing forecasts or five-year averages.';
+  if (/minutes|meeting accounts/.test(n))
+    return 'EVENT-SPECIFIC GUIDANCE: these are minutes of a PAST meeting. No rate decision is announced and there is no consensus number. Focus on the balance of opinion among members, what could change expectations for the next meetings, and the reaction to a more hawkish or more dovish tone than expected. Scenario titles must be about the tone.';
   if (/crude|oil|eia|\bapi\b|gasoline|distillate|cushing/.test(n))
     return 'EVENT-SPECIFIC GUIDANCE: read the whole petroleum report, not just the headline — crude, gasoline and distillate stock changes, Cushing stocks, refinery utilization and implied product demand (seasonality matters: end of driving season, refinery maintenance). The API report the evening before often shifts expectations. Main instruments: WTI and Brent; secondary: RBOB, CAD, energy equities. A crude draw with product builds is a mixed signal — say so.';
   if (/cpi|pce|ppi|inflation|price index/.test(n))
@@ -1449,7 +1475,7 @@ async function analyzeEvent(evIdx) {
   const hasPrev     = ev.prev     && ev.prev     !== '—' && ev.prev     !== '';
 
   const beat = hasActual && hasForecast
-    ? (parseFloat(ev.actual) > parseFloat(ev.forecast) ? 'beat' : parseFloat(ev.actual) < parseFloat(ev.forecast) ? 'missed' : 'met')
+    ? (parseFloat(ev.actual) > parseFloat(ev.forecast) ? 'above' : parseFloat(ev.actual) < parseFloat(ev.forecast) ? 'below' : 'in line with')
     : null;
 
   // ── 2026-09-30: contesto reale + output strutturato ──
@@ -1475,7 +1501,7 @@ async function analyzeEvent(evIdx) {
   const dataBlock = isGroup
     ? 'REPORT COMPONENTS (all lines of this release — analyse them TOGETHER, the combination is the signal):\n'
       + group.members.map(m => `- ${m.name}: actual ${hasV(m.actual) ? m.actual : 'not yet released'} | consensus ${hasV(m.forecast) ? m.forecast : 'NOT AVAILABLE'} | previous ${hasV(m.prev) ? m.prev : 'NOT AVAILABLE'}`).join('\n')
-    : `Consensus: ${hasForecast ? ev.forecast : 'NOT AVAILABLE'}\nPrevious: ${hasPrev ? ev.prev : 'NOT AVAILABLE'}${hasActual ? '\nActual: ' + ev.actual + (beat ? ' (data ' + beat + ' expectations)' : '') : ''}`;
+    : `Consensus: ${hasForecast ? ev.forecast : 'NOT AVAILABLE'}\nPrevious: ${hasPrev ? ev.prev : 'NOT AVAILABLE'}${hasActual ? '\nActual: ' + ev.actual + (beat ? ' (' + beat + ' consensus)' : '') : ''}`;
 
   const header = `You are the head of macro & commodities strategy at an institutional trading desk, writing for the premium economic calendar of XenosFinance.
 
