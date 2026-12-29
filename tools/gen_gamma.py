@@ -243,6 +243,10 @@ def load_chain(ticker, am_roots, now, r):
 
 # ───────────────────────────── calcolo ─────────────────────────────
 
+class DataUnavailable(ValueError):
+    """2026-12-29: la fonte (Yahoo) non ha dato il prezzo/catena — guasto della fonte, non dato di cattiva qualità."""
+
+
 def analyse(key, cfg, now, r):
     legs = []
     S_idx = None
@@ -261,7 +265,7 @@ def analyse(key, cfg, now, r):
         import yfinance as yf
         S_idx = float(yf.Ticker(cfg["px_index"]).fast_info["last_price"])
     if S_idx is None or not legs:
-        raise ValueError("index price unavailable")
+        raise DataUnavailable("index price unavailable")
     oi_tot = sum(st["oi"] for *_, st in legs)
     oi_used = sum(st["oi_used"] for *_, st in legs)
     cov = oi_used / oi_tot if oi_tot else 0
@@ -742,11 +746,21 @@ def _inconsistent(m):
     return ""
 
 
+# 2026-12-29: borsa USA chiusa. Il 25/12/2026 il monitor ha ricalcolato 4 volte con le catene del 24/12 e ha
+# scritto nello storico un giorno "2026-12-25" falso (stesso spot del 24). Da aggiornare ogni anno.
+NYSE_HOLIDAYS = {
+    "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03",
+    "2026-09-07", "2026-11-26", "2026-12-25",
+    "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05",
+    "2027-09-06", "2027-11-25", "2027-12-24",
+}
+
+
 def _us_options_session(now):
     """Catene di opzioni USA affidabili solo a mercato aperto (più l'ora dopo la chiusura delle 16:15).
     Fuori orario Yahoo dà bid/ask vuoti o vecchi e la IV non si calcola."""
     ny = now.astimezone(NY)
-    if ny.weekday() >= 5:
+    if ny.weekday() >= 5 or ny.strftime("%Y-%m-%d") in NYSE_HOLIDAYS:
         return False
     hm = ny.hour * 60 + ny.minute
     return 9 * 60 + 30 <= hm <= 17 * 60 + 30
@@ -842,8 +856,13 @@ def main():
             hist[k] = h[-90:]
         except Exception as e:  # noqa: BLE001
             print(f"  ! {k}: {e} — keeping the last good data")
-            if k in PUBLIC and k in prev:
+            # 2026-12-29: un guasto della fonte (run 28/12 20:00 UTC, Yahoo senza prezzi) azzerava la serie di
+            # QUALITY_RUNS corse buone e alla corsa dopo, con dati buoni, RUT/DJI/GLD/SLV/USO sparivano dalla pagina.
+            # Fonte non disponibile: si tiene l'ultimo dato buono già in pagina e la serie di qualità non cambia.
+            if k in prev and (k in PUBLIC or isinstance(e, DataUnavailable)):
                 res[k] = prev[k]
+            elif isinstance(e, DataUnavailable):
+                pass
             elif k not in PUBLIC:
                 qual[k] = ((qual.get(k) or []) + [{"t": now.isoformat(), "ok": False, "why": str(e)[:120]}])[-20:]
     CUR_DEC = 0
