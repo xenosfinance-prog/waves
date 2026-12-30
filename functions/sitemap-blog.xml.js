@@ -13,7 +13,7 @@
  * 2026-11-14: same for Spanish, Russian and Ukrainian (i18n/<lang>/articles/index.json).
  */
 import { TOPICS } from './topics/[[path]].js';
-import { DUPLICATES } from './XenosBlog.js';
+import { DUPLICATES, oldBrief } from './XenosBlog.js';
 
 const SITE = 'https://xenosfinance.com';
 const SLUG_RE = /^[A-Za-z0-9_-]{1,120}$/;
@@ -53,7 +53,7 @@ export async function onRequestGet(context) {
   for (const a of list) {
     const en = `${SITE}/XenosBlog?slug=${encodeURIComponent(a.slug)}`;
     const lm = /^\d{4}-\d{2}-\d{2}$/.test(day(a)) ? `<lastmod>${day(a)}</lastmod>` : '';
-    const avail = LANGS.filter(l => tr[l][a.slug]);
+    const avail = oldBrief(a) ? [] : LANGS.filter(l => tr[l][a.slug]);
     if (avail.length) {
       const alt = `<xhtml:link rel="alternate" hreflang="en" href="${xmlEsc(en)}"/>`
         + avail.map(l => `<xhtml:link rel="alternate" hreflang="${l}" href="${xmlEsc(`${en}&lang=${l}`)}"/>`).join('')
