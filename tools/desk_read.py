@@ -515,11 +515,17 @@ def bias_flow(r):
         why.append((_sg(pts), fl.lower() + (" (fresh positions)" if abs(pts) == 2 else " (positions closing, less durable)")))
     elif pc is not None and abs(pc) >= 0.5:
         score += _sg(pc)
-        # 2026-12-09: con OI disponibile ma variazione sotto soglia (NG −6.3k su 1.37M) la frase
-        # "without an open-interest reading" contraddiceva la tabella, che mostra il dato
-        _oi = r.get("oi_chg")
-        why.append((_sg(pc), f"price {'up' if pc > 0 else 'down'} " + (
-            "with open interest little changed" if _oi not in (None, 0) else "without an open-interest reading")))
+        # 2026-12-30 checkup: con "Expiry roll" (Brent 29/12: OI −4.0k, −2.9%, tutto sul contratto in
+        # scadenza) il motivo diceva "open interest little changed", contro la tabella: la variazione c'è,
+        # ma è il roll, non un flusso direzionale
+        if fl == "Expiry roll":
+            why.append((_sg(pc), f"price {'up' if pc > 0 else 'down'}; open-interest change is the expiry roll"))
+        else:
+            # 2026-12-09: con OI disponibile ma variazione sotto soglia (NG −6.3k su 1.37M) la frase
+            # "without an open-interest reading" contraddiceva la tabella, che mostra il dato
+            _oi = r.get("oi_chg")
+            why.append((_sg(pc), f"price {'up' if pc > 0 else 'down'} " + (
+                "with open interest little changed" if _oi not in (None, 0) else "without an open-interest reading")))
     vr = r.get("vol_ratio")
     dirn = _sg(score)
     if vr and dirn:

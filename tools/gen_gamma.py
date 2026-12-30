@@ -813,7 +813,16 @@ def main():
                                                             if abs(s["k"] / m["spot"] - 1) <= 0.10}, m["spot"])
                 m["desk"] = desk(m, MARKETS[k]["name"])   # testo con le regole attuali, numeri dell'ultimo dato buono
         CUR_DEC = 0
-        open(os.path.join(OUT_DIR, "index.html"), "w", encoding="utf-8").write(build_page(prev, hist, now))
+        # 2026-12-30 checkup: la ricostruzione notturna metteva dateModified = adesso (22:45, 00:58, 01:52 UTC)
+        # con i dati delle 21:37: la pagina si dichiarava aggiornata senza nuovi dati → data dell'ultimo dato buono
+        last = now
+        try:
+            gens = [datetime.fromisoformat(m["generated"]) for m in prev.values() if m.get("generated")]
+            if gens:
+                last = max(gens)
+        except Exception:  # noqa: BLE001
+            pass
+        open(os.path.join(OUT_DIR, "index.html"), "w", encoding="utf-8").write(build_page(prev, hist, last))
         return 0
     res = {}
     for k, cfg in MARKETS.items():
