@@ -4486,6 +4486,13 @@ async function saveSignal(event, idx, signalType, mt5 = true) {
     tp:     px5(sig.tp),
   };
   if (sig.atr != null) payload.atr = px5(sig.atr);
+  // 2026-12-30 checkup: anche price e tp2 (JPN225 29/12: "price": 60755.80859375, 8 decimali)
+  if (sig.price != null) payload.price = px5(sig.price);
+  if (sig.tp2 != null) payload.tp2 = px5(sig.tp2);
+  if (sig.cfd && typeof sig.cfd === 'object') {
+    payload.cfd = {};
+    for (const [k, v] of Object.entries(sig.cfd)) payload.cfd[k] = typeof v === 'number' ? px5(v) : v;
+  }
   if (sig.ew && typeof sig.ew === 'object') {
     payload.ew = { ...sig.ew };
     if (sig.ew.target != null) payload.ew.target = px5(sig.ew.target);
