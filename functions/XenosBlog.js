@@ -130,6 +130,16 @@ export function briefSeoTitle(title, lang = 'en') {
   return (BRIEF_SEO[lang] || BRIEF_SEO.en)[m[1]].replace('{d}', date);
 }
 
+// 2026-12-30 SEO: le traduzioni dei brief giornalieri dopo 30 giorni escono dai motori (noindex, niente
+// hreflang, fuori da sitemap-blog.xml): ~700 pagine scadute che tolgono scansioni a quelle utili.
+// Restano leggibili sul sito; l'originale inglese e tutti gli articoli veri restano indicizzati.
+export const BRIEF_TR_DAYS = 30;
+export function oldBrief(a, now = Date.now()) {
+  if (!a || !BRIEF_RX.test(String(a.title || '').trim())) return false;
+  const ts = Date.parse(a.publishedAt || '');
+  return !isNaN(ts) && now - ts > BRIEF_TR_DAYS * 864e5;
+}
+
 // Articoli pubblicati due volte a pochi minuti di distanza (stesso titolo e testo): canonical sull'ultimo,
 // e il doppione resta fuori da sitemap-blog.xml.
 export const DUPLICATES = {
@@ -290,7 +300,8 @@ export async function onRequestGet(context) {
     const trs = {};
     await Promise.all(LANGS.map(async l => {
       const t = await loadArticle(env, url.origin, slug, `/i18n/${l}/articles/`);
-      if (t && t.title && t.intro) trs[l] = t;
+      // 2026-12-30: 11 brief non hanno introduzione nemmeno in inglese → la traduzione vale lo stesso
+      if (t && t.title && (t.intro || !orig.intro)) trs[l] = t;
     }));
     const avail = LANGS.filter(l => trs[l]);
     const hasIt = avail.length > 0;
@@ -321,7 +332,8 @@ export async function onRequestGet(context) {
     const langUrl = l => `${enUrl}&lang=${l}`;
     const canonUrl = DUPLICATES[slug] ? `${SITE}/XenosBlog?slug=${DUPLICATES[slug]}` : enUrl;
     const canonical = isIt ? `${canonUrl}&lang=${curLang}` : canonUrl;
-    const hreflang = hasIt && !DUPLICATES[slug]
+    const stale = oldBrief(orig);
+    const hreflang = hasIt && !DUPLICATES[slug] && !stale
       ? `<link rel="alternate" hreflang="en" href="${esc(enUrl)}">`
         + avail.map(l => `<link rel="alternate" hreflang="${l}" href="${esc(langUrl(l))}">`).join('')
         + `<link rel="alternate" hreflang="x-default" href="${esc(enUrl)}">`
@@ -375,6 +387,7 @@ export async function onRequestGet(context) {
       .on('title', new SetText(esc(fullTitle), true))
       .on('meta[name="description"]', new SetAttr('content', desc))
       .on('link[rel="canonical"]', new SetAttr('href', canonical))
+      .on('meta[name="robots"]', new SetAttr('content', stale && isIt ? 'noindex, follow' : 'index, follow'))
       .on('meta[property="og:title"]', new SetAttr('content', fullTitle))
       .on('meta[property="og:description"]', new SetAttr('content', desc))
       .on('meta[property="og:url"]', new SetAttr('content', canonical))
