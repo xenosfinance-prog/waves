@@ -12,6 +12,9 @@
  * hreflang pairs linking the two languages.
  * 2026-11-14: same for Spanish, Russian and Ukrainian (i18n/<lang>/articles/index.json).
  */
+import { TOPICS } from './topics/[[path]].js';
+import { DUPLICATES } from './XenosBlog.js';
+
 const SITE = 'https://xenosfinance.com';
 const SLUG_RE = /^[A-Za-z0-9_-]{1,120}$/;
 
@@ -33,11 +36,19 @@ export async function onRequestGet(context) {
   const tr = {};
   await Promise.all(LANGS.map(async l => { tr[l] = (await loadJson(context, `/i18n/${l}/articles/index.json`)) || {}; }));
   if (!Array.isArray(list)) list = [];
-  list = list.filter(a => a && a.slug && SLUG_RE.test(a.slug));
+  list = list.filter(a => a && a.slug && SLUG_RE.test(a.slug) && !DUPLICATES[a.slug]);
 
   const day = a => String(a.publishedAt || a.date || '').slice(0, 10);
   const newest = list.map(day).filter(Boolean).sort().pop();
   const urls = [`  <url><loc>${SITE}/XenosBlog</loc>${newest ? `<lastmod>${newest}</lastmod>` : ''}<changefreq>daily</changefreq><priority>0.8</priority></url>`];
+
+  // 2026-12-30: pagine tema con la data vera dell'ultimo articolo (in sitemap.xml erano ferme al 17/10)
+  const lmTag = d => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? `<lastmod>${d}</lastmod>` : '');
+  urls.push(`  <url><loc>${SITE}/topics</loc>${lmTag(newest)}<changefreq>daily</changefreq><priority>0.8</priority></url>`);
+  for (const tp of TOPICS) {
+    const last = list.filter(a => tp.match(a)).map(day).filter(Boolean).sort().pop();
+    if (last) urls.push(`  <url><loc>${SITE}/topics/${tp.slug}</loc>${lmTag(last)}<changefreq>daily</changefreq><priority>0.7</priority></url>`);
+  }
 
   for (const a of list) {
     const en = `${SITE}/XenosBlog?slug=${encodeURIComponent(a.slug)}`;

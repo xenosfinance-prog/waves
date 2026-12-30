@@ -581,6 +581,16 @@ function truncate(str, len) {
 }
 
 function updateArticleSEO(a) {
+  // 2026-12-30 SEO: titolo, descrizione, canonical e schema arrivano già giusti dal server
+  // (functions/XenosBlog.js). Qui venivano riscritti con il titolo lungo "… — XenosFinance AI Blog" e un
+  // secondo schema con un autore diverso, ed è la pagina dopo gli script che Google indicizza.
+  var ssr = document.querySelector('meta[name="xf-ssr"]');
+  if (ssr) {
+    // solo lo slug: il motore lingua toglie ?lang= dall'indirizzo, e il canonical delle versioni tradotte
+    // finiva riportato su quella inglese
+    if ((ssr.getAttribute('content') || '').split('|')[0] === a.slug) return;
+    ssr.remove();
+  }
   var title = a.title + ' — XenosFinance AI Blog';
   var desc = truncate(stripHtml(a.excerpt || a.intro || ''), 160);
   var url = 'https://xenosfinance.com/XenosBlog?slug=' + encodeURIComponent(a.slug);

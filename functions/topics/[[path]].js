@@ -257,8 +257,8 @@ function topicPage(tp, arts, itIdx = {}) {
 
 export function topicsIndexPage(list) {
   const url = `${SITE}/topics`;
-  const title = 'Market Analysis Topics — Stocks, Forex, Oil, Commodities, Crypto & Macro | XenosFinance';
-  const desc = 'Browse XenosFinance market analysis by topic: stock market, forex, oil, commodities, crypto, macro and central banks, weekly market outlook, technical analysis and Elliott Wave.';
+  const title = 'Market Analysis by Topic: Stocks, Forex, Oil, Crypto | XenosFinance';
+  const desc = 'Market analysis by topic: stocks, forex, oil, commodities, crypto, central banks, weekly outlook, technical analysis and Elliott Wave. Free, no sign-up.';
   const b = [`<div class="crumb"><a href="/">Home</a> › ${L('Topics', 'Temi')}</div>`, `<h1>${L('Market Analysis by Topic', 'Analisi di mercato per tema')}</h1>`,
     `<div class="upd">${L(`${list.length} articles · latest ${esc(dateH(list[0] && list[0].publishedAt))}`,
       `${list.length} articoli · ultimo ${esc(dateIt(list[0] && list[0].publishedAt))}`)}</div>`,

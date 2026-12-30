@@ -101,6 +101,42 @@ function relatedHtml(a, site, esc, lang = 'en') {
     + `<p>${links.join(' · ')}</p></div>`;
 }
 
+// 2026-12-30 SEO: metà degli articoli sono brief con titolo "Crypto Brief — 29 Dec 2026", identico nelle 5
+// lingue e senza una parola cercata su Google. Per i motori il titolo dice mercato, data e strumenti
+// trattati, nella lingua della pagina (il titolo visibile dell'articolo resta quello).
+const BRIEF_RX = /^(Crypto|Global Markets|Pre-Market|Equity|FX|Commodities) Brief — (\d{2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})$/;
+const BRIEF_SEO = {
+  en: { 'Crypto': 'Crypto Market Analysis {d}: Bitcoin & Ethereum', 'Global Markets': 'Global Markets {d}: Stocks, Dollar, Gold & Oil',
+    'Pre-Market': 'Pre-Market {d}: S&P 500 & Nasdaq Futures', 'Equity': 'Stock Market Analysis {d}: S&P 500 & Nasdaq',
+    'FX': 'Forex Analysis {d}: Dollar, Euro, Yen & Pound', 'Commodities': 'Commodities Analysis {d}: Oil, Gold & Metals' },
+  it: { 'Crypto': 'Analisi crypto {d}: Bitcoin ed Ethereum', 'Global Markets': 'Mercati globali {d}: azioni, dollaro, oro e petrolio',
+    'Pre-Market': 'Pre-market {d}: future S&P 500 e Nasdaq', 'Equity': 'Analisi azionario {d}: S&P 500 e Nasdaq',
+    'FX': 'Analisi forex {d}: dollaro, euro, yen e sterlina', 'Commodities': 'Analisi materie prime {d}: petrolio, oro e metalli' },
+  es: { 'Crypto': 'Análisis cripto {d}: Bitcoin y Ethereum', 'Global Markets': 'Mercados globales {d}: bolsa, dólar, oro y petróleo',
+    'Pre-Market': 'Premarket {d}: futuros S&P 500 y Nasdaq', 'Equity': 'Análisis de bolsa {d}: S&P 500 y Nasdaq',
+    'FX': 'Análisis forex {d}: dólar, euro, yen y libra', 'Commodities': 'Materias primas {d}: petróleo, oro y metales' },
+  ru: { 'Crypto': 'Анализ криптовалют {d}: Bitcoin и Ethereum', 'Global Markets': 'Мировые рынки {d}: акции, доллар, золото, нефть',
+    'Pre-Market': 'Премаркет {d}: фьючерсы S&P 500 и Nasdaq', 'Equity': 'Анализ рынка акций {d}: S&P 500 и Nasdaq',
+    'FX': 'Анализ форекс {d}: доллар, евро, иена, фунт', 'Commodities': 'Сырьевые рынки {d}: нефть, золото, металлы' },
+  uk: { 'Crypto': 'Аналіз криптовалют {d}: Bitcoin та Ethereum', 'Global Markets': 'Світові ринки {d}: акції, долар, золото, нафта',
+    'Pre-Market': 'Премаркет {d}: ф’ючерси S&P 500 і Nasdaq', 'Equity': 'Аналіз ринку акцій {d}: S&P 500 і Nasdaq',
+    'FX': 'Аналіз форекс {d}: долар, євро, єна, фунт', 'Commodities': 'Сировинні ринки {d}: нафта, золото, метали' },
+};
+export function briefSeoTitle(title, lang = 'en') {
+  const m = BRIEF_RX.exec(String(title || '').trim());
+  if (!m) return null;
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].indexOf(m[3]);
+  const date = lang === 'en' ? `${Number(m[2])} ${m[3]} ${m[4]}` : `${m[2]}.${String(mon + 1).padStart(2, '0')}.${m[4]}`;
+  return (BRIEF_SEO[lang] || BRIEF_SEO.en)[m[1]].replace('{d}', date);
+}
+
+// Articoli pubblicati due volte a pochi minuti di distanza (stesso titolo e testo): canonical sull'ultimo,
+// e il doppione resta fuori da sitemap-blog.xml.
+export const DUPLICATES = {
+  'article-1775126593003': 'article-1775126946833',
+  'article-1774964273471': 'article-1774964962578',
+};
+
 function esc(s) {
   return String(s ?? '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -273,16 +309,19 @@ export async function onRequestGet(context) {
     // Some auto-generated articles have a generic title ("Macro Update") and the
     // real headline in the intro — use the headline for search when that happens.
     const rawTitle = plain(a.title);
+    const seoTitle = briefSeoTitle(orig.title, curLang);
     const headline = rawTitle.length < 25 && plain(a.intro).length > rawTitle.length
       ? clip(a.intro, 90) : rawTitle;
     // 2026-12-21 SEO: ≤70 caratteri (Bing "title too long", Google taglia). Prima 65 + " | XenosFinance"
     // arrivava a 80 su quasi metà degli articoli: il nome del sito resta solo se ci sta.
-    const fullTitle = headline.length <= 55 ? `${headline} | XenosFinance` : clip(headline, 68);
+    const forTitle = seoTitle || headline;
+    const fullTitle = forTitle.length <= 55 ? `${forTitle} | XenosFinance` : clip(forTitle, 68);
     const desc = clip(a.excerpt || a.intro || a.conclusion || headline, 158);
     const enUrl = `${SITE}/XenosBlog?slug=${encodeURIComponent(slug)}`;
     const langUrl = l => `${enUrl}&lang=${l}`;
-    const canonical = isIt ? langUrl(curLang) : enUrl;
-    const hreflang = hasIt
+    const canonUrl = DUPLICATES[slug] ? `${SITE}/XenosBlog?slug=${DUPLICATES[slug]}` : enUrl;
+    const canonical = isIt ? `${canonUrl}&lang=${curLang}` : canonUrl;
+    const hreflang = hasIt && !DUPLICATES[slug]
       ? `<link rel="alternate" hreflang="en" href="${esc(enUrl)}">`
         + avail.map(l => `<link rel="alternate" hreflang="${l}" href="${esc(langUrl(l))}">`).join('')
         + `<link rel="alternate" hreflang="x-default" href="${esc(enUrl)}">`
@@ -319,7 +358,7 @@ export async function onRequestGet(context) {
     const jsonLd = {
       '@context': 'https://schema.org',
       '@type': 'Article',
-      headline: clip(headline, 110),
+      headline: clip(forTitle, 110),
       description: desc,
       image: [image],
       datePublished: a.publishedAt || a.generatedAt || undefined,
@@ -344,7 +383,8 @@ export async function onRequestGet(context) {
       .on('meta[name="twitter:title"]', new SetAttr('content', fullTitle))
       .on('meta[name="twitter:description"]', new SetAttr('content', desc))
       .on('html', new SetAttr('lang', curLang))
-      .on('head', new AppendHead(ldTag + hreflang + (isIt ? `<meta property="og:locale" content="${W.loc}">` : '')))
+      // xf-ssr: lo script della pagina non riscrive titolo, canonical e schema già corretti (XenosBlog.html)
+      .on('head', new AppendHead(`<meta name="xf-ssr" content="${esc(slug)}|${curLang}">` + ldTag + hreflang + (isIt ? `<meta property="og:locale" content="${W.loc}">` : '')))
       .on('#artTitle', new SetText(esc(clip(headline, 140)), true))
       .on('#artCat', new SetText(esc(a.categoryLabel || a.category || ''), true))
       .on('#artBody', new SetText(body, true))
