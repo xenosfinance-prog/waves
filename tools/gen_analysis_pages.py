@@ -23,7 +23,7 @@ import os
 import re
 import sys
 import html
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -466,6 +466,35 @@ def _rounded_variants(nums):
             if "." in r:
                 out.add(r.rstrip("0").rstrip("."))
     return out
+
+
+def _settle_change(slug, d, ff=None, now=None):
+    """2026-12-31: WTI e Brent, variazione sul settlement ufficiale della seduta precedente, come la danno le
+    altre fonti. Il server divideva i giorni a mezzanotte di New York, a seduta già aperta da 6 ore: il 31/12
+    il WTI a 81.06 risultava +2.23% invece di +6.2% (settlement 76.36). Senza il settlement giusto, o con un
+    prezzo che sembra di un'altra scadenza, resta il valore del server."""
+    from zoneinfo import ZoneInfo
+    key = {"wti-crude-oil": "cl", "brent-crude-oil": "bz"}.get(slug)
+    if not key or not d.get("live") or d.get("change_pct_day") is None:
+        return
+    if ff is None:
+        try:
+            ff = json.load(open(os.path.join(ROOT, "futures-flow", "latest.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+    # seduta in corso: apre alle 18:00 di New York del giorno prima
+    t = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo("America/New_York")) + timedelta(hours=6)
+    while t.weekday() >= 5:
+        t -= timedelta(days=1)
+    prev = t - timedelta(days=1)
+    while prev.weekday() >= 5:
+        prev -= timedelta(days=1)
+    p = next((x for x in ff.get("products", []) if x.get("key") == key), None)
+    if not p or not p.get("active_price") or ff.get("session") != f"{prev:%Y-%m-%d}":
+        return
+    chg = round((d["live"] / p["active_price"] - 1) * 100, 2)
+    if abs(chg - d["change_pct_day"]) <= 6:
+        d["change_pct_day"] = chg
 
 
 ROLL_DIFF_PCT = 2.0   # 2026-12-09: scarto Brent/WTI oltre il quale la variazione % è sospetta (roll Yahoo)
@@ -1162,6 +1191,11 @@ def build_market_clocks(built):
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     now = datetime.now(timezone.utc)
+    try:                                 # 2026-12-31: report EIA nuovo anche se non pubblicato su Telegram
+        import gen_oil_hub as OH
+        OH.refresh_eia()
+    except Exception as e:
+        print(f"  ! EIA refresh: {e}")
     rows, built = [], []
     for inst in INSTRUMENTS:
         slug, yf, name, short, dec, group, _ = inst
@@ -1172,6 +1206,7 @@ def main():
         except Exception as e:
             print(f"  ! compute failed, keeping previous page: {e}")
             continue
+        _settle_change(slug, d)
         if _bad_tick(d):
             print(f"  ! suspect price {d.get('live')} ({d.get('change_pct_day'):+.2f}% vs ATR {d.get('atr')}, "
                   f"volume ×{(d.get('indicators') or {}).get('volume_ratio')}) — bad data, keeping previous page")
