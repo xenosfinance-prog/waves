@@ -28,16 +28,34 @@ def test_refresh():
         p = os.path.join(OH.ROOT, OH.EIA_FILE)
         base = {"last_week": "2026-12-18", "posted_at": "x", "forecast": None, "rep": _rep("2026-12-18")}
         json.dump(base, open(p, "w"))
-        assert not OH.refresh_eia(NOW, lambda: _rep("2026-12-18"), EV)                    # non ancora uscito
-        assert not OH.refresh_eia(NOW, lambda: _rep("2026-12-25", "cushing"), EV)         # incompleto
-        assert not OH.refresh_eia(datetime(2026, 12, 29, tzinfo=timezone.utc), lambda: 1 / 0)   # troppo presto
+        none = lambda: {}  # noqa: E731
+        assert not OH.refresh_eia(NOW, lambda: _rep("2026-12-18"), EV, none)                    # non ancora uscito
+        assert not OH.refresh_eia(NOW, lambda: _rep("2026-12-25", "cushing"), EV, none)         # incompleto
+        assert not OH.refresh_eia(datetime(2026, 12, 29, tzinfo=timezone.utc), lambda: 1 / 0, EV, lambda: 1 / 0)   # troppo presto
         assert json.load(open(p)) == base
-        assert OH.refresh_eia(NOW, lambda: _rep("2026-12-25"), EV)
+        # Worker in errore → file ufficiali
+        assert OH.refresh_eia(NOW, lambda: {"error": "x"}, EV, lambda: _rep("2026-12-25"))
         st = json.load(open(p))
         assert st["rep"]["week_ending"] == "2026-12-25" and st["forecast"] == -2.1
         assert st["last_week"] == "2026-12-18" and st["posted_at"] == "x"                 # /eia può ancora inviarlo
     finally:
         OH.ROOT = old
+
+
+def test_official():
+    from datetime import timedelta
+    csv = "Release_Date,Date,Description,Sourcekey,Frequency,Value,Units,Suppression_Flag\n" + "".join(
+        f"2026-12-30,2026-12-25,x,{k},{f},{v},u,\n" for k, _, _ in OH.EIA_IR.values() for f, v in (("Weekly", 110.0), ("4-Week", 9.0)))
+    rows, d = "", datetime(2026, 12, 18)
+    while d.year > 2019:                       # 100 fisso, 90 nella settimana prima di Natale di ogni anno
+        near = min(abs((d - datetime(y, 12, 25)).days) for y in range(2020, 2026))
+        rows += f"<tr><td>{d:%Y-%b}</td><td>{d:%m/%d}</td><td>{'1,00' if near <= 3 else '90'}{'0' if near <= 3 else ''}</td></tr>"
+        d -= timedelta(days=7)
+    rep = OH.eia_official(None, lambda url, **kw: csv if url.endswith(".csv") else rows)
+    assert rep["week_ending"] == "2026-12-25" and not OH._eia_bad(rep) and len(rep["crude_history"]) == 52
+    c = rep["stats"]["crude"]
+    assert (c["value"], c["prev"], c["change"]) == (110.0, 90.0, 20.0), c
+    assert c["level_5y_avg"] == 1000.0 and c["change_5y_avg"] == 910.0, c
 
 
 def test_settlement():
@@ -53,4 +71,4 @@ def test_settlement():
 
 
 if __name__ == "__main__":
-    test_refresh(); test_settlement(); print("ok")
+    test_refresh(); test_official(); test_settlement(); print("ok")
