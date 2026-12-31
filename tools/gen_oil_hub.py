@@ -170,7 +170,117 @@ def eia_forecast(week, events=None):
     return None
 
 
-def refresh_eia(now=None, fetch=None, events=None):
+# 2026-12-31: riserva quando il Worker non risponde (il 31/12 dava un errore al posto del report). File
+# ufficiali EIA delle 10:30 ET + storico pubblico dnav: stesse fonti e formule del bot (_eia_report_ir).
+EIA_IR = {"crude": ("WCESTUS1", "Crude Oil (ex SPR)", "kbbl"), "gasoline": ("WGTSTUS1", "Gasoline", "kbbl"),
+          "distillate": ("WDISTUS1", "Distillates", "kbbl"), "cushing": ("W_EPC0_SAX_YCUOK_MBBL", "Cushing", "kbbl"),
+          "spr": ("WCSSTUS1", "SPR", "kbbl"), "refutil": ("WPULEUS3", "Refinery Utilization", "pct"),
+          "production": ("WCRFPUS2", "US Crude Production", "kbd"), "imports": ("WCRIMUS2", "Crude Imports", "kbd"),
+          "exports": ("WCREXUS2", "Crude Exports", "kbd")}
+EIA_UA = {"User-Agent": "XenosFinanceBot/1.0", "Accept": "text/csv,text/html,*/*"}
+
+
+def _eia_get(url, **kw):
+    import time
+    for i in range(3):
+        try:
+            r = requests.get(url, headers=EIA_UA, timeout=40, **kw)
+            r.raise_for_status()
+            return r.text
+        except requests.RequestException:
+            if i == 2:
+                raise
+            time.sleep(4 * (i + 1))
+
+
+def _eia_csv(texts):
+    """(settimana, {codice: valore}) dalle righe settimanali dei file psw01.2 / psw02.2."""
+    import csv
+    import io
+    week, vals = None, {}
+    for t in texts:
+        for row in csv.DictReader(io.StringIO(t)):
+            if (row.get("Frequency") or "").strip() != "Weekly":
+                continue
+            d = (row.get("Date") or "").strip()[:10]
+            week = week or d
+            try:
+                if d == week:
+                    vals.setdefault((row.get("Sourcekey") or "").strip(), float(row.get("Value") or ""))
+            except ValueError:
+                pass
+    if not week:
+        raise RuntimeError("no weekly rows in the EIA files")
+    return week, vals
+
+
+def _eia_dnav(html_text):
+    """Storico [(AAAA-MM-GG, valore)] dalla tabella dnav, più recente prima."""
+    mon = {datetime(2000, m, 1).strftime("%b"): m for m in range(1, 13)}
+    rows = []
+    for tr in re.findall(r"<tr.*?</tr>", html_text, re.S | re.I):
+        td = [re.sub(r"<[^>]+>|&nbsp;|\s", "", x) for x in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S | re.I)]
+        if not td or not re.fullmatch(r"\d{4}-[A-Z][a-z]{2}", td[0]):
+            continue
+        y, m = int(td[0][:4]), mon.get(td[0][5:])
+        for dt, v in zip(td[1::2], td[2::2]):
+            if re.fullmatch(r"\d\d/\d\d", dt) and re.fullmatch(r"-?[\d,.]+", v):
+                yy = y - 1 if m == 1 and dt[:2] == "12" else y
+                rows.append((f"{yy}-{dt[:2]}-{dt[3:]}", float(v.replace(",", ""))))
+    return sorted(rows, reverse=True)
+
+
+def _eia_years(rows, period):
+    """Indici della stessa settimana nei 5 anni precedenti (entro 4 giorni)."""
+    t0, out = datetime.strptime(period, "%Y-%m-%d"), []
+    for y in range(1, 6):
+        t = t0.replace(year=t0.year - y, day=min(t0.day, 28) if t0.month == 2 else t0.day)
+        near = [(abs((datetime.strptime(p, "%Y-%m-%d") - t).days), i) for i, (p, _) in enumerate(rows)
+                if p[:4] in (str(t.year - 1), str(t.year), str(t.year + 1))]
+        if near and min(near)[0] <= 4:
+            out.append(min(near)[1])
+    return out
+
+
+def _eia_stats(rows):
+    (p0, v0), (_, v1) = rows[0], rows[1]
+    ix = [i for i in _eia_years(rows, p0) if i + 1 < len(rows)]
+    avg = lambda a: sum(a) / len(a) if a else None
+    lvl = avg([rows[i][1] for i in ix])
+    return {"period": p0, "value": v0, "prev": v1, "change": v0 - v1,
+            "change_5y_avg": avg([rows[i][1] - rows[i + 1][1] for i in ix]), "level_5y_avg": lvl,
+            "vs_5y_pct": (v0 / lvl - 1) * 100 if lvl else None}
+
+
+def eia_official(natgas=None, get=_eia_get):
+    """Report completo dai file ufficiali, o eccezione: mai settimane mescolate, mai serie mancanti."""
+    week, vals = _eia_csv([get(f"https://ir.eia.gov/wpsr/{n}") for n in ("psw01.2.csv", "psw02.2.csv")])
+    prev = f"{datetime.strptime(week, '%Y-%m-%d') - timedelta(days=7):%Y-%m-%d}"
+    stats, band = {}, []
+    for k, (key, name, unit) in EIA_IR.items():
+        hist = [h for h in _eia_dnav(get("https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx",
+                                         params={"n": "PET", "s": key, "f": "W"})) if h[0] < week]
+        if key not in vals or not hist or hist[0][0] != prev:
+            raise RuntimeError(f"{k}: value or previous week missing")
+        rows = [(week, vals[key])] + hist
+        stats[k] = {"name": name, "unit": unit, **_eia_stats(rows)}
+        if k == "crude":
+            for w in range(51, -1, -1):
+                past = [rows[i][1] for i in _eia_years(rows, rows[w][0])]
+                band.append({"period": rows[w][0], "value": rows[w][1], "min5": min(past) if past else None,
+                             "max5": max(past) if past else None, "avg5": sum(past) / len(past) if past else None})
+    if natgas:
+        stats["natgas"] = natgas
+    return {"week_ending": week, "stats": stats, "crude_history": band, "natgas_week_ending": (natgas or {}).get("period")}
+
+
+def _eia_bad(rep):
+    week, st = str((rep or {}).get("week_ending") or ""), (rep or {}).get("stats") or {}
+    bad = [k for k in EIA_KEYS if (st.get(k) or {}).get("change") is None or st[k].get("period") != week]
+    return bad if rep and rep.get("crude_history") else (bad or ["crude_history"])
+
+
+def refresh_eia(now=None, fetch=None, events=None, official=None):
     """2026-12-31: il file veniva aggiornato SOLO quando il report era approvato per Telegram; il 30/12
     l'anteprima non è stata approvata e la pagina è rimasta alla settimana prima. Ora il sito prende da
     solo la settimana nuova (12 giorni dopo la fine della precedente). last_week e posted_at non si
@@ -183,15 +293,21 @@ def refresh_eia(now=None, fetch=None, events=None):
             return False
     except ValueError:
         pass
-    try:
-        rep = fetch() if fetch else requests.post(EIA_WORKER_URL, json={"type": "eia_wpsr"}, timeout=45).json()
-    except Exception as e:
-        print(f"  ! EIA refresh: {e}")
-        return False
-    week, stats = str(rep.get("week_ending") or ""), rep.get("stats") or {}
-    bad = [k for k in EIA_KEYS if (stats.get(k) or {}).get("change") is None or stats[k].get("period") != week]
-    if week <= cur or bad or not rep.get("crude_history"):
-        print(f"  EIA refresh: no new complete report (week {week or '—'}, saved {cur or '—'}, missing {bad})")
+    rep = None
+    for name, src in (("Worker", fetch or (lambda: requests.post(EIA_WORKER_URL, json={"type": "eia_wpsr"}, timeout=45).json())),
+                      ("official files", official or (lambda: eia_official(((st.get("rep") or {}).get("stats") or {}).get("natgas"))))):
+        try:
+            r = src()
+        except Exception as e:
+            print(f"  ! EIA refresh, {name}: {e}")
+            continue
+        week, bad = str(r.get("week_ending") or ""), _eia_bad(r)
+        if week > cur and not bad:
+            rep = r
+            break
+        print(f"  EIA refresh, {name}: no new complete report (week {week or '—'}, saved {cur or '—'}, "
+              f"missing {bad}{', error: ' + str(r['error']) if r.get('error') else ''})")
+    if not rep:
         return False
     st["forecast"] = eia_forecast(week, events)
     st["rep"] = {k: rep[k] for k in ("week_ending", "stats", "crude_history", "natgas_week_ending") if k in rep}
