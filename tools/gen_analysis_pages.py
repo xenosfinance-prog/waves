@@ -494,6 +494,26 @@ def _roll_check(slug, d, built):
         oai["headline"] = _STRONG_RE.sub(lambda m: "Moves", oai["headline"])
 
 
+BAD_TICK_PCT = 8.0     # 2026-12-31: variazione giornaliera minima per sospettare un dato sbagliato
+BAD_TICK_ATR = 8.0     # ... e almeno tante ATR orarie
+
+
+def _bad_tick(d):
+    """2026-12-31: il run delle 05:24 UTC ha pubblicato "Copper Rockets Higher with Massive 16.75 Percent
+    Daily Surge" (HG 6.4230) mentre la seduta del 30/12 chiudeva a 5.48 (+0.81%, Futures Flow) e la pagina
+    delle 20:26 diceva 5.4770: un prezzo sbagliato della fonte (11.7 ATR orarie in una notte, volume ×0.38,
+    supporti 6.09/6.00 sopra tutte le medie). Un salto enorme rispetto all'ATR SENZA volume non è un
+    movimento vero: la pagina di quello strumento non si rigenera (resta la precedente)."""
+    chg, live, atr = d.get("change_pct_day"), d.get("live"), d.get("atr")
+    vr = (d.get("indicators") or {}).get("volume_ratio")
+    if chg is None or not live or not atr:
+        return False
+    atr_pct = abs(atr / live * 100)
+    if atr_pct <= 0 or abs(chg) < BAD_TICK_PCT or abs(chg) / atr_pct < BAD_TICK_ATR:
+        return False
+    return vr is None or vr < 1.0
+
+
 def ai_commentary(name, data):
     if not free_llm.available():
         return None
@@ -1151,6 +1171,10 @@ def main():
             d = E._ta_compute(yf, dec, interval="1h", period="60d", htf_rule="4h", ew_tf="H4 (4-Hour)")
         except Exception as e:
             print(f"  ! compute failed, keeping previous page: {e}")
+            continue
+        if _bad_tick(d):
+            print(f"  ! suspect price {d.get('live')} ({d.get('change_pct_day'):+.2f}% vs ATR {d.get('atr')}, "
+                  f"volume ×{(d.get('indicators') or {}).get('volume_ratio')}) — bad data, keeping previous page")
             continue
         _CUR_GROUP["g"] = group
         _roll_check(slug, d, built)

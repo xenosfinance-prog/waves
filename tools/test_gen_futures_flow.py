@@ -26,6 +26,20 @@ def test():
     assert not ff.no_new_session(prev, None)
 
 
+def test_oi_missing():
+    """31/12/2026: OI 0 su tutti i contratti → dato mancante (prima: -100% e "Long liquidation")."""
+    prev = _snap(80.93, 1000, 50000)
+    zero = _snap(78.0, 900, 0)
+    assert ff.oi_missing(zero, prev)
+    assert not ff.oi_missing(_snap(78.0, 900, 50300), prev)
+    assert not ff.oi_missing(zero, None)
+    ff.carry_oi(zero, prev)
+    assert all(r["oi"] == p["oi"] for k in zero for r, p in zip(zero[k], prev[k]))
+    assert ff.oi_not_updated(zero, prev)          # dopo il riporto: OI fermo → n/a
+    assert ff.quadrant(-3.2, None, 0) == ""
+
+
 if __name__ == "__main__":
     test()
+    test_oi_missing()
     print("ok")

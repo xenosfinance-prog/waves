@@ -209,6 +209,36 @@ def oi_not_updated(snap, prev_snap, tol=0.001, share=0.75, min_share_products=0.
     return n > 0 and flat_products >= max(1, math.ceil(min_share_products * n))
 
 
+def oi_missing(snap, prev_snap, share=0.6):
+    """2026-12-31: OI MANCANTE dalla fonte. Il run del 31/12 (seduta del 30/12) ha letto da Yahoo open
+    interest 0 su TUTTI i contratti di tutti gli 8 prodotti: oi_chg = 0 - OI di ieri, quindi "-1.19M
+    contracts (-100.0%)" sul WTI, "Long liquidation" ovunque e il testo AI costruito su quel -100%.
+    oi_not_updated() non lo vedeva (conta solo i contratti con OI > 0). Un prodotto ha l'OI mancante se
+    ieri aveva OI e oggi la somma è 0; se lo è la maggioranza dei prodotti, l'OI della seduta non c'è."""
+    if not prev_snap or not snap:
+        return False
+    n = miss = 0
+    for k, rows in snap.items():
+        prev_tot = sum((r.get("oi") or 0) for r in (prev_snap.get(k) or []))
+        if prev_tot <= 0:
+            continue
+        n += 1
+        if sum((r.get("oi") or 0) for r in rows) == 0:
+            miss += 1
+    return n > 0 and miss >= max(1, math.ceil(share * n))
+
+
+def carry_oi(snap, prev_snap):
+    """2026-12-31: con l'OI mancante si tiene quello della seduta prima (contratto per contratto) nello
+    snapshot: scelta del front month e storico restano corretti e il giorno dopo la variazione copre due
+    sedute (oi_sessions = 2) invece di confrontare con 0."""
+    for k, rows in snap.items():
+        pm = {r["sym"]: r for r in (prev_snap.get(k) or [])}
+        for r in rows:
+            if not r.get("oi") and r["sym"] in pm:
+                r["oi"] = pm[r["sym"]].get("oi") or 0
+
+
 def no_new_session(snap, prev_snap, share=0.75):
     """2026-12-26: giorno festivo senza seduta (25/12, Natale: CME chiuso). Il run del 26/12 rileggeva da
     Yahoo la seduta del 24/12 (prezzi, volumi e OI identici su 7 prodotti su 8) e la pubblicava come
@@ -275,6 +305,8 @@ def analyse(prod, rows, prev_rows, vol_now, vol_avg, oi_stale=False):
     if oi_chg == 0 and prev_map and all(prev_map[r["sym"]]["oi"] == r["oi"] for r in rows if r["sym"] in prev_map):
         oi_chg = None
     if oi_stale:   # 2026-12-20: OI della seduta non aggiornato dalla fonte (vedi oi_not_updated)
+        oi_chg = None
+    if not oi_tot:   # 2026-12-31: OI totale 0 = dato mancante, mai una variazione del -100%
         oi_chg = None
     ref = active  # price change measured on the most active month (avoids expiry noise)
     pchg = None
@@ -542,6 +574,10 @@ def main():
     # 2026-12-20: prima si raccolgono tutti gli snapshot, poi si decide se l'OI della fonte è aggiornato
     # (il controllo guarda tutti i prodotti insieme) e solo dopo si calcolano le variazioni
     oi_stale = oi_not_updated(snap, prev_snap)
+    if oi_missing(snap, prev_snap):
+        print("  ! open interest missing from the source (0 on most products) — previous OI kept, OI d/d shown as n/a")
+        carry_oi(snap, prev_snap)
+        oi_stale = True
     if oi_stale:
         print("  ! open interest not updated by the source for most products — OI d/d shown as n/a")
     for prod, rows, vn, va in fetched:
