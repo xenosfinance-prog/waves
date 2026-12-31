@@ -58,9 +58,21 @@ def test_fix_ai_drops_section_and_restates_wave():
     assert out["trend"]
 
 
+def test_bad_tick():
+    """31/12/2026: rame +16.75% (6.4230) con ATR oraria 0.092 e volume ×0.38 = dato sbagliato."""
+    cu = {"live": 6.423, "atr": 0.092, "change_pct_day": 16.75, "indicators": {"volume_ratio": 0.38}}
+    assert gap._bad_tick(cu)
+    assert not gap._bad_tick({**cu, "change_pct_day": 0.57})                          # giorno normale
+    assert not gap._bad_tick({**cu, "indicators": {"volume_ratio": 2.4}})             # crollo vero, con volume
+    assert not gap._bad_tick({"live": 2.75, "atr": 0.05, "change_pct_day": 9.0,       # gas: 5 ATR, plausibile
+                              "indicators": {"volume_ratio": 0.8}})
+    assert not gap._bad_tick({"live": 1, "atr": None, "change_pct_day": 20})
+
+
 if __name__ == "__main__":
     test_direction()
     test_wrong_direction_flagged()
     test_correct_or_conditional_not_flagged()
     test_fix_ai_drops_section_and_restates_wave()
+    test_bad_tick()
     print("ok")
