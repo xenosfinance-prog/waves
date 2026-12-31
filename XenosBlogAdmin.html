@@ -569,7 +569,8 @@ var XF=(function(){
     <span class="section-title">NO AI</span>
   </div>
   <div style="padding:0 5vw 16px;font-size:12px;color:var(--dim);line-height:1.6;">
-    Incolla qui una notizia che hai già scritto tu. Viene pubblicata così com'è — nessuna AI la legge, la riscrive o la riformatta. Vengono mantenuti a capo e spaziatura del testo incollato.
+    Incolla qui una notizia che hai già scritto tu. Viene pubblicata così com'è — nessuna AI la legge, la riscrive o la riformatta. Vengono mantenuti a capo e spaziatura del testo incollato.<br>
+    Per l'aspetto degli articoli dell'AI Blog: <b>## Titolo sezione</b> · <b>*testo evidenziato*</b> · <b>- voce di elenco</b> · <b>PRO TIP: riquadro</b> · <b>&gt; citazione</b> · <b>## Conclusion</b> per la chiusura.
   </div>
   <div class="manual-grid" style="padding:0 5vw;">
     <div class="manual-field full">
@@ -1854,6 +1855,30 @@ function pasteCleanBody(body, title) {
   return { body: out.join('\n').replace(/^\s*\n+/, ''), meta: meta };
 }
 
+// 2026-12-31: testo con struttura. Se c'è almeno una riga "## Titolo" il testo diventa un articolo come quelli
+// dell'AI Blog: sezioni con titolo, elenchi (- voce), *evidenziato*, riquadro PRO TIP:, citazione (> frase),
+// "## Conclusion" come chiusura. Le parole restano quelle incollate. Senza "## " tutto funziona come prima.
+function pasteStructure(body) {
+  if (!/^##\s+\S/m.test(body)) return null;
+  var out = { intro: '', sections: [], quote: '', conclusion: '' }, cur = null, buf = [], quote = [];
+  function flush() {
+    var t = pasteEscapeHtml(buf.join('\n')).replace(/\*\*([^*\n]+)\*\*/g, '*$1*').replace(/\n{3,}/g, '\n\n').trim();
+    if (cur === null) out.intro = t;
+    else if (/^(conclusion|conclusione|conclusioni)$/i.test(cur)) out.conclusion = t;
+    else out.sections.push({ heading: pasteEscapeHtml(cur), content: t });
+    buf = [];
+  }
+  body.split('\n').forEach(function(l) {
+    var h = l.match(/^##\s+(.+?)\s*$/), q = l.match(/^>\s*(.+)$/);
+    if (h) { flush(); cur = h[1].replace(/\*/g, ''); }
+    else if (q) quote.push(q[1].replace(/\*/g, '').trim());
+    else buf.push(l);
+  });
+  flush();
+  out.quote = pasteEscapeHtml(quote.join(' '));
+  return out;
+}
+
 async function publishPasteArticle() {
   var title    = (document.getElementById('paste-title')    || {}).value || '';
   var category = (document.getElementById('paste-category') || {}).value || '';
@@ -1879,6 +1904,7 @@ async function publishPasteArticle() {
 
   // Testo pubblicato esattamente come incollato (solo escape HTML di sicurezza + a-capo preservati)
   var safeBody = pasteEscapeHtml(body).replace(/\n/g, '<br>');
+  var st = pasteStructure(body);
 
   currentArticle = {
     title:         title.trim(),
@@ -1886,15 +1912,15 @@ async function publishPasteArticle() {
     market:        market,
     lang:          lang,
     readTime:      readTime,
-    intro:         safeBody,
-    sections:      [],
-    quote:         '',
-    conclusion:    '',
-    excerpt:       _clean.meta || body.trim().substring(0,120),
+    intro:         st ? st.intro : safeBody,
+    sections:      st ? st.sections : [],
+    quote:         st ? st.quote : '',
+    conclusion:    st ? st.conclusion : '',
+    excerpt:       _clean.meta || body.replace(/[*#>]/g, '').trim().substring(0,120),
     tech:          [],
     bullets:       [],
     keyLevels:     [],
-    source:        'paste-manual',
+    source:        st ? 'paste-structured' : 'paste-manual',
     generatedAt:   new Date().toISOString(),
   };
 
