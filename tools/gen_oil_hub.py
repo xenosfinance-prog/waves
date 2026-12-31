@@ -138,6 +138,69 @@ def spread_now():
     return (h[-1][1], ym) if h else None
 
 
+EIA_FILE = "data/eia_wpsr_last.json"
+EIA_KEYS = ("crude", "gasoline", "distillate", "cushing", "spr", "refutil", "production", "imports", "exports")
+
+
+def _parse_mbbl(v):
+    """'-1.6M' / '850K' → milioni di barili, None se manca."""
+    m = re.fullmatch(r"([-+]?\d+(?:\.\d+)?)([MK])", str(v or "").strip().upper().replace(",", ""))
+    return float(m.group(1)) * (1.0 if m.group(2) == "M" else 0.001) if m else None
+
+
+def eia_forecast(week, events=None):
+    """Consenso sul greggio per il report della settimana `week` (uscita 4–7 giorni dopo), None se manca."""
+    if events is None:
+        try:
+            events = requests.get(FF_URL, timeout=25).json().get("events", [])
+        except Exception as e:
+            print(f"  ! EIA forecast: {e}")
+            return None
+    end = datetime.strptime(week, "%Y-%m-%d").date()
+    for ev in events:
+        t = str(ev.get("event", "")).lower()
+        if "crude oil inventories" not in t or "cushing" in t or ev.get("country") not in ("USD", "US"):
+            continue
+        try:
+            d = datetime.fromisoformat(str(ev.get("time")).replace("Z", "+00:00")).date()
+        except ValueError:
+            continue
+        if 4 <= (d - end).days <= 7:
+            return _parse_mbbl(ev.get("estimate") or ev.get("forecast"))
+    return None
+
+
+def refresh_eia(now=None, fetch=None, events=None):
+    """2026-12-31: il file veniva aggiornato SOLO quando il report era approvato per Telegram; il 30/12
+    l'anteprima non è stata approvata e la pagina è rimasta alla settimana prima. Ora il sito prende da
+    solo la settimana nuova (12 giorni dopo la fine della precedente). last_week e posted_at non si
+    toccano: dicono al bot cosa è già uscito sul canale. Report incompleto o non più nuovo → niente."""
+    now = now or datetime.now(timezone.utc)
+    st = _load(EIA_FILE) or {}
+    cur = str((st.get("rep") or {}).get("week_ending") or "")
+    try:
+        if (now.date() - datetime.strptime(cur, "%Y-%m-%d").date()).days < 12:
+            return False
+    except ValueError:
+        pass
+    try:
+        rep = fetch() if fetch else requests.post(EIA_WORKER_URL, json={"type": "eia_wpsr"}, timeout=45).json()
+    except Exception as e:
+        print(f"  ! EIA refresh: {e}")
+        return False
+    week, stats = str(rep.get("week_ending") or ""), rep.get("stats") or {}
+    bad = [k for k in EIA_KEYS if (stats.get(k) or {}).get("change") is None or stats[k].get("period") != week]
+    if week <= cur or bad or not rep.get("crude_history"):
+        print(f"  EIA refresh: no new complete report (week {week or '—'}, saved {cur or '—'}, missing {bad})")
+        return False
+    st["forecast"] = eia_forecast(week, events)
+    st["rep"] = {k: rep[k] for k in ("week_ending", "stats", "crude_history", "natgas_week_ending") if k in rep}
+    with open(os.path.join(ROOT, EIA_FILE), "w", encoding="utf-8") as fh:
+        json.dump(st, fh, ensure_ascii=False, indent=2)
+    print(f"  ✓ EIA report updated: week ending {week}, consensus {st['forecast']}")
+    return True
+
+
 def eia_report():
     """(rep, forecast, fonte). Preferito il file salvato dal bot (stesso consenso del post Telegram)."""
     st = _load("data/eia_wpsr_last.json") or {}
