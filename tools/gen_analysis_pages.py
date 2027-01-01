@@ -527,7 +527,21 @@ BAD_TICK_PCT = 8.0     # 2026-12-31: variazione giornaliera minima per sospettar
 BAD_TICK_ATR = 8.0     # ... e almeno tante ATR orarie
 
 
-def _bad_tick(d):
+def _prev_live(slug):
+    """Prezzo della pagina già pubblicata (og:description "HG at 6.0360, ..."), None se non leggibile."""
+    try:
+        with open(os.path.join(OUT_DIR, f"{slug}.html"), encoding="utf-8") as f:
+            t = f.read()
+    except OSError:
+        return None
+    m = re.search(r'<meta property="og:description" content="[^"]*? at (-?[\d,]+(?:\.\d+)?), ', t)
+    try:
+        return float(m.group(1).replace(",", "")) if m else None
+    except ValueError:
+        return None
+
+
+def _bad_tick(d, prev=None):
     """2026-12-31: il run delle 05:24 UTC ha pubblicato "Copper Rockets Higher with Massive 16.75 Percent
     Daily Surge" (HG 6.4230) mentre la seduta del 30/12 chiudeva a 5.48 (+0.81%, Futures Flow) e la pagina
     delle 20:26 diceva 5.4770: un prezzo sbagliato della fonte (11.7 ATR orarie in una notte, volume ×0.38,
@@ -538,6 +552,11 @@ def _bad_tick(d):
     if chg is None or not live or not atr:
         return False
     atr_pct = abs(atr / live * 100)
+    # 2027-01-01: rame +9.36% con volume ×0.28 il 1/1 (festivo): la variazione era sulla chiusura del 30/12, il
+    # +10% del 31/12 era vero (Futures Flow: HGH27 6.031, volume 1.3x) e già nella pagina delle 20:03 (6.0360).
+    # Se il prezzo è vicino a quello della pagina pubblicata (meno di BAD_TICK_ATR ATR) non c'è nessun salto.
+    if prev and abs(live - prev) / abs(atr) < BAD_TICK_ATR:
+        return False
     if atr_pct <= 0 or abs(chg) < BAD_TICK_PCT or abs(chg) / atr_pct < BAD_TICK_ATR:
         return False
     return vr is None or vr < 1.0
@@ -1207,7 +1226,7 @@ def main():
             print(f"  ! compute failed, keeping previous page: {e}")
             continue
         _settle_change(slug, d)
-        if _bad_tick(d):
+        if _bad_tick(d, _prev_live(slug)):
             print(f"  ! suspect price {d.get('live')} ({d.get('change_pct_day'):+.2f}% vs ATR {d.get('atr')}, "
                   f"volume ×{(d.get('indicators') or {}).get('volume_ratio')}) — bad data, keeping previous page")
             continue

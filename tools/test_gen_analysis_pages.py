@@ -67,6 +67,17 @@ def test_bad_tick():
     assert not gap._bad_tick({"live": 2.75, "atr": 0.05, "change_pct_day": 9.0,       # gas: 5 ATR, plausibile
                               "indicators": {"volume_ratio": 0.8}})
     assert not gap._bad_tick({"live": 1, "atr": None, "change_pct_day": 20})
+    # 1/1/2027: stesso +9% già nella pagina precedente (6.0360) → nessun salto, la pagina si rigenera
+    hg = {"live": 6.026, "atr": 0.0615, "change_pct_day": 9.36, "indicators": {"volume_ratio": 0.28}}
+    assert gap._bad_tick(hg)
+    assert not gap._bad_tick(hg, prev=6.036)
+    assert gap._bad_tick(cu, prev=5.477)                                             # salto vero sulla pagina
+
+
+def test_prev_live():
+    px = gap._prev_live("copper")                                                    # pagina pubblicata
+    assert px is None or (isinstance(px, float) and px > 0)
+    assert gap._prev_live("does-not-exist") is None
 
 
 if __name__ == "__main__":
@@ -75,4 +86,5 @@ if __name__ == "__main__":
     test_correct_or_conditional_not_flagged()
     test_fix_ai_drops_section_and_restates_wave()
     test_bad_tick()
+    test_prev_live()
     print("ok")
