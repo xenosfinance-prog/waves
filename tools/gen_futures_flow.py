@@ -568,16 +568,22 @@ def main():
                 r["price"], r["prev_close"], r["vol"] = last[r["sym"]]
         snap[prod[0]] = rows
         fetched.append((prod, rows, vn, va))
-    if no_new_session(snap, prev_snap) and os.environ.get("FORCE_FLOW") != "1":
-        print(f"No new session since the {prev_day} snapshot (holiday: same prices, volumes and OI) — nothing to do.")
-        return 0
     # 2026-12-20: prima si raccolgono tutti gli snapshot, poi si decide se l'OI della fonte è aggiornato
     # (il controllo guarda tutti i prodotti insieme) e solo dopo si calcolano le variazioni
     oi_stale = oi_not_updated(snap, prev_snap)
-    if oi_missing(snap, prev_snap):
-        print("  ! open interest missing from the source (0 on most products) — previous OI kept, OI d/d shown as n/a")
+    oi_miss = oi_missing(snap, prev_snap)
+    if oi_miss:
         carry_oi(snap, prev_snap)
         oi_stale = True
+    # 2027-01-02: FIX festivo con OI mancante. Il run del 02/01 (01/01, CME chiuso) ha letto da Yahoo la
+    # seduta del 31/12 con prezzi e volumi identici ma OI 0: no_new_session() confrontava l'OI 0 con quello
+    # di ieri, non vedeva il giorno fermo e la pagina ripubblicava il 31/12 come "Session Friday 01 January"
+    # ("Yesterday WTI +5.91%"). Ora il controllo si fa DOPO aver riportato l'OI della seduta prima.
+    if no_new_session(snap, prev_snap) and os.environ.get("FORCE_FLOW") != "1":
+        print(f"No new session since the {prev_day} snapshot (holiday: same prices, volumes and OI) — nothing to do.")
+        return 0
+    if oi_miss:
+        print("  ! open interest missing from the source (0 on most products) — previous OI kept, OI d/d shown as n/a")
     if oi_stale:
         print("  ! open interest not updated by the source for most products — OI d/d shown as n/a")
     for prod, rows, vn, va in fetched:
