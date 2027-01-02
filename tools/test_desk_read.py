@@ -22,6 +22,21 @@ def test():
     assert [w for _, w in why][0] == "price down without an open-interest reading"
 
 
+
+def test_roll_without_oi():
+    """02/01/2027: roll di scadenza con OI n/a → nei fatti per l'AI nessuna "open-interest change"."""
+    r = {"key": "hg", "name": "Copper", "price_chg": 10.06, "oi_chg": None, "oi_total": 299870, "vol_ratio": 1.3,
+         "flow": "", "structure": "contango", "m1": "HGH27", "m2": "HGJ27", "m6": "HGQ27", "spread_m1m2": -0.029,
+         "spread_m1m6": -0.135, "spread_m1m6_chg": -0.0095, "dec": 4, "unit": "$/lb", "top_oi_move": None,
+         "rolling": ["HGF27", "HGG27"], "m1_price": 6.031, "m1_chg": 10.06, "active": "HGH27", "active_price": 6.031}
+    f = [x for x in desk_read.flow_facts([r]) if "Copper" in x][0]
+    assert "open-interest change reflects the roll" not in f and "HGF27, HGG27 are near expiry" in f, f
+    r["oi_chg"] = 1200
+    f = [x for x in desk_read.flow_facts([r]) if "Copper" in x][0]
+    assert "reflects the roll" in f
+
+
 if __name__ == "__main__":
     test()
+    test_roll_without_oi()
     print("ok")

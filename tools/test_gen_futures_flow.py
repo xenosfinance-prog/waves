@@ -39,7 +39,22 @@ def test_oi_missing():
     assert ff.quadrant(-3.2, None, 0) == ""
 
 
+def test_holiday_with_missing_oi():
+    """02/01/2027: festivo (01/01) con prezzi e volumi identici ma OI 0 dalla fonte → dopo il riporto
+    dell'OI il giorno risulta fermo e il run non ripubblica la seduta del 31/12 come "01 January"."""
+    prev = _snap(80.87, 175447, 224853)
+    hol = _snap(80.87, 175447, 0)
+    assert not ff.no_new_session(hol, prev)       # il vecchio ordine non lo vedeva
+    assert ff.oi_missing(hol, prev)
+    ff.carry_oi(hol, prev)
+    assert ff.no_new_session(hol, prev)
+    src = open(os.path.join(os.path.dirname(__file__), "gen_futures_flow.py"), encoding="utf-8").read()
+    main = src[src.index("def main("):]
+    assert main.index("carry_oi(snap, prev_snap)") < main.index("no_new_session(snap, prev_snap)")
+
+
 if __name__ == "__main__":
     test()
     test_oi_missing()
+    test_holiday_with_missing_oi()
     print("ok")

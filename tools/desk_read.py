@@ -270,7 +270,12 @@ def flow_facts(res):
         if r.get("top_oi_move"):
             f += (f"; largest single-contract open-interest change: {r['top_oi_move'][1]} {_kfmt(r['top_oi_move'][0])} "
                   "(single months include rolling between months; only the total is the net flow)")
-        if r.get("rolling"):   # 2026-11-17: settimana di scadenza
+        if r.get("rolling") and r.get("oi_chg") is None:
+            # 2027-01-02: senza lettura dell'OI (n/a) l'AI scriveva "gold and copper open-interest changes
+            # reflect expiry rolls" mentre la tabella non mostrava nessuna variazione: qui niente "change"
+            f += (f"; {', '.join(r['rolling'])} {'are' if len(r['rolling']) > 1 else 'is'} near expiry, so {r['m1']} is used as the reference month "
+                  f"(no open-interest change available for this session)")
+        elif r.get("rolling"):   # 2026-11-17: settimana di scadenza
             f += (f"; expiry roll: {', '.join(r['rolling'])} is expiring and open interest is moving to {r['m1']}, "
                   f"which is used as the reference month; the open-interest change reflects the roll and is not a "
                   f"directional flow")
